@@ -43,6 +43,9 @@ public static class ServiceConfiguration
         services.AddSingleton<ITurboCeilingService, TurboCeilingService>();
         services.AddSingleton<INetworkService, NetworkService>();
         services.AddSingleton<IMemoryService, MemoryService>();
+        // Liberador de espacio en disco: delega en cleanmgr las categorías que la app
+        // no borra por su cuenta (drivers, Defender, Windows.old, registros de update).
+        services.AddSingleton<IDiskCleanupService, DiskCleanupService>();
         services.AddSingleton<ITweakService, TweakService>();
         services.AddSingleton<IRepairService, RepairService>();
         services.AddSingleton<IWindowsUpdateService, WindowsUpdateService>();

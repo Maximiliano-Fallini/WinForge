@@ -24,9 +24,11 @@ public interface IMemoryService
     PageFileStats GetPageFileStats();
 
     /// <summary>
-    /// Limpia la lista standby de memoria (libera RAM en caché).
+    /// Limpia la lista standby de memoria (libera RAM en caché). <paramref name="progress"/>
+    /// recibe el avance real por etapas (0 a 1): la UI lo usa para el velocímetro del
+    /// loading, sin inventar un porcentaje.
     /// </summary>
-    Task<CommandResult> CleanStandbyListAsync();
+    Task<CommandResult> CleanStandbyListAsync(IProgress<double>? progress = null);
 
     /// <summary>
     /// Obtiene la resolución actual del temporizador del sistema en 100ns.

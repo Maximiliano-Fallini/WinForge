@@ -45,10 +45,19 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
             var updatesDisabled = GetDword(AutomaticUpdatesPolicyPath, "NoAutoUpdate") == 1;
             if (updatesDisabled)
             {
+                // La política es el bloqueo real. Windows no mantiene los servicios en
+                // "Desactivado": su stack de mantenimiento (WaaSMedicSvc) los devuelve a
+                // Manual/Automático. Se informa el estado REAL en vez de prometer algo que
+                // Windows revierte: así el perfil se puede restaurar sin pelear con el sistema.
+                bool servicesDisabled = IsServiceStart("wuauserv", 4)
+                    && IsServiceStart("BITS", 4)
+                    && IsServiceStart("UsoSvc", 4);
                 return new WindowsUpdatePolicyState(
                     WindowsUpdateMode.Disabled,
                     "Actualizaciones desactivadas",
-                    "Windows Update, sus servicios y tareas relacionadas están desactivados.");
+                    servicesDisabled
+                        ? "Windows Update, sus servicios y tareas relacionadas están desactivados."
+                        : "La política bloquea las actualizaciones automáticas y las tareas están desactivadas. Windows mantiene los servicios en su tipo de inicio predeterminado (Manual/Automático) y los restaura solo: que no figuren como «Desactivados» es lo normal, no hace falta volver a aplicar el perfil.");
             }
 
             var isRecommended =
@@ -145,7 +154,7 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
         RemoveValues(DriverSearchingPath, "DontPromptForWindowsUpdate", "DontSearchWindowsUpdate", "DriverUpdateWizardWuSearchEnabled");
         RemoveValues(DeliveryOptimizationPath, "DODownloadMode");
 
-        ConfigureUpdateServices(disable: false, warnings);
+        RestoreUpdateServices(warnings);
         SetUpdateTasksEnabled(enabled: true, warnings);
     }
 
@@ -166,7 +175,7 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
         RemoveValues(AutomaticUpdatesPolicyPath, "NoAutoUpdate");
         RemoveValues(DeliveryOptimizationPath, "DODownloadMode");
 
-        ConfigureUpdateServices(disable: false, warnings);
+        RestoreUpdateServices(warnings);
         SetUpdateTasksEnabled(enabled: true, warnings);
     }
 
@@ -176,7 +185,10 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
         SetDword(AutomaticUpdatesPolicyPath, "AUOptions", 1);
         SetDword(DeliveryOptimizationPath, "DODownloadMode", 0);
 
-        ConfigureUpdateServices(disable: true, warnings);
+        // No se fuerza Start=Disabled: Windows lo revierte igual (WaaSMedicSvc) y deja
+        // el estado en un punto intermedio que la app no podía describir ni restaurar
+        // limpiamente. Se detienen los servicios y el bloqueo queda en la política.
+        StopUpdateServices(warnings);
         ClearDownloadedUpdateCache(warnings);
         SetUpdateTasksEnabled(enabled: false, warnings);
     }
@@ -204,22 +216,42 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
         }
     }
 
-    private void ConfigureUpdateServices(bool disable, List<string> warnings)
+    /// <summary>
+    /// Detiene los servicios de actualización para que el cambio se note enseguida. No
+    /// cambia su tipo de inicio: Windows restaura esos valores por su cuenta y el bloqueo
+    /// real es la política (ver ApplyDisabledPolicy).
+    /// </summary>
+    private static void StopUpdateServices(List<string> warnings)
     {
-        if (disable)
-        {
-            foreach (var service in new[] { "BITS", "wuauserv", "UsoSvc" })
-            {
-                RunSystemCommand("sc.exe", $"stop {service}", warnings, allowFailure: true);
-                RunSystemCommand("sc.exe", $"config {service} start= disabled", warnings, allowFailure: false);
-            }
-            return;
-        }
+        foreach (var service in new[] { "BITS", "wuauserv", "UsoSvc" })
+            RunSystemCommand("sc.exe", $"stop {service}", warnings, allowFailure: true);
+    }
 
+    /// <summary>
+    /// Devuelve los servicios a los tipos de inicio predeterminados de Windows. Es lo que
+    /// usa Predeterminado/Recomendado para que desactivar sea siempre reversible.
+    /// </summary>
+    private static void RestoreUpdateServices(List<string> warnings)
+    {
         RunSystemCommand("sc.exe", "config BITS start= demand", warnings, allowFailure: false);
         RunSystemCommand("sc.exe", "config wuauserv start= demand", warnings, allowFailure: false);
         RunSystemCommand("sc.exe", "config UsoSvc start= auto", warnings, allowFailure: false);
         RunSystemCommand("sc.exe", "start UsoSvc", warnings, allowFailure: true);
+    }
+
+    /// <summary>True si el servicio tiene el tipo de inicio indicado (4 = Desactivado).</summary>
+    private static bool IsServiceStart(string serviceName, int expectedStart)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                $@"SYSTEM\CurrentControlSet\Services\{serviceName}", writable: false);
+            return key?.GetValue("Start") is int start && start == expectedStart;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void SetUpdateTasksEnabled(bool enabled, List<string> warnings)

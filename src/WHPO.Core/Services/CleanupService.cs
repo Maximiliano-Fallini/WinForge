@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,17 +30,21 @@ public sealed class CleanupService : ICleanupService
 
     private readonly IRegistryCleanerService? _registry;
 
-    public CleanupService(ILoggingService loggingService, IRegistryCleanerService? registryCleaner = null)
+    private readonly IDiskCleanupService? _diskCleanup;
+
+    public CleanupService(ILoggingService loggingService, IRegistryCleanerService? registryCleaner = null,
+        IDiskCleanupService? diskCleanup = null)
     {
         _logging = loggingService;
         _registry = registryCleaner;
+        _diskCleanup = diskCleanup;
     }
 
     // =====================================================================
     // Catálogo de "Limpieza personalizada"
     // =====================================================================
 
-    private enum TargetKind { Files, RegistryValues, Analysis, RegistryScan }
+    private enum TargetKind { Files, RegistryValues, Analysis, RegistryScan, DiskCleanup }
 
     private sealed class Target
     {
@@ -63,6 +69,15 @@ public sealed class CleanupService : ICleanupService
 
         /// <summary>Para RegistryScan: categoría del limpiador de registro a escanear.</summary>
         public RegistryCleanCategory RegistryCategory { get; init; }
+
+        /// <summary>Para DiskCleanup: id de la categoría en VolumeCaches de cleanmgr.</summary>
+        public string? DiskCleanupCategoryId { get; init; }
+
+        /// <summary>
+        /// Para DiskCleanup: pedirle el tamaño al handler COM del Liberador (peso real).
+        /// Los controladores lo tienen apagado: pnpclean.dll avienta un AV en Initialize.
+        /// </summary>
+        public bool MeasureWithHandler { get; init; } = true;
     }
 
     private static readonly Target[] CustomTargets =
@@ -322,8 +337,411 @@ public sealed class CleanupService : ICleanupService
             DefaultChecked = true, IsAdvanced = true,
             Description = "Nombres cacheados de ejecutables que ya no existen (histórico de apps ejecutadas). Con backup .reg automático.",
             RegistryCategory = RegistryCleanCategory.StaleMuiCache
+        },
+
+        // ===== Liberador de espacio de Windows (delegado a cleanmgr) =====
+        // Estos targets no los borra WinForge: los ejecuta cleanmgr con su propio
+        // perfil. Se ofrecen desmarcados para que nunca se limpien sin querer.
+        new()
+        {
+            Id = "lic_drivers", Name = "Paquetes de controladores de dispositivos",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Device Driver Packages",
+            MeasureWithHandler = false,
+            // Solo las versiones viejas: cleanmgr borra el paquete anterior de cada
+            // controlador, no el DriverStore entero (que incluye el que está en uso).
+            GetPaths = StaleDriverPackages,
+            Description = "Versiones viejas de paquetes de controladores. Las borra el Liberador de espacio del sistema."
+        },
+        new()
+        {
+            Id = "lic_defender", Name = "Microsoft Defender (definiciones viejas)",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Windows Defender",
+            // El Liberador no toca "Definition Updates": borra la copia local de
+            // definiciones y los soportes de diagnóstico (valor Folder de la categoría).
+            GetPaths = () => DiskCleanupCategoryPaths("Windows Defender",
+                Path.Combine(ProgramData, "Microsoft", "Windows Defender", "LocalCopy"),
+                Path.Combine(ProgramData, "Microsoft", "Windows Defender", "Support")),
+            Description = "Copias locales de definiciones y registros de soporte de Defender. Los borra el Liberador de espacio."
+        },
+        new()
+        {
+            Id = "lic_windowsold", Name = "Instalaciones anteriores (Windows.old)",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Previous Installations",
+            GetPaths = () => [Path.Combine(Path.GetPathRoot(WinDir())!, "Windows.old")],
+            Description = "Copia de la versión anterior de Windows. Libera mucho espacio, pero borra la opción de volver atrás."
+        },
+        new()
+        {
+            Id = "lic_esd", Name = "Archivos de instalación ESD de Windows",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Windows ESD installation files",
+            // SetupDirectories de la categoría: ESD\Windows, $Windows.~WS y ESD\Download.
+            GetPaths = () => DiskCleanupCategoryPaths("Windows ESD installation files",
+                Path.Combine(DriveRoot(), "ESD", "Windows"), Path.Combine(DriveRoot(), "ESD", "Download")),
+            Description = "Archivos de instalación usados para restablecer Windows. Los borra el Liberador de espacio."
+        },
+        new()
+        {
+            Id = "lic_updatecleanup", Name = "Limpieza de actualizaciones de Windows",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Update Cleanup",
+            // No se mide: la categoría limpia componentes reemplazados del almacén
+            // (WinSxS) y solo Windows sabe cuánto puede liberar. Inventar una carpeta
+            // daba un número que no era el del Liberador.
+            GetPaths = null,
+            Description = "Componentes reemplazados de Windows Update. El tamaño lo calcula el Liberador al limpiar."
+        },
+        new()
+        {
+            Id = "lic_upgradelogs", Name = "Registros de actualización de Windows",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Windows Upgrade Log Files",
+            // SetupDirectories de la categoría: solo Windows\Panther.
+            GetPaths = () => DiskCleanupCategoryPaths("Windows Upgrade Log Files", WinDir("Panther")),
+            Description = "Registros de instalaciones y actualizaciones anteriores de Windows."
+        },
+        new()
+        {
+            Id = "lic_upgradediscarded", Name = "Archivos descartados de la actualización",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Upgrade Discarded Files",
+            // SetupDirectories: $WINDOWS.~Q, $INPLACE.~TR y $Windows.~LS.
+            GetPaths = () => DiskCleanupCategoryPaths("Upgrade Discarded Files",
+                Path.Combine(DriveRoot(), "$WINDOWS.~Q"), Path.Combine(DriveRoot(), "$INPLACE.~TR"),
+                Path.Combine(DriveRoot(), "$Windows.~LS")),
+            Description = "Archivos que la actualización descartó y ya no se usan."
+        },
+        new()
+        {
+            Id = "lic_resetlogs", Name = "Registros de restablecimiento de Windows",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Windows Reset Log Files",
+            // setupcln con ResetLogs=1 limpia los registros de restablecimiento ($SysReset).
+            GetPaths = () => DiskCleanupCategoryPaths("Windows Reset Log Files",
+                Path.Combine(DriveRoot(), "$SysReset", "Logs")),
+            Description = "Registros de restablecimientos anteriores del sistema."
+        },
+        new()
+        {
+            Id = "lic_tempsetup", Name = "Archivos temporales de instalación",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Temporary Setup Files",
+            // SetupDirectories de la categoría: $Windows.~BT.
+            GetPaths = () => DiskCleanupCategoryPaths("Temporary Setup Files",
+                Path.Combine(DriveRoot(), "$Windows.~BT")),
+            Description = "Archivos temporales de instaladores de Windows."
+        },
+        new()
+        {
+            Id = "lic_tempsync", Name = "Archivos temporales de sincronización",
+            Kind = TargetKind.DiskCleanup, DefaultChecked = false, IsAdvanced = true,
+            DiskCleanupCategoryId = "Temporary Sync Files",
+            // Esta categoría la atiende wmp.dll (caché de archivos transcodificados
+            // de Windows Media Player), no %WINDIR%\Temp.
+            GetPaths = () => DiskCleanupCategoryPaths("Temporary Sync Files",
+                Path.Combine(LocalAppData, "Microsoft", "Media Player", "Transcoded Files Cache"),
+                Path.Combine(LocalAppData, "Microsoft", "Media Player", "Transcoded Files")),
+            Description = "Caché de archivos transcodificados de Windows Media Player. Los borra el Liberador de espacio."
         }
     ];
+
+    // =====================================================================
+    // Peso real: handler COM del Liberador de espacio (IEmptyVolumeCache)
+    // =====================================================================
+
+    [ComImport, Guid("8FCE5227-04DA-11D1-A004-00805F8ABE06"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IEmptyVolumeCache
+    {
+        [PreserveSig]
+        int Initialize(IntPtr hkRegKey, [MarshalAs(UnmanagedType.LPWStr)] string pcwszVolume,
+            out IntPtr ppwszDisplayName, out IntPtr ppwszDescription, out uint pdwFlags);
+
+        [PreserveSig]
+        int GetSpaceUsed(out ulong pdwSpaceUsed, IntPtr picb);
+
+        [PreserveSig]
+        int Purge(out ulong pdwSpacePurged, IntPtr picb);
+
+        [PreserveSig]
+        int ShowProperties(IntPtr hwnd);
+
+        [PreserveSig]
+        int Deactivate(out uint pdwFlags);
+    }
+
+    [ComImport, Guid("6E793361-73C6-11D0-8469-00AA00442901"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IEmptyVolumeCacheCallback
+    {
+        [PreserveSig]
+        int ScanProgress(ulong dwlSpaceUsed, uint dwFlags, [MarshalAs(UnmanagedType.LPWStr)] string? pcwszStatus);
+
+        [PreserveSig]
+        int PurgeProgress(ulong dwlSpaceFreed, ulong dwlSpaceToFree, uint dwFlags,
+            [MarshalAs(UnmanagedType.LPWStr)] string? pcwszStatus);
+    }
+
+    /// <summary>Recibe el progreso del handler: algunos informan el total solo por acá.</summary>
+    [ComVisible(true)]
+    public sealed class SpaceUsedProgress : IEmptyVolumeCacheCallback
+    {
+        public long Max { get; private set; }
+
+        public int ScanProgress(ulong dwlSpaceUsed, uint dwFlags, string? pcwszStatus)
+        {
+            if ((long)dwlSpaceUsed > Max) Max = (long)dwlSpaceUsed;
+            return 0;
+        }
+
+        public int PurgeProgress(ulong dwlSpaceFreed, ulong dwlSpaceToFree, uint dwFlags, string? pcwszStatus) => 0;
+    }
+
+    /// <summary>
+    /// Le pregunta el tamaño a la misma implementación que usa el Liberador. Devuelve
+    /// null si el handler no puede medir acá (sin permiso, sin carpeta, o no soporta).
+    /// </summary>
+    private static long? MeasureWithVolumeCacheHandler(string categoryId)
+    {
+        long? measured = null;
+
+        void Measure()
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(
+                    $@"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\{categoryId}");
+                if (key?.GetValue("") is not string clsidText || !Guid.TryParse(clsidText, out var clsid))
+                    return;
+
+                var type = Type.GetTypeFromCLSID(clsid);
+                if (type is null || Activator.CreateInstance(type) is not IEmptyVolumeCache handler)
+                    return;
+
+                if (handler.Initialize(key.Handle.DangerousGetHandle(), DriveRoot(), out _, out _, out _) < 0)
+                    return;
+
+                var progress = new SpaceUsedProgress();
+                IntPtr callback = Marshal.GetComInterfaceForObject(progress, typeof(IEmptyVolumeCacheCallback));
+                try
+                {
+                    if (handler.GetSpaceUsed(out ulong reported, callback) < 0) return;
+                    measured = Math.Max((long)reported, progress.Max);
+                }
+                finally
+                {
+                    Marshal.Release(callback);
+                }
+            }
+            catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException
+                or NotSupportedException or ArgumentException)
+            {
+                // Handler ausente o que no acepta medición: queda el respaldo por carpetas.
+            }
+        }
+
+        // Los handlers son COM de apartamento: se llaman en un hilo STA propio con tope
+        // de tiempo, para que un handler lento no trabe el análisis.
+        var thread = new Thread(Measure) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if (!thread.Join(TimeSpan.FromSeconds(20)))
+            return null;
+
+        return measured;
+    }
+
+    // =====================================================================
+    // DriverStore: solo los paquetes viejos que el Liberador borra de verdad
+    // =====================================================================
+
+    /// <summary>
+    /// Devuelve las carpetas del DriverStore que son una versión vieja de otro
+    /// paquete (mismo INF y misma arquitectura). Es lo que borra la categoría
+    /// "Paquetes de controladores" del Liberador: sumar todo FileRepository
+    /// incluye también el paquete activo (por ejemplo el driver de video actual)
+    /// y muestra el doble de lo que Windows libera.
+    /// </summary>
+    private static IEnumerable<string> StaleDriverPackages()
+    {
+        var stale = new List<string>();
+        string root = WinDir("System32", "DriverStore", "FileRepository");
+        if (!Directory.Exists(root)) return stale;
+
+        try
+        {
+            var groups = new Dictionary<string, List<DriverPackageFolder>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var dir in Directory.EnumerateDirectories(root))
+            {
+                // <inf>.inf_<arquitectura>_<hash>: el hash identifica la versión, así
+                // que se agrupa sin él para separar versiones del mismo paquete.
+                string name = Path.GetFileName(dir);
+                int cut = name.LastIndexOf('_');
+                string package = cut > 0 ? name[..cut] : name;
+
+                if (!groups.TryGetValue(package, out var list))
+                    groups[package] = list = [];
+                list.Add(new DriverPackageFolder(dir, ReadDriverStamp(dir)));
+            }
+
+            foreach (var list in groups.Values)
+            {
+                if (list.Count < 2) continue;
+
+                var newest = list.OrderByDescending(f => f.Stamp).First();
+                foreach (var folder in list)
+                {
+                    if (!string.Equals(folder.Path, newest.Path, StringComparison.OrdinalIgnoreCase))
+                        stale.Add(folder.Path);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Sin permiso para enumerar el store se informa 0 B: el Liberador sigue
+            // funcionando y el usuario no ve un tamaño inventado.
+        }
+
+        return stale;
+    }
+
+    private sealed record DriverPackageFolder(string Path, DriverPackageStamp Stamp);
+
+    /// <summary>
+    /// Rutas que declara la propia categoría del Liberador en VolumeCaches: "Folder"
+    /// para el handler de carpetas y "SetupDirectories" para el de setup. Es la
+    /// fuente de verdad de qué borra cada categoría; medir carpetas parecidas daba
+    /// números que no coincidían con los del Liberador (Defender, ESD, upgrade...).
+    /// </summary>
+    private static IEnumerable<string> DiskCleanupCategoryPaths(string categoryId, params string[] fallback)
+    {
+        var paths = new List<string>();
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(
+                $@"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\{categoryId}");
+            if (key is not null)
+            {
+                if (key.GetValue("Folder") is string folders)
+                    AddDeclaredPaths(folders, '|', paths);
+                if (key.GetValue("SetupDirectories") is string setupDirectories)
+                    AddDeclaredPaths(setupDirectories, ';', paths);
+            }
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException)
+        {
+            // Sin permiso para leer la categoría se usan las rutas conocidas.
+        }
+
+        return paths.Count > 0 ? paths : fallback;
+    }
+
+    private static void AddDeclaredPaths(string raw, char separator, List<string> paths)
+    {
+        foreach (var part in raw.Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string resolved = ResolveDeclaredPath(part);
+            if (!string.IsNullOrWhiteSpace(resolved)) paths.Add(resolved);
+        }
+    }
+
+    /// <summary>
+    /// SetupDirectories usa rutas relativas: "Windows\Panther" cuelga de %WINDIR% y
+    /// entradas como "$Windows.~BT" o "ESD\Windows" de la raíz del sistema.
+    /// </summary>
+    private static string ResolveDeclaredPath(string raw)
+    {
+        string path = Environment.ExpandEnvironmentVariables(raw);
+        if (Path.IsPathRooted(path)) return path;
+
+        const string windowsPrefix = @"Windows\";
+        if (path.StartsWith(windowsPrefix, StringComparison.OrdinalIgnoreCase))
+            return Path.Combine(WinDir(), path[windowsPrefix.Length..]);
+
+        return Path.Combine(DriveRoot(), path);
+    }
+
+    private static string DriveRoot() => Path.GetPathRoot(WinDir()) ?? @"C:\";
+
+    /// <summary>Fecha y versión de DriverVer; la fecha de la carpeta es el respaldo.</summary>
+    private readonly record struct DriverPackageStamp(DateTime When, Version? Version)
+        : IComparable<DriverPackageStamp>
+    {
+        public int CompareTo(DriverPackageStamp other)
+        {
+            int byDate = When.CompareTo(other.When);
+            if (byDate != 0) return byDate;
+            return Version is null || other.Version is null ? 0 : Version.CompareTo(other.Version);
+        }
+    }
+
+    private static DriverPackageStamp ReadDriverStamp(string folder)
+    {
+        string? driverVer = null;
+        try
+        {
+            foreach (var inf in Directory.EnumerateFiles(folder, "*.inf", SearchOption.TopDirectoryOnly))
+            {
+                driverVer = ReadDriverVerLine(inf);
+                if (driverVer != null) break;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        DateTime when = default;
+        Version? version = null;
+        if (driverVer != null)
+        {
+            var parts = driverVer.Split(',');
+            if (DateTime.TryParse(parts[0].Trim(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                when = date;
+            if (parts.Length > 1 && Version.TryParse(parts[1].Trim(), out var parsed))
+                version = parsed;
+        }
+
+        if (when == default && version is null)
+        {
+            try { when = Directory.GetLastWriteTimeUtc(folder); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        return new DriverPackageStamp(when, version);
+    }
+
+    /// <summary>Lee la línea DriverVer del INF respetando su codificación (UTF-16 o ANSI).</summary>
+    private static string? ReadDriverVerLine(string infPath)
+    {
+        try
+        {
+            using var stream = File.OpenRead(infPath);
+            var head = new byte[3];
+            int read = stream.Read(head, 0, head.Length);
+            stream.Position = 0;
+
+            Encoding encoding =
+                read >= 2 && head[0] == 0xFF && head[1] == 0xFE ? Encoding.Unicode :
+                read >= 2 && head[0] == 0xFE && head[1] == 0xFF ? Encoding.BigEndianUnicode :
+                read >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF ? Encoding.UTF8 :
+                Encoding.Latin1;
+
+            using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true);
+            for (int i = 0; i < 500; i++)
+            {
+                var line = reader.ReadLine();
+                if (line is null) return null;
+
+                var trimmed = line.Trim();
+                if (trimmed.StartsWith("DriverVer", StringComparison.OrdinalIgnoreCase))
+                {
+                    int eq = trimmed.IndexOf('=');
+                    if (eq >= 0) return trimmed[(eq + 1)..].Trim();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
 
     private static readonly CleanupCategoryInfo[] CustomCategories =
     [
@@ -345,6 +763,9 @@ public sealed class CleanupService : ICleanupService
         new("descargas", "Descargas de Windows",
             "Descargas de actualizaciones y cachés de distribución de Windows.",
             CustomTargets.Where(t => t.Id.StartsWith("dl_", StringComparison.Ordinal)).Select(ToInfo).ToList()),
+        new("liberador", "Liberador de espacio",
+            "Categorías que administra Windows (controladores, Defender, Windows.old). El análisis muestra un tamaño estimado; al limpiar, cleanmgr hace el borrado real.",
+            CustomTargets.Where(t => t.Id.StartsWith("lic_", StringComparison.Ordinal)).Select(ToInfo).ToList()),
         new("avanzado", "Avanzado",
             "Limpieza de bajo nivel, recomendada solo para usuarios que saben lo que borran.",
             CustomTargets.Where(t => t.Id.StartsWith("adv_", StringComparison.Ordinal)).Select(ToInfo).ToList()),
@@ -669,6 +1090,38 @@ public sealed class CleanupService : ICleanupService
                 int count = _registry?.Scan(t.RegistryCategory).Count ?? 0;
                 return new CleanupItemResult(t.Id, t.Name, 0, count, AnalysisOnly: false);
             }
+            case TargetKind.DiskCleanup:
+            {
+                // Peso real: se lo pregunta el mismo handler COM que usa el Liberador.
+                if (t.MeasureWithHandler && t.DiskCleanupCategoryId is string categoryId
+                    && MeasureWithVolumeCacheHandler(categoryId) is long measured)
+                {
+                    _logging.LogInfo($"[Liberador] {t.Id}: {measured} bytes según el handler de Windows ({categoryId})");
+                    return new CleanupItemResult(t.Id, t.Name, measured, 0, AnalysisOnly: false);
+                }
+
+                // Respaldo: carpetas que administra cada categoría (handlers que no miden).
+                // El borrado real siempre lo hace cleanmgr.
+                if (t.GetPaths is null)
+                {
+                    _logging.LogInfo($"[Liberador] {t.Id}: sin carpetas declaradas, se mide cuando limpia cleanmgr.");
+                    return new CleanupItemResult(t.Id, t.Name, 0, -1, AnalysisOnly: false,
+                        Warning: "Se limpia con el Liberador de espacio de Windows.");
+                }
+
+                var sources = ExpandPaths(t.GetPaths).ToList();
+                long bytes = 0; int files = 0;
+                foreach (var path in sources)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    ScanPath(path, null, ref bytes, ref files, warnings);
+                }
+
+                // Deja rastro de QUÉ se midió para poder compararlo con el Liberador.
+                _logging.LogInfo($"[Liberador] {t.Id}: {bytes} bytes ({files} archivos) en {string.Join(" | ", sources)}");
+                return new CleanupItemResult(t.Id, t.Name, bytes, files, AnalysisOnly: false,
+                    bytes > 0 ? "Tamaño estimado de las carpetas que administra Windows." : null);
+            }
             default:
             {
                 long bytes = 0; int files = 0;
@@ -775,11 +1228,48 @@ public sealed class CleanupService : ICleanupService
     {
         var results = new List<CleanupItemResult>(ids.Count);
         var warnings = new List<string>();
+
+        // El Liberador de espacio se ejecuta UNA sola vez con todas las categorías
+        // marcadas: cleanmgr guarda la selección completa en su perfil y corre
+        // sagerun. Llamarlo por target borraría la selección anterior.
+        var diskTargets = ids
+            .Select(id => CustomTargets.FirstOrDefault(t => t.Id == id))
+            .Where(t => t is { Kind: TargetKind.DiskCleanup })
+            .Select(t => t!)
+            .ToList();
+        if (diskTargets.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress?.Report("Liberador de espacio de Windows");
+            var categoryIds = diskTargets
+                .Select(t => t.DiskCleanupCategoryId)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id!)
+                .ToList();
+
+            if (_diskCleanup is null)
+            {
+                warnings.Add("El Liberador de espacio no está disponible en esta instalación.");
+                foreach (var t in diskTargets)
+                    results.Add(new CleanupItemResult(t.Id, t.Name, 0, 0, false,
+                        "No se pudo ejecutar el Liberador de espacio."));
+            }
+            else
+            {
+                var clean = _diskCleanup.CleanCategoriesAsync(categoryIds).GetAwaiter().GetResult();
+                if (!clean.Success) warnings.Add(clean.Output);
+                foreach (var t in diskTargets)
+                    results.Add(new CleanupItemResult(t.Id, t.Name, 0, 0, false,
+                        clean.Success ? "Se ejecutó el Liberador de espacio de Windows." : clean.Output));
+            }
+        }
+
         foreach (var id in ids)
         {
             ct.ThrowIfCancellationRequested();
             var target = CustomTargets.FirstOrDefault(t => t.Id == id);
             if (target == null) continue;
+            if (target.Kind == TargetKind.DiskCleanup) continue;
             progress?.Report(target.Name);
             switch (target.Kind)
             {

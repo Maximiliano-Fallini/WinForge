@@ -210,6 +210,152 @@ public static class GameExeResolver
         => FindMainExePath(installPath ?? "");
 
     /// <summary>
+    /// Exe cuyo ÍCONO representa al juego, con reglas GENERALES (sin nombres de juegos).
+    /// El ícono sale mal cuando el exe resuelto es el lanzador del anti-cheat o el root
+    /// de un juego Unreal:
+    /// - Bodycam → "Bodycam.exe" en la raíz, firmado por EasyAntiCheat Oy: la bandeja
+    ///   mostraba el logo de EAC. El juego real es Bodycam\Binaries\Win64\Bodycam-Win64-Shipping.exe.
+    /// - Palworld, SMITE 2 y compañía: mismo layout (root launcher + Shipping real).
+    /// Se resuelve por señales, no por juego: stub conocido, firma de un proveedor de
+    /// anti-cheat, o lanzador en la raíz con binario Unreal *-Shipping.exe al lado.
+    /// Solo cambia el ÍCONO: el lanzamiento sigue usando el exe de siempre, que es el
+    /// que inicializa el anti-cheat.
+    /// </summary>
+    public static string? ResolveIconExePath(string? launchExePath, string? installPath)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(launchExePath) || !File.Exists(launchExePath)) return launchExePath;
+
+            if (IsStubExe(launchExePath) || IsAntiCheatBootstrap(launchExePath))
+                return FindBestGameIconExePath(installPath) ?? launchExePath;
+
+            // Lanzador Unreal en la raíz del juego: el binario real está anidado.
+            if (!string.IsNullOrEmpty(installPath) && IsInDirectory(launchExePath, installPath))
+                return FindUnrealShippingBinary(installPath) ?? launchExePath;
+
+            return launchExePath;
+        }
+        catch { return launchExePath; }
+    }
+
+    /// <summary>
+    /// Mejor exe para el ÍCONO: el binario real de Unreal si la carpeta lo tiene; si
+    /// no, el principal de siempre. Separado de <see cref="FindMainExePath"/> porque
+    /// el exe de LANTAMIENTO debe seguir siendo el lanzador del anti-cheat cuando el
+    /// juego lo necesita (EAC/BattlEye se inicializan desde ahí).
+    /// </summary>
+    public static string? FindBestGameIconExePath(string? installPath)
+        => FindUnrealShippingBinary(installPath ?? "") ?? FindMainExePath(installPath ?? "");
+
+    /// <summary>
+    /// Binario real de Unreal: &lt;Juego&gt;\Binaries\Win64\&lt;Juego&gt;-Win64-Shipping.exe
+    /// (también Win32). Sin esto, el ícono de un juego Unreal sale del exe del root, que
+    /// suele ser un lanzador (anti-cheat, launcher de la tienda o shim de EOS).
+    /// </summary>
+    private static string? FindUnrealShippingBinary(string installPath)
+    {
+        if (string.IsNullOrEmpty(installPath) || !Directory.Exists(installPath)) return null;
+
+        lock (_shippingCacheLock)
+            if (_shippingBinaryCache.TryGetValue(installPath, out var hit)) return hit;
+
+        string? best = null;
+        long bestLen = -1;
+        try
+        {
+            foreach (var arch in new[] { "Win64", "Win32" })
+            {
+                var bins = new List<string> { Path.Combine(installPath, "Binaries", arch) };
+                foreach (var dir in Directory.EnumerateDirectories(installPath))
+                    bins.Add(Path.Combine(dir, "Binaries", arch));
+
+                foreach (var bin in bins)
+                {
+                    if (!Directory.Exists(bin)) continue;
+                    foreach (var f in Directory.EnumerateFiles(bin, "*-Shipping.exe", SearchOption.TopDirectoryOnly))
+                    {
+                        if (IsStubExe(f)) continue;
+                        long len;
+                        try { len = new FileInfo(f).Length; } catch { continue; }
+                        if (len > bestLen) { bestLen = len; best = f; }
+                    }
+                }
+            }
+        }
+        catch { }
+
+        lock (_shippingCacheLock) _shippingBinaryCache[installPath] = best;
+        return best;
+    }
+
+    private static readonly Dictionary<string, string?> _shippingBinaryCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object _shippingCacheLock = new();
+
+    private static bool IsInDirectory(string filePath, string directory)
+    {
+        try
+        {
+            var fileDir = Path.GetDirectoryName(filePath);
+            return fileDir != null
+                && string.Equals(Path.GetFullPath(fileDir).TrimEnd('\\'),
+                                  Path.GetFullPath(directory).TrimEnd('\\'),
+                                  StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    // Firmantes que delatan un bootstrap de anti-cheat y no un juego. Bodycam.exe, por
+    // ejemplo, no tiene metadatos propios pero está firmado por EasyAntiCheat Oy.
+    private static readonly string[] AntiCheatSignerFragments =
+    {
+        "easyanticheat",
+        "battleye",
+        "anti-cheat expert",
+        "anticheatexpert",
+        "xigncode",
+        "wellbia",
+        "nprotect",
+        "epic online services"
+    };
+
+    private static readonly Dictionary<string, bool> _bootstrapSignatureCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly object _bootstrapSignatureLock = new();
+
+    /// <summary>
+    /// ¿El exe está firmado por un proveedor de anti-cheat? Un bootstrap firmado por
+    /// EAC/BattlEye/ACE nunca es el juego y su ícono es el del anti-cheat. La firma se
+    /// lee una sola vez por ruta (sin listas de juegos).
+    /// </summary>
+    public static bool IsAntiCheatBootstrap(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+
+        lock (_bootstrapSignatureLock)
+            if (_bootstrapSignatureCache.TryGetValue(path, out var cached)) return cached;
+
+        bool result = false;
+        try
+        {
+            using var cert = System.Security.Cryptography.X509Certificates.X509Certificate
+                .CreateFromSignedFile(path);
+            string subject = cert.Subject ?? "";
+            foreach (var fragment in AntiCheatSignerFragments)
+            {
+                if (subject.Contains(fragment, StringComparison.OrdinalIgnoreCase))
+                {
+                    result = true;
+                    break;
+                }
+            }
+        }
+        catch { result = false; }   // sin firma (o sin permiso): no es bootstrap por firma
+
+        lock (_bootstrapSignatureLock) _bootstrapSignatureCache[path] = result;
+        return result;
+    }
+
+    /// <summary>
     /// Exe principal del juego dentro de su carpeta de instalación (recorriendo hasta
     /// 4 niveles): prefiere coincidencia exacta con el nombre de la carpeta y, si no,
     /// el exe más grande que NO sea un stub. Si solo había stubs, devuelve el más

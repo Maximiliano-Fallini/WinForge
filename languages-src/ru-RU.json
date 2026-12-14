@@ -260,6 +260,7 @@
     "Vuelve a consultar los servicios de Windows con sus estados reales.": "Повторно опросить службы Windows с их реальными состояниями.",
     "Servicios Optimizados Automaticos": "Автоматически оптимизируемые службы",
     "Optimización automática activa": "Автооптимизация включена",
+    "Optimización automática de servicios": "Автоматическая оптимизация служб",
     "Sin optimización automática": "Без автооптимизации",
     "Al lanzar un juego se detienen temporalmente estos servicios y se restauran al cerrarlo:": "При запуске игры эти службы временно останавливаются и восстанавливаются при её закрытии:",
     "Con esto apagado, el boost solo gestiona procesos y valen los estados que configuraste a mano.": "С выключенным этим ускорение управляет только процессами, а состояния, настроенные вручную, остаются в силе.",

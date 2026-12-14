@@ -454,19 +454,24 @@ public class MemoryService : IMemoryService
     /// leer del disco y la caché está vacía, así que el equipo puede sentirse lento un
     /// instante. Lo reportado es la RAM realmente liberada (libre antes vs. después).
     /// </summary>
-    public async Task<CommandResult> CleanStandbyListAsync()
+    public async Task<CommandResult> CleanStandbyListAsync(IProgress<double>? progress = null)
     {
         return await Task.Run(() =>
         {
             try
             {
+                progress?.Report(0);
+
                 var before = GetMemoryStats();
                 double standbyBeforeMB = before.StandbyMB;
                 double freeBeforeMB = before.FreeMB;
 
                 double workingSetsMB = TrimProcessWorkingSets(out int trimmedProcesses);
+                progress?.Report(0.20);
                 double fileCacheMB = TrimSystemFileCache();
+                progress?.Report(0.40);
                 FlushModifiedList();
+                progress?.Report(0.55);
 
                 int status = PurgeStandbyList();
                 if (status != 0)
@@ -476,6 +481,8 @@ public class MemoryService : IMemoryService
                         "No se pudo limpiar la lista standby (código {0}). Asegúrese de ejecutar como administrador.", new object?[] { status });
                 }
 
+                progress?.Report(0.80);
+
                 // Esperar a que el sistema actualice las estadísticas tras la purga.
                 Thread.Sleep(600);
                 InvalidateStatsCache();
@@ -483,6 +490,7 @@ public class MemoryService : IMemoryService
                 var after = GetMemoryStats();
                 double freedMB = Math.Max(0, after.FreeMB - freeBeforeMB);
                 double standbyMB = Math.Max(0, standbyBeforeMB - after.StandbyMB);
+                progress?.Report(1.0);
 
                 _loggingService.LogInfo(
                     $"Memoria liberada: {freedMB:F1} MB | standby {standbyMB:F1} MB | working sets {workingSetsMB:F1} MB en {trimmedProcesses} procesos | caché de archivos {fileCacheMB:F1} MB");

@@ -260,6 +260,7 @@
     "Vuelve a consultar los servicios de Windows con sus estados reales.": "Truy vấn lại dịch vụ Windows với trạng thái thực tế.",
     "Servicios Optimizados Automaticos": "Dịch vụ tối ưu tự động",
     "Optimización automática activa": "Tối ưu tự động đang bật",
+    "Optimización automática de servicios": "Tối ưu dịch vụ tự động",
     "Sin optimización automática": "Không tối ưu tự động",
     "Al lanzar un juego se detienen temporalmente estos servicios y se restauran al cerrarlo:": "Khi khởi chạy game, các dịch vụ này tạm dừng và được khôi phục khi đóng:",
     "Con esto apagado, el boost solo gestiona procesos y valen los estados que configuraste a mano.": "Khi tắt mục này, boost chỉ quản lý tiến trình và trạng thái bạn đặt tay sẽ có hiệu lực.",

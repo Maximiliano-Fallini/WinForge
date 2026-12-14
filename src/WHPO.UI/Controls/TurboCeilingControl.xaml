@@ -257,14 +257,22 @@
             </Border>
 
 <!-- ===== Ajustes avanzados del procesador (plegable) ===== -->
+            <!-- Superficie PROPIA (chip + filete): sin esto el plegable tenía el mismo
+                 fondo que la card y no se distinguía ni cerrado ni abierto. El borde y el
+                 engranaje pasan al acento al desplegarse (ver ApplyAdvancedExpansionVisual). -->
             <Expander x:Name="TurboAdvancedExpander"
                       HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Stretch"
                       IsExpanded="False"
-                      Visibility="Collapsed">
+                      Visibility="Collapsed"
+                      Background="{ThemeResource ChipBackgroundBrush}"
+                      BorderBrush="{ThemeResource CardBorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="8"
+                      Padding="12,0,12,10">
                 <Expander.Header>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE713;" FontSize="14"
+                        <FontIcon x:Name="TurboAdvancedIcon" Glyph="&#xE713;" FontSize="14"
                                   Foreground="{ThemeResource SecondaryTextBrush}"
                                   VerticalAlignment="Center"/>
                         <TextBlock Text="Ajustes avanzados del procesador"
@@ -272,7 +280,9 @@
                                    VerticalAlignment="Center"/>
                     </StackPanel>
                 </Expander.Header>
-                <StackPanel Spacing="12" Margin="0,8,0,0">
+                <StackPanel Spacing="12" Margin="0,4,0,0">
+                    <!-- Separador tenue: marca dónde empieza el contenido desplegado. -->
+                    <Rectangle Height="1" Fill="{ThemeResource CardBorderBrush}"/>
                     <TextBlock Text="Políticas de energía de Windows para el procesador. No es overclock: no sube nada por encima de lo que el equipo ya permite, y se aplican al plan activo."
                                FontSize="11"
                                Foreground="{ThemeResource SecondaryTextBrush}"

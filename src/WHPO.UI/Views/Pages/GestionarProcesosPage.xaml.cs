@@ -49,6 +49,26 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     /// permite borrarlo al volver a la página si la partida ya terminó.</summary>
     private bool _boostFeedbackShown;
     private readonly ISettingsService _settings;
+    // Aviso de la boca del pie ("Arrastrá un cartucho acá"): se muestra en CADA
+    // apertura de la biblioteca, dura unos segundos y se retira solo, al empezar un
+    // arrastre o al montar un cartucho.
+    private Border? _dockInvite;
+    private Storyboard? _dockInvitePulse;
+    private DispatcherQueueTimer? _dockInviteTimer;
+    // Resaltado de la hendidura: se cuelga del dock armado y late mientras dura el aviso.
+    private Canvas? _dockInviteHalo;
+    private Storyboard? _dockInviteHaloPulse;
+    // La MISMA boca en U del aviso, encendida mientras un cartucho 3D se arrastra
+    // por encima del pie: avisa que al soltarlo se conecta. Vive aparte del aviso
+    // porque éste se retira al empezar el arrastre y esta luz tiene que quedar.
+    private Canvas? _dockDragHalo;
+    // Último dock armado: al volver a la biblioteca (página cacheada) el aviso reusa
+    // esta geometría sin esperar a que se reconstruya el pie.
+    private Grid? _dockInviteLayout;
+    private double _dockInviteBarWidth;
+    // Se muestra UNA vez por visita: un rebuild del dock (resize, tema, idioma) no lo
+    // vuelve a sacar después de que se desvaneció. OnNavigatedTo la reinicia.
+    private bool _dockInviteShownThisVisit;
     // Evita que el Toggled se dispare al cargar el estado inicial del switch.
     private bool _boostSwitchInitialized;
     // Estilo de las cards de la biblioteca: false = vanilla (banners planos, lo de
@@ -59,7 +79,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     private bool _cards3DTilt = true;
     // Pie de la biblioteca 3D: consola anclada al borde inferior o barra flotante
     // (Configuración → Apariencia). Se relee al abrir la página.
-    private string _footerStyle = LibraryFooter.DefaultId;
     // ===== Modo 3D (modelo de cartucho) =====
     // Alto del cartucho por unidad de ancho (relación 1,4 del propio modelo): la card
     // 3D es vertical y el objeto entra completo, sin deformarse.
@@ -252,7 +271,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     private string? _dockSkinKey;
     // Estilo de pie con el que se armó el dock vivo: si Apariencia cambia entre la
     // consola anclada y la barra flotante, el early-out también tiene que reconstruirlo.
-    private string? _dockFooterStyleKey;
     // Generación de navegación: invalida el dispatcher diferido de una visita
     // anterior (OnNavigatedFrom la incrementa). Sin esto, el callback diferido
     // de la visita N podía reconstruir el dock durante la visita N+1 y pisar el
@@ -381,7 +399,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // cada visita: por defecto, cartuchos 3D.
         _cards3D = _settings.Get("biblioteca.cards3D", true);
         _cards3DTilt = _settings.Get("biblioteca.cards3D.tilt", true);
-        _footerStyle = _settings.Get(LibraryFooter.SettingKey, LibraryFooter.DefaultId);
         // Paleta de la apariencia 3D (cartucho + consola): se refresca acá, en la UI,
         // porque el acento del tema vive en recursos de XAML y los pintores corren en
         // segundo plano. Al volver de Configuración → Apariencia ya toma el color nuevo.
@@ -393,6 +410,8 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // (GameBoostCardSettledInDock). La generación invalida el callback
         // diferido de una visita anterior (ver OnNavigatedFrom).
         int gen = ++_navGeneration;
+        // Cada apertura de la biblioteca vuelve a mostrar el aviso de la boca.
+        _dockInviteShownThisVisit = false;
         RequestCartridgeDockUpdate();
         if (_cards3D)
         {
@@ -400,6 +419,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             {
                 if (gen != _navGeneration) return;
                 RequestCartridgeDockUpdate();
+                // El aviso de la boca se repite en cada apertura. Con la página cacheada
+                // el pie ya está armado y no se reconstruye, así que se reusa su
+                // geometría; en la primera visita lo muestra el propio build.
+                if (!IsEmulatorFilter && _connectedCartridge == null && _dockInviteLayout != null)
+                    MaybeShowDockInvite(_dockInviteLayout, _dockInviteBarWidth);
             });
         }
 
@@ -491,6 +515,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         if (BoostConfigView.Visibility == Visibility.Visible)
             CloseBoostConfigView(saveChanges: false);
         CancelCartridgeDragImmediate();
+        // La página queda cacheada: el aviso se saca del árbol al salir (el ajuste ya
+        // quedó guardado, así que en la próxima visita no vuelve a aparecer).
+        HideDockInvite(immediate: true);
         // NO estacionar la card en el header al salir: la página está cacheada y
         // la card vive en el dock armado. Mudarla al header acá y de vuelta al
         // dock al volver eran dos mudanzas visibles = la card "aparecía y
@@ -938,12 +965,12 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         }
     }
 
-    /// <summary>Card estándar del popup: fondo/borde de card del tema, esquinas y padding.</summary>
+    /// <summary>Card estándar del popup: fondo de card del tema, esquinas y padding.
+    /// Sin reborde: el trazo claro alrededor de cada card se leía como un marco.</summary>
     private static Border MakeSettingsCard(UIElement inner) => new()
     {
         Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
-        BorderBrush = ThemeBrushes.Get("CardBorderBrush"),
-        BorderThickness = new Thickness(1),
+        BorderThickness = new Thickness(0),
         CornerRadius = new CornerRadius(8),
         Padding = new Thickness(14),
  // Estiramiento EXPLÍCITO: asegura que el contenido (el grid de filas) ocupe
@@ -1240,8 +1267,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         {
             MinHeight = 260,
             Background = secondaryFill,
-            BorderBrush = borderBrush,
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(4),
             Child = pickerList
@@ -1322,8 +1348,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         var modeHeader = new Border
         {
             Background = secondaryFill,
-            BorderBrush = borderBrush,
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(12, 10, 12, 10),
             Child = modeHeaderGrid
@@ -1821,13 +1846,13 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         servicesButton.Click += (_, _) => { selectedTarget = "services"; UpdateMode(); };
         tasksButton.Click += (_, _) => { selectedTarget = "tasks"; UpdateMode(); };
 
-        var modeSelector = new Border { BorderBrush = borderBrush, BorderThickness = new Thickness(1), Background = secondaryFill, CornerRadius = new CornerRadius(8), Padding = new Thickness(3), Child = new Grid { ColumnSpacing = 4, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition(), new ColumnDefinition(), new ColumnDefinition() }, Children = { efficiencyButton, killButton, servicesButton, tasksButton } } };
+        var modeSelector = new Border { BorderThickness = new Thickness(0), Background = secondaryFill, CornerRadius = new CornerRadius(8), Padding = new Thickness(3), Child = new Grid { ColumnSpacing = 4, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition(), new ColumnDefinition(), new ColumnDefinition() }, Children = { efficiencyButton, killButton, servicesButton, tasksButton } } };
         Grid.SetColumn(killButton, 1);
         Grid.SetColumn(servicesButton, 2);
         Grid.SetColumn(tasksButton, 3);
 
- // Layout de 2 filas: selector arriba (Auto, centrado sobre la derecha) y las
- // dos cards lado a lado estirando al * restante. Ambas cards reciben el mismo
+ // Layout de 2 filas: selector arriba (Auto, a todo el ancho) y las dos cards
+ // lado a lado estirando al * restante. Ambas cards reciben el mismo
  // alto y sus pies quedan alineados. La pestaña de servicios ocupa fila 1
  // abarcando ambas columnas (ColumnSpan 2) y solo es visible en modo "Servicios".
         var columns = new Grid { ColumnSpacing = 14, RowSpacing = 10 };
@@ -1850,51 +1875,12 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         Grid.SetRow(tasksTabCard, 1);
         columns.Children.Add(tasksTabCard);
         tasksTabCard.Visibility = Visibility.Collapsed;
- // Selector centrado horizontalmente sobre la columna derecha (los tres
- // opciones del modo). Fila 0, columna 1.
-        Grid.SetColumn(modeSelector, 1);
+ // Selector de pestañas: fila 0 a todo el ancho. Los switches del boost ya no
+ // viven acá: cada uno está dentro de su pestaña (Servicios / Tareas).
+        Grid.SetColumnSpan(modeSelector, 2);
         Grid.SetRow(modeSelector, 0);
- // Centrado vertical: la fila es más alta que la píldora (a su izquierda van dos
- // switches), y sin esto la píldora se estiraría y los botones quedarían flotando.
         modeSelector.VerticalAlignment = VerticalAlignment.Center;
         columns.Children.Add(modeSelector);
-
- // Los DOS switches del boost van a la IZQUIERDA de las pestañas (fila 0, columna 0):
- // son ajustes del boost completo, no de una pestaña, y así se ven los dos a la vez
- // sin tener que ir y volver entre "Servicios" y "Tareas". Cada pestaña construye su
- // switch (con sus handlers) y acá solo se lo coloca junto al otro.
- // Apilados en vertical y no en horizontal: los dos textos juntos (~530 px) no entran
- // en media card en una ventana chica y el segundo switch se recortaba.
- // Cada switch en su propia píldora con fondo y borde: son dos ajustes del
- // boost que viven en la cabecera del selector y, sueltos sobre el fondo de la
- // página, se perdían. La píldora los separa del selector y entre sí.
-        // Las dos píldoras comparten el ancho de la más larga (van apiladas en un
-        // StackPanel): el contenido las estira, la etiqueta se queda a la izquierda
-        // y el switch, que va en la última columna de la grilla, cae en el extremo
-        // derecho de SU card en las dos.
-        Border MakeSwitchCard(UIElement row)
-        {
-            return new Border
-            {
-                Background = secondaryFill,
-                BorderBrush = borderBrush,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(10, 4, 10, 4),
-                Child = row
-            };
-        }
-        var headerSwitches = new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            Spacing = 6,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = { MakeSwitchCard(_servicesAutoOptRow!), MakeSwitchCard(_tasksAutoPauseRow!) }
-        };
-        Grid.SetColumn(headerSwitches, 0);
-        Grid.SetRow(headerSwitches, 0);
-        columns.Children.Add(headerSwitches);
         RefreshPicker();
         UpdateMode();
 
@@ -1949,15 +1935,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
  // está activo, los selectores de las filas se bloquean (la optimización
  // hardcodeada del boost manda); apagado, el usuario edita libremente.
     private Microsoft.UI.Xaml.Controls.ToggleSwitch? _servicesAutoOptSwitch;
-
- // Fila del switch "Optimización automática activa" (pestaña Servicios): la construye
- // la pestaña, pero la COLOCA el armador de la card en la cabecera, a la izquierda de
- // las pestañas, para que los dos switches del boost se vean juntos sin cambiar de
- // pestaña. El switch y su handler siguen siendo de la pestaña (operan sobre su lista).
-    private UIElement? _servicesAutoOptRow;
-
- // Fila del switch "Pausa de tareas activa" (pestaña Tareas): mismo trato que el anterior.
-    private UIElement? _tasksAutoPauseRow;
 
  // El switch de optimización automática está activo (default true).
     private bool ServicesAutoOptimizationOn => _servicesAutoOptSwitch?.IsOn ?? true;
@@ -2085,7 +2062,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
  // imposible dejar el switch pegado al borde derecho de la píldora.
         var autoOptLabel = new TextBlock
         {
-            Text = I18n.T(autoOptSwitch.IsOn ? "Optimización automática activa" : "Sin optimización automática"),
+            Text = I18n.T("Optimización automática de servicios"),
             FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -2101,9 +2078,8 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             VerticalAlignment = VerticalAlignment.Center
         };
  // Grilla, no StackPanel: la etiqueta ocupa el sobrante y queda alineada a la
- // izquierda en las DOS píldoras (que comparten ancho), y el switch cierra el
- // extremo derecho. Con una pila horizontal cada etiqueta arrancaba donde
- // terminaba su propio texto y las dos cards se veían desalineadas.
+ // izquierda de la barra, y el switch cierra el extremo derecho. Con una pila
+ // horizontal la etiqueta arrancaba donde terminaba su propio texto.
         var autoOptRow = new Grid { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
         autoOptRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         autoOptRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -2125,7 +2101,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         ToolTipService.SetToolTip(autoOptInfoButton, autoOptTip);
         autoOptSwitch.Toggled += (_, _) =>
         {
-            autoOptLabel.Text = I18n.T(autoOptSwitch.IsOn ? "Optimización automática activa" : "Sin optimización automática");
             _gameBoostService.IsAutomaticServiceOptimizationEnabled = autoOptSwitch.IsOn;
             RefillServicesList(servicesList);
         };
@@ -2149,9 +2124,18 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         };
  // servicesTabCard es null mientras BuildServicesTab construye la card (el
  // botón se crea antes); en runtime el Click siempre la recibe completa.
- // 2 filas: buscador (Auto) + lista de servicios (estira y scrollea con
- // virtualización). El switch de optimización automática ya no vive acá: se arma
- // arriba y lo coloca el armador de la card, a la izquierda de las pestañas.
+ // Barra del switch del boost: mismo contenedor que la barra de Tareas, arriba
+ // de la card de contenido. Las dos pestañas quedan con la misma estructura.
+        var autoOptCard = new Border
+        {
+            Background = secondaryFill,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 8, 12, 8),
+            Child = autoOptRow
+        };
+ // 2 filas: buscador (Auto) + lista de servicios (estira y scrollea con
+ // virtualización).
         var grid = new Grid { RowSpacing = 8 };
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -2160,7 +2144,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         Grid.SetRow(servicesList, 1);
  // Referencia para bloquear/desbloquear los selectores de las filas según el
  // estado del switch de optimización automática.
-        _servicesAutoOptRow = autoOptRow;
         _servicesAutoOptSwitch = autoOptSwitch;
         var card = MakeSettingsCard(grid);
         ToolTipService.SetToolTip(searchBox, new ToolTip
@@ -2174,7 +2157,15 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             },
             Placement = PlacementMode.Bottom
         });
-        return card;
+ // Barra + card, con la misma estructura que la pestaña Tareas: las dos
+ // muestran el switch en una barra de ancho completo, arriba del contenido.
+        var tabRoot = new Grid { RowSpacing = 10 };
+        tabRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        tabRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        tabRoot.Children.Add(autoOptCard);
+        tabRoot.Children.Add(card);
+        Grid.SetRow(card, 1);
+        return tabRoot;
 
 
         void RefillServicesList(ListView list)
@@ -2385,15 +2376,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         pickerGrid.Children.Add(searchRow);
         pickerGrid.Children.Add(taskList);
         Grid.SetRow(taskList, 1);
-        var pickerCard = new Border
-        {
-            BorderBrush = borderBrush,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Background = secondaryFill,
-            Padding = new Thickness(12),
-            Child = pickerGrid
-        };
+        var pickerCard = MakeSettingsCard(pickerGrid);
 
  // Columna derecha: whitelist (candado) + agregadas (borrables) + alta manual.
         var lockedHost = new StackPanel { Spacing = 3 };
@@ -2526,9 +2509,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             _gameBoostService.IsAutomaticTaskPauseEnabled = taskPauseSwitch.IsOn;
         };
 
- // La fila viaja a la cabecera de la card (ver el armador), junto al switch de
- // servicios: los dos ajustes del boost se ven juntos, sin cambiar de pestaña.
-        _tasksAutoPauseRow = taskPauseRow;
+
 
         var taskGrid = new Grid { RowSpacing = 8 };
         taskGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -2539,15 +2520,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         Grid.SetRow(description, 1);
         taskGrid.Children.Add(taskScroll);
         Grid.SetRow(taskScroll, 2);
-        var taskCard = new Border
-        {
-            BorderBrush = borderBrush,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
-            Background = secondaryFill,
-            Padding = new Thickness(12),
-            Child = taskGrid
-        };
+        var taskCard = MakeSettingsCard(taskGrid);
 
         Grid MakeSectionHeader(string text, SolidColorBrush accentBrush, SolidColorBrush lineBrush)
         {
@@ -2710,10 +2683,27 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         columns.Children.Add(taskCard);
         Grid.SetColumn(taskCard, 1);
 
+ // El switch de pausa de tareas vive DENTRO de la pestaña: barra a todo el ancho
+ // sobre las dos columnas, porque manda sobre la lista entera.
+        var taskPauseCard = new Border
+        {
+            Background = secondaryFill,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12, 8, 12, 8),
+            Child = taskPauseRow
+        };
+        var tabRoot = new Grid { RowSpacing = 10 };
+        tabRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        tabRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        tabRoot.Children.Add(taskPauseCard);
+        tabRoot.Children.Add(columns);
+        Grid.SetRow(columns, 1);
+
         RefillTasksList(taskList);
         RefreshTaskRows();
         _ = LoadAllTasksAsync();
-        return columns;
+        return tabRoot;
 
         void RefillTasksList(ListView list)
         {
@@ -5254,13 +5244,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // a la carpeta real, aunque Hearthstone.exe exista en el disco.
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
             exePath = GameExeResolver.FindMainExePath(installPath ?? "");
-        // El ícono de la card se extrae del exe REAL del juego (no del stub de
-        // anti-cheat/consola): el exe detectado puede ser start_protected_game.exe
-        // (EAC) o vconsole2.exe (CS2), cuyo ícono no es el del juego. El exe de
+        // El ícono de la card sale del exe REAL del juego, no del lanzador: stub de
+        // anti-cheat (start_protected_game.exe, vconsole2.exe) o bootstrap firmado por
+        // EAC (Bodycam.exe) o root de Unreal con su *-Shipping.exe al lado. El exe de
         // lanzamiento NO se toca: los juegos con anti-cheat arrancan por el stub.
-        string? iconPath = GameExeResolver.IsStubExe(exePath ?? "") && !string.IsNullOrEmpty(installPath)
-            ? GameExeResolver.FindBestGameExePath(installPath)
-            : exePath;
+        string? iconPath = GameExeResolver.ResolveIconExePath(exePath, installPath);
 
         // ===== Banner e ícono (imagen principal del juego) =====
         // Cadena de visualización: banner remoto → ícono local del exe/.ico →
@@ -5812,9 +5800,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             string? exePath = GameLauncher.FindExePath(installPath ?? "", exe);
             if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
                 exePath = GameExeResolver.FindMainExePath(installPath ?? "");
-            string? iconPath = GameExeResolver.IsStubExe(exePath ?? "") && !string.IsNullOrEmpty(installPath)
-                ? GameExeResolver.FindBestGameExePath(installPath)
-                : exePath;
+            // Ícono: resolvedor general (stub de anti-cheat, bootstrap firmado por EAC
+            // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
+            string? iconPath = GameExeResolver.ResolveIconExePath(exePath, installPath);
             cached = (exePath, iconPath);
             _exeCache[cacheKey] = cached;
         }
@@ -6557,6 +6545,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     // All insertion positions share the same mouth coordinate. The cartridge can
     // protrude above the footer without reserving an empty row in the library.
     private const double DockFooterHeight = 66;
+    // Costura moldeada del chasis (PaintFloatingPlastic). En el pie flotante
+    // plástico el contenido se centra ARRIBA de ella: margen inferior hasta la costura
+    // (66 - 49 = 17). La consola anclada usa 14 porque su área útil arranca en 7.
+    private const double DockSeamGap = DockFooterHeight - CartridgeDock.SeamY;
     // Pie flotante (Configuración → Apariencia): aire a los costados y abajo para que
     // la barra se lea despegada del borde, sin mover la ranura ni el arrastre.
     private const double FloatingFooterInset = 16;
@@ -6570,8 +6562,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     private static readonly TimeSpan DockWindowGrace = TimeSpan.FromSeconds(20);
     /// <summary>Frecuencia con la que se relee si el juego tiene ventana (ver _dockWindowCheck).</summary>
     private static readonly TimeSpan DockWindowCheckInterval = TimeSpan.FromMilliseconds(500);
-    private const double DockMouthY = 8; // shell border (1) + top padding (7): la boca coincide
-    // con el pozo pintado del chasis (y=7..33); con 11 quedaba 3 px por debajo del receso.
     private const double DockSlotDepth = 20; // cuánto entra el cartucho dentro del pozo antes del labio frontal
     private const double DockApproachGap = 6;
     private const double DockLipWall = 9; // paredes laterales del labio frontal
@@ -6616,9 +6606,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             string? ep = GameLauncher.FindExePath(installPath ?? "", exe);
             if (string.IsNullOrWhiteSpace(ep) || !File.Exists(ep))
                 ep = GameExeResolver.FindMainExePath(installPath ?? "");
-            string? ip = GameExeResolver.IsStubExe(ep ?? "") && !string.IsNullOrEmpty(installPath)
-                ? GameExeResolver.FindBestGameExePath(installPath)
-                : ep;
+            // Ícono: mismo resolver general que la bandeja (stub, firma de anti-cheat
+            // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
+            string? ip = GameExeResolver.ResolveIconExePath(ep, installPath);
             cached = (ep, ip);
             _exeCache[cacheKey] = cached;
         }
@@ -6765,6 +6755,8 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         DeviceKind kind = DeviceKind.Cartridge)
     {
         if (_cartridgeFlight || _dockLaunching) return;
+        // Ya agarró un cartucho: el aviso de la boca cumplió su función.
+        HideDockInvite();
         // cardWOverride: el arrastre que sale del dock usa el tamaño del cartucho
         // sentado y crece hasta su tamaño de biblioteca (homeScale) al volver a casa.
         double cardW = cardWOverride > 0 ? cardWOverride : Math.Max(1, card.ActualWidth - 8);
@@ -6810,7 +6802,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             FontSize = 12,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             Foreground = ThemeBrushes.Get("AccentForegroundBrush"),
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            // La pastilla es más ancha que la card: sin tope, un idioma largo se
+            // estiraba más que la ventana y el final del texto quedaba afuera.
+            MaxWidth = Math.Max(140, RootGrid.ActualWidth - 120),
+            TextWrapping = TextWrapping.Wrap
         };
         var hintBadge = new Border
         {
@@ -6818,6 +6814,8 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             Background = ThemeBrushes.Get("AccentBrush"),
             CornerRadius = new CornerRadius(14),
             Padding = new Thickness(12, 5, 12, 5),
+            // Corrimiento para no cortarse contra los cantos (ver KeepHintBadgeOnScreen).
+            RenderTransform = new TranslateTransform(),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, -36, 0, 0),
@@ -6931,6 +6929,38 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             d.HintBadge.Visibility = overDock ? Visibility.Visible : Visibility.Collapsed;
             HighlightDockDropTarget(overDock);
         }
+
+        // La pastilla sigue al cartucho pero se corre hacia adentro en los cantos:
+        // el texto entero tiene que leerse aunque el arrastre vaya pegado al borde.
+        KeepHintBadgeOnScreen(d, nx);
+    }
+
+    /// <summary>
+    /// Mantiene la pastilla "Soltá para conectar e iniciar" completa dentro de la
+    /// ventana. Está centrada sobre el cartucho, pero la card mide menos que el texto:
+    /// cerca de un canto, la mitad de la pastilla se iba afuera y el texto se veía
+    /// cortado. Acá se la corre justo lo necesario para que entre.
+    /// </summary>
+    private void KeepHintBadgeOnScreen(ActiveCartridgeDrag d, double proxyLeft)
+    {
+        if (d.HintBadge.RenderTransform is not TranslateTransform shift) return;
+        if (d.HintBadge.Visibility != Visibility.Visible) { shift.X = 0; return; }
+        double width = d.HintBadge.ActualWidth;
+        if (width <= 0)
+        {
+            d.HintBadge.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            width = d.HintBadge.DesiredSize.Width;
+        }
+        double available = RootGrid.ActualWidth;
+        if (width <= 0 || available <= 0) { shift.X = 0; return; }
+        const double edge = 8;
+        double center = proxyLeft + d.CardW * 0.5;
+        double half = width * 0.5;
+        // Con la pastilla más ancha que la ventana no hay corrimiento que la salve:
+        // se centra y el TextWrapping la reparte en dos líneas.
+        double min = edge + half;
+        double max = available - edge - half;
+        shift.X = max <= min ? available * 0.5 - center : Math.Clamp(center, min, max) - center;
     }
 
     private void EndCartridgeDrag(Windows.Foundation.Point? pointerInRoot)
@@ -7244,12 +7274,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         var zone = new CartridgeHitZone
         {
             Width = DockCardWidth,
-            // La parte visible del cartucho empieza en la boca (DockMouthY en la consola,
-            // la línea de la hendidura en flotante) y termina en el fondo de la bahía:
-            // boca (lo que entra en el pozo) + torre que asoma.
+            // La parte visible del cartucho empieza en la línea de la hendidura y
+            // termina en el fondo de la bahía: boca (lo que entra) + torre que asoma.
             Height = DockSlotDepth + DockProtrusion,
-            Margin = new Thickness(0, LibraryFooter.IsFloating(_footerStyle)
-                ? CartridgeDock.FloatingDip : DockMouthY, 0, 0),
+            Margin = new Thickness(0, CartridgeDock.FloatingDip, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0))
@@ -7484,24 +7512,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
 
     private void UpdateCartridgeDockWidth()
     {
-        // Consola: ocupa todo el ancho inferior y queda pegada al fondo. Flotante: una
-        // barra centrada, con aire a los costados y abajo, sin cambiar la ranura. En
-        // ambos casos, si la vista es angosta se oculta el texto largo del Modo
-        // rendimiento para no apretar la ranura.
+        // Barra centrada, con aire a los costados y abajo, sin cambiar la ranura. Si la
+        // vista es angosta se oculta el texto largo del Modo rendimiento para no
+        // apretar la ranura.
         if (RootGrid.ActualWidth <= 0) return;
-        if (LibraryFooter.IsFloating(_footerStyle))
-        {
-            double available = Math.Max(320, RootGrid.ActualWidth - FloatingFooterInset * 2);
-            CartridgeDockHost.Width = Math.Min(FloatingFooterMaxWidth, available);
-            CartridgeDockHost.HorizontalAlignment = HorizontalAlignment.Center;
-            CartridgeDockHost.Margin = new Thickness(0, 0, 0, FloatingFooterGap);
-        }
-        else
-        {
-            CartridgeDockHost.ClearValue(FrameworkElement.WidthProperty);
-            CartridgeDockHost.HorizontalAlignment = HorizontalAlignment.Stretch;
-            CartridgeDockHost.Margin = new Thickness(0);
-        }
+        double available = Math.Max(320, RootGrid.ActualWidth - FloatingFooterInset * 2);
+        CartridgeDockHost.Width = Math.Min(FloatingFooterMaxWidth, available);
+        CartridgeDockHost.HorizontalAlignment = HorizontalAlignment.Center;
+        CartridgeDockHost.Margin = new Thickness(0, 0, 0, FloatingFooterGap);
         if (_cards3D && GameBoostCard.Parent != null && GameBoostCard.Parent != HeaderPanel)
         {
             bool compact = RootGrid.ActualWidth < 760;
@@ -7511,6 +7529,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
 
     private void HighlightDockDropTarget(bool active)
     {
+        // La hendidura del pie se enciende igual que con el aviso: el cartucho que
+        // está encima ve dónde entra antes de soltarlo.
+        ShowDockDragHalo(active);
         if (_dockSlotBorder == null) return;
         _dockSlotBorder.BorderBrush = active
             ? ThemeBrushes.Get("AccentBrush")
@@ -7589,7 +7610,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         {
             if (inDock)
             {
-                bool floatingFooter = LibraryFooter.IsFloating(_footerStyle);
                 CartridgeDock.StyleWell(GameBoostCard);
                 GameBoostPanel.Spacing = 6;
 
@@ -7602,13 +7622,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 GameBoostLabel.FontSize = 10.5;
                 GameBoostLabel.CharacterSpacing = 90;
                 GameBoostLabel.TextWrapping = TextWrapping.NoWrap;
-                GameBoostLabel.Foreground = floatingFooter
-                    ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE1, 0xE6, 0xEE))
-                    : CartridgeDock.TextBrush();
+                GameBoostLabel.Foreground = CartridgeDock.TextBrush();
                 GameBoostLabel.Visibility = compactDock ? Visibility.Collapsed : Visibility.Visible;
 
                 CartridgeDock.StyleButton(GameBoostInfoButton);
-                if (floatingFooter) CartridgeDock.StyleGlassButton(GameBoostInfoButton);
                 GameBoostInfoButton.Width = 24;
                 GameBoostInfoButton.Height = 24;
                 GameBoostInfoButton.Padding = new Thickness(0);
@@ -7617,11 +7634,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
 
                 // El dial también es una pieza del chasis: perilla del plástico del pie
                 // (no el disco grafito del header), tick en el acento y etiquetas Off/On
-                // con la tinta del dock. En flotante va en vidrio y con tinta clara.
-                CartridgeDock.StyleSwitch(GameBoostSwitch, floatingFooter);
+                // con la tinta del dock.
+                CartridgeDock.StyleSwitch(GameBoostSwitch);
 
                 CartridgeDock.StyleButton(GameBoostSettingsButton);
-                if (floatingFooter) CartridgeDock.StyleGlassButton(GameBoostSettingsButton);
                 GameBoostSettingsButton.Width = 24;
                 GameBoostSettingsButton.Height = 24;
                 GameBoostSettingsButton.Padding = new Thickness(0);
@@ -7845,7 +7861,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         if (CartridgeDockHost.Visibility != Visibility.Visible) return false;
         if (GameBoostCard.Parent == HeaderPanel) return false;
         if (!string.Equals(_dockSkinKey, CardSkin.Current.Key, StringComparison.Ordinal)) return false;
-        if (!string.Equals(_dockFooterStyleKey, _footerStyle, StringComparison.OrdinalIgnoreCase)) return false;
         return GameBoostCardInLiveTree();
     }
 
@@ -8007,15 +8022,8 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         }
         bool hasRunning = activeExe != null && IsDockGamePlaying(activeExe);
         bool hasConnected = _connectedCartridge != null;
-        bool floatingFooter = LibraryFooter.IsFloating(_footerStyle);
-        // La barra flotante es vidrio oscuro en todos los temas: el texto del chasis
-        // (que sigue al plástico y puede ser oscuro) acá quedaría ilegible.
-        Brush statusPrimaryBrush = floatingFooter
-            ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE1, 0xE6, 0xEE))
-            : CartridgeDock.TextBrush();
-        Brush statusSecondaryBrush = floatingFooter
-            ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x9D, 0xA5, 0xB1))
-            : CartridgeDock.TextBrush(secondary: true);
+        Brush statusPrimaryBrush = CartridgeDock.TextBrush();
+        Brush statusSecondaryBrush = CartridgeDock.TextBrush(secondary: true);
         // El reborde del footer se recrea con la bahía: los hosts viejos ya no están en
         // el árbol, así que se sueltan antes de armar los nuevos. El hover arranca apagado
         // porque la zona de agarre nueva todavía no recibió al puntero.
@@ -8076,33 +8084,32 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             Children = { statusLine1, statusLine2 }
         };
 
-        // Centrado en la CARA SUPERIOR del chasis, no en el alto total. El pie mide 66 DIP
-        // y el separador moldeado está en y=49 (PaintShell), así que el centro real del área
-        // útil es 24,5. El contenedor va de 7 a 56 por el padding del chasis, y centrar ahí
-        // dejaba la luz y el texto 7 DIP abajo; el margen inferior corre el bloque justo a
-        // ese centro (7..42 → 24,5).
+        // El ala izquierda (luz + texto) se centra en la CARA ÚTIL del pie, arriba de la
+        // costura moldeada: la hendidura se lleva los primeros 11 DIP.
         var leftWing = new Grid
         {
             ColumnSpacing = 12,
             VerticalAlignment = VerticalAlignment.Center,
-            // En la consola el centro útil está sobre la costura (24,5); la barra
-            // flotante no tiene costura y el contenido va centrado en los 66 DIP.
-            Margin = new Thickness(0, 0, 0, floatingFooter ? 0d : 14d),
+            // El bloque se centra en la CARA ÚTIL: de la hendidura a la costura, así ni
+            // el texto ni los botones cruzan la línea moldeada (DockSeamGap = 66 - 49).
+            Margin = new Thickness(0, 0, 0, DockSeamGap),
             Children = { _dockLedHost, statusText }
         };
         leftWing.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         leftWing.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(statusText, 1);
 
-        // El cartucho entra 20 DIP DENTRO del pozo de la ranura (por delante del fondo
-        // oscuro del puerto y por detrás del labio frontal CreatePortFrontLip).
+        // El cartucho entra 20 DIP DENTRO del pozo de la ranura, por detrás del chasis.
         _dockCartridgeBay = new Canvas
         {
             Width = DockBayWidth, Height = DockBayHeight,
             // Anclado al FONDO, no al techo: el chasis reserva por arriba el alto de la
             // torre que asoma (ver CartridgeDockHost.Height). Con un margen superior sobre
             // un contenedor más alto, la boca del pozo se iba con el contenedor.
-            Margin = new Thickness(0, 0, 0, DockFooterHeight - (DockMouthY + DockSlotDepth)),
+            // La boca de la barra está en FloatingDip (11): el cartucho entra 20 DIP por
+            // debajo de esa línea.
+            Margin = new Thickness(0, 0, 0,
+                DockFooterHeight - (CartridgeDock.FloatingDip + DockSlotDepth)),
             Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, DockBayWidth, DockBayHeight) },
             // El asiento del cartucho recibe el puntero: un clic no abre nada (las reglas
             // se editan desde la card de la biblioteca) y con el juego en pantalla cerrado
@@ -8128,6 +8135,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 CanInteract = () => _activeDrag == null && !_cartridgeFlight && !_dockLaunching
             };
             seat.Artwork.Source = connected.Artwork;
+
+            // Sin cavidad oscura detrás del cartucho: la hendidura es un hueco de la
+            // silueta y se deja ver el mismo fondo que con la ranura vacía. El relleno
+            // casi negro que había acá se leía como una sombra generada al conectar.
             // Sentado en la ranura: sin sombra propia (la sombra cálida del puerto ya la
             // dibuja el labio frontal). El asiento no lleva ThemeShadow.
             seat.DragStarted += (p, g) => BeginDockCartridgePull(seat, p, g);
@@ -8168,46 +8179,35 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             // cubre TODA la silueta visible (torre + boca del pozo) y conduce el
             // mismo gesto que el asiento: arrastrar hacia afuera lo retira y un clic
             // no abre el popup de reglas. La geometría sale de las mismas constantes
-            // del dock: la parte visible empieza en DockMouthY y mide boca + torre.
+            // del dock: la parte visible empieza en la hendidura y mide boca + torre.
             cartridgeHitZone = BuildDockHitZone(seat);
         }
 
 
-        // La consola usa el pozo plástico con contactos; la barra flotante usa una
-        // boca fina (la dibuja el vidrio) y este rectángulo solo conserva el hit-test
-        // y el centro de inserción que ya usa el arrastre.
-        _dockSlotBorder = floatingFooter
-            ? new Border
-            {
-                Width = DockPortWidth,
-                Height = 26,
-                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                // Sin reborde: el rectángulo solo conserva el hit-test y el centro de
-                // inserción. Si el resaltado de drop le pintaba el borde de acento,
-                // aparecía una caja rectangular sobre la boca flotante.
-                BorderThickness = new Thickness(0),
-                BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Top
-            }
-            : CartridgeDock.CreatePort(hasConnected, DockPortWidth);
+        // La boca la dibuja el chasis; este rectángulo solo conserva el hit-test y el
+        // centro de inserción que usa el arrastre.
+        _dockSlotBorder = new Border
+        {
+            Width = DockPortWidth,
+            Height = 26,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top
+        };
 
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(_dockSlotBorder, "CartridgeSlot");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_dockSlotBorder, I18n.T("Ranura de cartucho"));
         // Ala derecha: la card del Modo rendimiento (mudada desde el header). Es el
-        // único control del ala: los botones de acción sobre el cartucho se sacaron.
-        // Centrada en la MISMA línea que la luz y el texto del ala izquierda: el pie mide
-        // 66 DIP y el separador moldeado está en y=49 (PaintShell: "seam"), así que el
-        // centro del área útil es 24,5. El contenedor del chasis va de 7 a 56 por el
-        // padding; con el margen inferior de 14 el bloque se centra en 7..42 = 24,5.
-        // Con la perilla de 38 px, el dial queda en 5,5..43,5: 5,5 DIP de aire sobre la
-        // costura, igual que antes, y ahora comparte eje con el ala izquierda.
+        // único control del ala y comparte eje con la luz y el texto del ala izquierda:
+        // ambas se centran en la cara útil, arriba de la costura moldeada.
         var rightWing = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, floatingFooter ? 0d : 14d),
+            Margin = new Thickness(0, 0, 0, DockSeamGap),
             HorizontalAlignment = HorizontalAlignment.Right
         };
 
@@ -8218,14 +8218,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         SafeMoveGameBoostCardTo(rightWing, compactDock: RootGrid.ActualWidth > 0 && RootGrid.ActualWidth < 760);
         var port = new Grid
         {
-            Width = floatingFooter ? DockPortWidth + 24 : DockPortWidth,
+            Width = DockPortWidth + 24,
             Height = 44,
             Children = { _dockSlotBorder }
         };
         _dockSlotBorder.VerticalAlignment = VerticalAlignment.Top;
-        // En flotante el contenido se centra debajo de la hendidura: el puerto se ancla
-        // arriba de esa área para que la boca (y el centro de inserción) quede en y=11.
-        port.VerticalAlignment = floatingFooter ? VerticalAlignment.Top : VerticalAlignment.Center;
+        // El contenido se centra debajo de la hendidura: el puerto se ancla arriba de
+        // esa área para que la boca (y el centro de inserción) quede en y=11.
+        port.VerticalAlignment = VerticalAlignment.Top;
         var dockRow = new Grid { ColumnSpacing = 12 };
         dockRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         dockRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -8240,44 +8240,18 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // flotante se dibuja con ese ancho exacto (la hendidura queda centrada).
         CartridgeDockHost.Height = DockFooterHeight + DockProtrusion;
         UpdateCartridgeDockWidth();
-        FrameworkElement dockShell;
-        if (floatingFooter)
-        {
-            double barWidth = CartridgeDockHost.Width is double w && !double.IsNaN(w) && w > 0
-                ? w
-                : Math.Min(FloatingFooterMaxWidth, Math.Max(320, RootGrid.ActualWidth - FloatingFooterInset * 2));
-            dockShell = CartridgeDock.CreateFloatingShell(dockRow, DockFooterHeight, barWidth, DockPortWidth, hasConnected);
-        }
-        else
-        {
-            dockShell = CartridgeDock.CreateShell(dockRow, DockFooterHeight, DockPortWidth);
-        }
+        double barWidth = CartridgeDockHost.Width is double w && !double.IsNaN(w) && w > 0
+            ? w
+            : Math.Min(FloatingFooterMaxWidth, Math.Max(320, RootGrid.ActualWidth - FloatingFooterInset * 2));
+        FrameworkElement dockShell = CartridgeDock.CreateFloatingShell(
+            dockRow, DockFooterHeight, barWidth, DockPortWidth, hasConnected);
         // El pie se pega al fondo del layout: arriba queda el aire donde entra la torre
         // del cartucho. En el estilo flotante ese fondo está separado del borde de la
         // ventana por el margen del host.
         dockShell.VerticalAlignment = VerticalAlignment.Bottom;
-        FrameworkElement? frontLip = null;
-        if (!floatingFooter)
-        {
-            frontLip = CartridgeDock.CreatePortFrontLip(hasConnected, DockPortWidth);
-            frontLip.VerticalAlignment = VerticalAlignment.Bottom;
-            frontLip.Margin = new Thickness(0, 0, 0, DockFooterHeight - DockMouthY - 26);
-        }
-
-        // Orden de capas:
-        // Consola: chasis, cartucho en el pozo y labio frontal por delante.
-        // Flotante: el cartucho va DETRÁS del vidrio (la barra tapa su parte baja y la
-        // boca fina lo corta); la barra es la que define el nuevo estilo.
-        // La zona de agarre va última en los dos casos.
-        Grid dockLayout;
-        if (floatingFooter)
-        {
-            dockLayout = new Grid { Children = { _dockCartridgeBay, dockShell } };
-        }
-        else
-        {
-            dockLayout = new Grid { Children = { dockShell, _dockCartridgeBay, frontLip! } };
-        }
+        // Orden de capas: el cartucho va DETRÁS del chasis (la barra tapa su parte baja
+        // y la hendidura lo corta); la zona de agarre va última.
+        Grid dockLayout = new Grid { Children = { _dockCartridgeBay, dockShell } };
         _dockCartridgeBay.HorizontalAlignment = HorizontalAlignment.Center;
         _dockCartridgeBay.VerticalAlignment = VerticalAlignment.Bottom;
         // La zona de agarre va ÚLTIMA: por encima del labio frontal, así el cartucho se
@@ -8290,16 +8264,307 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         CartridgeDockHost.Children.Clear();
         CartridgeDockHost.Children.Add(dockLayout);
         _dockSkinKey = CardSkin.Current.Key;
-        _dockFooterStyleKey = _footerStyle;
         // Estado vigente de la regla en el texto del footer (si hay una partida
         // con regla enganchada, manda ese mensaje sobre el texto base).
         UpdateDockStatusText();
+        _dockInviteLayout = dockLayout;
+        _dockInviteBarWidth = barWidth;
+        // Aviso de la boca: solo con la ranura vacía. Si había cartucho montado, se
+        // retira (ya no hace falta explicar dónde va).
+        if (hasConnected) HideDockInvite(immediate: true);
+        else MaybeShowDockInvite(dockLayout, barWidth);
         }
         catch (Exception ex)
         {
             _loggingService.LogWarning($"GestionarProcesosPage: reconstruir dock: {DescribeEx(ex)}");
             EnsureGameBoostCardVisible();
         }
+    }
+
+    /// <summary>
+    /// Aviso de la boca del pie: el texto suelto "Arrastrá un cartucho acá" con una
+    /// flecha, y la hendidura resaltada en el acento. Sin fondo ni tarjeta: es solo
+    /// texto (y la flecha). Se muestra en cada apertura de la biblioteca, dura unos
+    /// segundos y se va solo, al empezar un arrastre o al montar un cartucho.
+    /// </summary>
+    private void MaybeShowDockInvite(Grid dockLayout, double barWidth)
+    {
+        if (_dockInvite != null)
+        {
+            // Rebuild con el aviso en pantalla (resize, tema, idioma): el chasis viejo
+            // se descartó, así que el resaltado se vuelve a colgar del nuevo.
+            AttachDockInviteHalo(dockLayout, barWidth);
+            return;
+        }
+        if (_dockInviteShownThisVisit) return; // ya se mostró en esta visita
+        _dockInviteShownThisVisit = true;
+
+        var text = new TextBlock
+        {
+            Text = I18n.T("Arrastrá un cartucho acá"),
+            FontSize = 13,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = ThemeBrushes.Get("PrimaryTextBrush"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextAlignment = TextAlignment.Center
+        };
+        // Flecha dibujada (chevron grueso en acento): el glifo de 11 px se perdía; este
+        // trazo de 18 px con punta redondeada marca la boca del pie sin dudar.
+        var arrowFigure = new PathFigure
+        {
+            StartPoint = new Windows.Foundation.Point(1, 1),
+            IsClosed = false,
+            IsFilled = false
+        };
+        arrowFigure.Segments.Add(new PolyLineSegment
+        {
+            Points =
+            {
+                new Windows.Foundation.Point(10, 10),
+                new Windows.Foundation.Point(19, 1)
+            }
+        });
+        var arrowGeometry = new PathGeometry();
+        arrowGeometry.Figures.Add(arrowFigure);
+        var arrow = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = arrowGeometry,
+            Stroke = ThemeBrushes.Get("AccentBrush"),
+            StrokeThickness = 3.2,
+            StrokeLineJoin = PenLineJoin.Round,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round
+        };
+        // Un Path sin tamaño reserva 0×0 y dibuja igual desde sus coordenadas: se salía
+        // de la pastilla. El contenedor fija el alto/ancho que el StackPanel necesita.
+        // Alto 16 = flecha (9) + recorrido del rebote (3) + el trazo: el viaje entero
+        // ocurre dentro del contenedor y no llega a tocar el borde de la pastilla.
+        var arrowHost = new Grid
+        {
+            Width = 22,
+            Height = 16,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 4, 0, 0),
+            RenderTransform = new TranslateTransform(),
+            Children = { arrow }
+        };
+        // Fondo de card del tema: el texto tiene que leerse sobre las cards de la
+        // biblioteca, así que va en una pastilla (el velo del tema, no un color fijo).
+        // Sin reborde: el contorno de la pastilla se leía como un aro alrededor del texto.
+        var invite = new Border
+        {
+            Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(12, 6, 12, 7),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            // Justo arriba del chasis: la flecha cae sobre la boca. La fila 1 es la
+            // biblioteca; el pie mide DockFooterHeight y deja FloatingFooterGap abajo.
+            Margin = new Thickness(0, 0, 0, FloatingFooterGap + DockFooterHeight + 8),
+            IsHitTestVisible = false,
+            Opacity = 0,
+            Child = new StackPanel { Children = { text, arrowHost } }
+        };
+        Grid.SetRow(invite, 1);
+        Canvas.SetZIndex(invite, 26);
+        MainView.Children.Add(invite);
+        _dockInvite = invite;
+
+        var fadeIn = new DoubleAnimation { To = 1, Duration = TimeSpan.FromMilliseconds(240) };
+        Storyboard.SetTarget(fadeIn, invite);
+        Storyboard.SetTargetProperty(fadeIn, "Opacity");
+        var intro = new Storyboard();
+        intro.Children.Add(fadeIn);
+        intro.Begin();
+
+        // Pulso corto de la flecha, sin mover el texto.
+        var pulse = new DoubleAnimation
+        {
+            From = 0,
+            To = 3,
+            Duration = TimeSpan.FromMilliseconds(780),
+            // Ida y vuelta suaves: sin el cambio brusco se lee como un flote, no como
+            // un golpe contra la pastilla.
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        Storyboard.SetTarget(pulse, arrowHost.RenderTransform);
+        Storyboard.SetTargetProperty(pulse, "Y");
+        var pulseStory = new Storyboard();
+        pulseStory.Children.Add(pulse);
+        pulseStory.Begin();
+        _dockInvitePulse = pulseStory;
+
+        AttachDockInviteHalo(dockLayout, barWidth);
+
+        _dockInviteTimer = DispatcherQueue.CreateTimer();
+        _dockInviteTimer.Interval = TimeSpan.FromSeconds(6);
+        _dockInviteTimer.IsRepeating = false;
+        _dockInviteTimer.Tick += (_, _) => HideDockInvite();
+        _dockInviteTimer.Start();
+    }
+
+    /// <summary>
+    /// Resalta la hendidura del pie con el acento: el mismo camino en U que deja la
+    /// silueta del chasis (los 11 DIP de la boca y sus curvas), dibujado encima del
+    /// bitmap. Late suave mientras dura el aviso y se retira con él.
+    /// </summary>
+    private void AttachDockInviteHalo(Grid dockLayout, double barWidth)
+    {
+        if (_dockInviteHalo?.Parent is Panel previous) previous.Children.Remove(_dockInviteHalo);
+        _dockInviteHaloPulse?.Stop();
+        _dockInviteHaloPulse = null;
+
+        var layer = BuildDockSeamHalo(barWidth, out var stroke);
+        dockLayout.Children.Add(layer);
+        _dockInviteHalo = layer;
+
+        var glow = new DoubleAnimation
+        {
+            From = 0.65,
+            To = 1,
+            Duration = TimeSpan.FromMilliseconds(900),
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        Storyboard.SetTarget(glow, stroke);
+        Storyboard.SetTargetProperty(glow, "Opacity");
+        var haloStory = new Storyboard();
+        haloStory.Children.Add(glow);
+        haloStory.Begin();
+        _dockInviteHaloPulse = haloStory;
+    }
+
+    /// <summary>
+    /// Enciende o apaga la boca en U durante el arrastre de un cartucho 3D. Usa la
+    /// misma geometría y el mismo acento que el halo del aviso, pero sin pulso: es
+    /// una luz fija mientras el puntero está sobre el pie. No se toca el halo del
+    /// aviso (éste ya se retiró al empezar el arrastre).
+    /// </summary>
+    private void ShowDockDragHalo(bool active)
+    {
+        if (!active)
+        {
+            if (_dockDragHalo?.Parent is Panel parent) parent.Children.Remove(_dockDragHalo);
+            _dockDragHalo = null;
+            return;
+        }
+
+        var layout = _dockInviteLayout;
+        if (layout == null || _dockInviteBarWidth <= 0) return;
+        // Rebuild del pie con el arrastre en curso: el lienzo colgado del chasis
+        // viejo ya no se ve, así que se vuelve a armar sobre el actual.
+        if (_dockDragHalo != null)
+        {
+            if (ReferenceEquals(_dockDragHalo.Parent, layout)) return;
+            if (_dockDragHalo.Parent is Panel stale) stale.Children.Remove(_dockDragHalo);
+            _dockDragHalo = null;
+        }
+
+        var layer = BuildDockSeamHalo(_dockInviteBarWidth, out _);
+        layer.Opacity = 0;
+        layout.Children.Add(layer);
+        _dockDragHalo = layer;
+
+        var fadeIn = new DoubleAnimation { To = 1, Duration = TimeSpan.FromMilliseconds(140) };
+        Storyboard.SetTarget(fadeIn, layer);
+        Storyboard.SetTargetProperty(fadeIn, "Opacity");
+        var intro = new Storyboard();
+        intro.Children.Add(fadeIn);
+        intro.Begin();
+    }
+
+    /// <summary>
+    /// Dibuja la boca del pie (el mismo camino en U del chasis) en el acento del
+    /// tema, sobre un lienzo del tamaño del pie. Compartido por el aviso y por el
+    /// resaltado del arrastre para que se vean exactamente igual.
+    /// </summary>
+    private Canvas BuildDockSeamHalo(double barWidth, out Microsoft.UI.Xaml.Shapes.Path stroke)
+    {
+        // Misma geometría que CartridgeDock.CreateFloatingShell: la boca arranca en el
+        // borde superior del chasis (0,5) y baja FloatingDip, con curvas de 22.
+        const double curve = 22, dip = 11, top = 0.5;
+        double flat = Math.Max(80, Math.Min(Math.Max(DockPortWidth + 8, 88), barWidth - 2 * (22 + curve)));
+        double left = 0.5 + (barWidth - 1 - flat) / 2 - curve;
+
+        var figure = new PathFigure { StartPoint = new Windows.Foundation.Point(0, top), IsClosed = false, IsFilled = false };
+        figure.Segments.Add(new BezierSegment
+        {
+            Point1 = new Windows.Foundation.Point(curve / 2, top),
+            Point2 = new Windows.Foundation.Point(curve / 2, top + dip),
+            Point3 = new Windows.Foundation.Point(curve, top + dip)
+        });
+        figure.Segments.Add(new LineSegment { Point = new Windows.Foundation.Point(curve + flat, top + dip) });
+        figure.Segments.Add(new BezierSegment
+        {
+            Point1 = new Windows.Foundation.Point(curve + flat + curve / 2, top + dip),
+            Point2 = new Windows.Foundation.Point(curve + flat + curve / 2, top),
+            Point3 = new Windows.Foundation.Point(curve + flat + curve, top)
+        });
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(figure);
+
+        stroke = new Microsoft.UI.Xaml.Shapes.Path
+        {
+            Data = geometry,
+            Stroke = ThemeBrushes.Get("AccentBrush"),
+            StrokeThickness = 2.6,
+            StrokeLineJoin = PenLineJoin.Round,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            IsHitTestVisible = false
+        };
+        var layer = new Canvas
+        {
+            Width = barWidth,
+            Height = DockFooterHeight,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(stroke, left);
+        Canvas.SetTop(stroke, 0);
+        layer.Children.Add(stroke);
+        return layer;
+    }
+
+    /// <summary>Retira el aviso de la boca. <paramref name="immediate"/> sin fundido
+    /// (salida de la página o cambio de estado que no admite animación).</summary>
+    private void HideDockInvite(bool immediate = false)
+    {
+        _dockInviteTimer?.Stop();
+        _dockInviteTimer = null;
+        _dockInvitePulse?.Stop();
+        _dockInvitePulse = null;
+        _dockInviteHaloPulse?.Stop();
+        _dockInviteHaloPulse = null;
+        if (_dockInviteHalo?.Parent is Panel haloParent) haloParent.Children.Remove(_dockInviteHalo);
+        _dockInviteHalo = null;
+        // El halo del arrastre es independiente del aviso y se apaga con
+        // HighlightDockDropTarget(false); acá solo se asegura que no quede colgado
+        // de un chasis que se está por descartar.
+        if (_dockDragHalo?.Parent is Panel dragHaloParent) dragHaloParent.Children.Remove(_dockDragHalo);
+        _dockDragHalo = null;
+
+        if (_dockInvite is not { } invite) return;
+        _dockInvite = null;
+
+        if (immediate)
+        {
+            MainView.Children.Remove(invite);
+            return;
+        }
+
+        var fadeOut = new DoubleAnimation { To = 0, Duration = TimeSpan.FromMilliseconds(220) };
+        Storyboard.SetTarget(fadeOut, invite);
+        Storyboard.SetTargetProperty(fadeOut, "Opacity");
+        var outro = new Storyboard();
+        outro.Children.Add(fadeOut);
+        outro.Completed += (_, _) => MainView.Children.Remove(invite);
+        outro.Begin();
     }
 
     // =====================================================================
@@ -8339,9 +8604,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             string? ep = GameLauncher.FindExePath(installPath ?? "", exe);
             if (string.IsNullOrWhiteSpace(ep) || !File.Exists(ep))
                 ep = GameExeResolver.FindMainExePath(installPath ?? "");
-            string? ip = GameExeResolver.IsStubExe(ep ?? "") && !string.IsNullOrEmpty(installPath)
-                ? GameExeResolver.FindBestGameExePath(installPath)
-                : ep;
+            // Ícono: mismo resolver general que la bandeja (stub, firma de anti-cheat
+            // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
+            string? ip = GameExeResolver.ResolveIconExePath(ep, installPath);
             cached = (ep, ip);
             _exeCache[cacheKey] = cached;
         }
@@ -10485,8 +10750,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         {
             // El pie flotante está 14 DIP más arriba: la biblioteca reserva ese aire
             // extra para que la última fila no quede debajo de la barra.
-            double footerGap = _cards3D && !IsEmulatorFilter && LibraryFooter.IsFloating(_footerStyle)
-                ? FloatingFooterGap : 0;
+            double footerGap = _cards3D && !IsEmulatorFilter ? FloatingFooterGap : 0;
             LibraryPanel.Margin = new Thickness(sidePad, _cards3D ? 18 : 8, ScrollBarReserve + sidePad,
                 _cards3D && !IsEmulatorFilter ? DockFooterHeight + DockProtrusion + 18 + footerGap : 8);
         }

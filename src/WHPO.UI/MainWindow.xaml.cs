@@ -537,8 +537,15 @@ public sealed partial class MainWindow : Window
                 // cacheado por la biblioteca y, si no, emoji. La resolución del exe
                 // es la que evita los logos genéricos (Fall Guys → RunFallGuys.exe,
                 // Phasmophobia → Phasmophobia.exe); el banner es solo respaldo.
-                var img = _favPaths.TryGetValue(exe, out var p) && File.Exists(p)
-                    ? FavIconImage(p)
+                // Si el exe resuelto es el lanzador del anti-cheat (Bodycam.exe,
+                // firmado por EAC), el ícono es el de EAC: se usa el del binario real
+                // del juego para el ícono. Lanzar sigue usando _favPaths.
+                var iconPath = _favPaths.TryGetValue(exe, out var p)
+                    ? GameExeResolver.ResolveIconExePath(p,
+                        _favGames.TryGetValue(exe, out var iconGame) ? iconGame.InstallPath : null)
+                    : null;
+                var img = iconPath != null && File.Exists(iconPath)
+                    ? FavIconImage(iconPath)
                     : _favBanners.TryGetValue(exe, out var b) && File.Exists(b)
                         ? FavBannerImage(b)
                         : EmojiGlyph(0x1F3AE);
@@ -4495,7 +4502,12 @@ internal class NavigationFrameAdapter : INavigationFrame
 
     public void Navigate(Type pageType, object? parameter)
     {
-        _frame.Navigate(pageType, parameter);
+        // WinUI 3 hace fail-fast nativo ("unexpected parameters") si se llama a
+        // Navigate(tipo, null). La sobrecarga sin parámetro es la segura.
+        if (parameter is null)
+            _frame.Navigate(pageType);
+        else
+            _frame.Navigate(pageType, parameter);
     }
 
     public void Navigate(Type pageType)

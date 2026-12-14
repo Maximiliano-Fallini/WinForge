@@ -260,6 +260,7 @@
     "Vuelve a consultar los servicios de Windows con sus estados reales.": "Ponownie odpytuje usługi Windows o ich rzeczywiste stany.",
     "Servicios Optimizados Automaticos": "Automatycznie optymalizowane usługi",
     "Optimización automática activa": "Automatyczna optymalizacja włączona",
+    "Optimización automática de servicios": "Automatyczna optymalizacja usług",
     "Sin optimización automática": "Bez automatycznej optymalizacji",
     "Al lanzar un juego se detienen temporalmente estos servicios y se restauran al cerrarlo:": "Przy uruchomieniu gry te usługi są tymczasowo zatrzymywane i przywracane po jej zamknięciu:",
     "Con esto apagado, el boost solo gestiona procesos y valen los estados que configuraste a mano.": "Gdy to jest wyłączone, boost zarządza tylko procesami i obowiązują stany ustawione ręcznie.",

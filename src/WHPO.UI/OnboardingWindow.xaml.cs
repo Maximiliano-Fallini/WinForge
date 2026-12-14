@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Polygon = Microsoft.UI.Xaml.Shapes.Polygon;
 using WHPO.Core;
 using WHPO.Core.Services;
 using WHPO.Core.Services.Interfaces;
@@ -51,8 +52,8 @@ public partial class OnboardingWindow : Window
     private int _phase;
     private AppTheme _selectedTheme;
     private UIElement[] _panels = Array.Empty<UIElement>();
-    private readonly List<Border> _progressDots = new();
-    private readonly List<Border> _progressLines = new();
+    private readonly List<Polygon> _progressChevrons = new();
+    private readonly List<TextBlock> _progressIcons = new();
     private readonly List<TextBlock> _progressLabels = new();
 
     /// <summary>Filas de la fase de antivirus (una por exclusión esperada) con sus
@@ -195,51 +196,108 @@ public partial class OnboardingWindow : Window
 
     private void BuildProgressDots()
     {
+        // Riel de fases con forma de chevrones encadenados: cada paso es una flecha
+        // con su número (o check si ya se completó) y el rótulo adentro. El paso actual
+        // se llena con el acento y los completados quedan en acento tenue.
+        const double chevronWidth = 142;
+        const double chevronHeight = 34;
+        const double overlap = 7;
+
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
         for (int i = 0; i < PhaseCount; i++)
         {
-            if (i > 0)
+            var host = new Grid
             {
-                // Línea que conecta los pasos. Queda alineada con el centro del punto
-                // (el punto mide 8 y la línea 2: 3 px de margen superior).
-                var line = new Border
-                {
-                    Width = 28,
-                    Height = 2,
-                    CornerRadius = new CornerRadius(1),
-                    Margin = new Thickness(8, 3, 8, 0),
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Background = ThemeBrushes.Get("MutedBrush")
-                };
-                _progressLines.Add(line);
-                ProgressDots.Children.Add(line);
-            }
+                Width = chevronWidth,
+                Height = chevronHeight,
+                Margin = i == 0 ? new Thickness(0) : new Thickness(-overlap, 0, 0, 0)
+            };
 
-            // Cada paso es una columna: el punto (pastilla ancha si es el actual) y su
-            // rótulo debajo. El rótulo es lo que le dice al usuario dónde está: tres
-            // puntos solos no explican nada.
-            var dot = new Border
+            var chevron = new Polygon
             {
-                Width = 8,
-                Height = 8,
-                CornerRadius = new CornerRadius(4),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Background = ThemeBrushes.Get("MutedBrush")
+                Width = chevronWidth,
+                Height = chevronHeight,
+                Stretch = Stretch.Fill,
+                Fill = ThemeBrushes.Get("CardBackgroundFillColorSecondaryBrush"),
+                Points = BuildChevronPoints(i, PhaseCount, chevronWidth, chevronHeight)
+            };
+            host.Children.Add(chevron);
+
+            var icon = new TextBlock
+            {
+                Text = (i + 1).ToString(),
+                FontSize = 9,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
             };
             var label = new TextBlock
             {
-                FontSize = 11,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Foreground = ThemeBrushes.Get("SecondaryTextBrush")
+                Text = I18n.T(PhaseLabels[i]),
+                FontSize = 10,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 96,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
             };
+            var content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Children = { icon, label }
+            };
+            host.Children.Add(content);
 
-            var step = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Top };
-            step.Children.Add(dot);
-            step.Children.Add(label);
-
-            _progressDots.Add(dot);
+            _progressChevrons.Add(chevron);
+            _progressIcons.Add(icon);
             _progressLabels.Add(label);
-            ProgressDots.Children.Add(step);
+            row.Children.Add(host);
         }
+
+        ProgressDots.Children.Add(row);
+    }
+
+    private static PointCollection BuildChevronPoints(int index, int count, double width, double height)
+    {
+        const double notch = 10;
+        double middle = height / 2;
+        var points = new PointCollection();
+
+        if (index == 0)
+        {
+            points.Add(new Windows.Foundation.Point(0, 0));
+            points.Add(new Windows.Foundation.Point(width - notch, 0));
+            points.Add(new Windows.Foundation.Point(width, middle));
+            points.Add(new Windows.Foundation.Point(width - notch, height));
+            points.Add(new Windows.Foundation.Point(0, height));
+        }
+        else if (index == count - 1)
+        {
+            points.Add(new Windows.Foundation.Point(0, 0));
+            points.Add(new Windows.Foundation.Point(width, 0));
+            points.Add(new Windows.Foundation.Point(width, height));
+            points.Add(new Windows.Foundation.Point(0, height));
+            points.Add(new Windows.Foundation.Point(notch, middle));
+        }
+        else
+        {
+            points.Add(new Windows.Foundation.Point(0, 0));
+            points.Add(new Windows.Foundation.Point(width - notch, 0));
+            points.Add(new Windows.Foundation.Point(width, middle));
+            points.Add(new Windows.Foundation.Point(width - notch, height));
+            points.Add(new Windows.Foundation.Point(0, height));
+            points.Add(new Windows.Foundation.Point(notch, middle));
+        }
+
+        return points;
     }
 
     // ----- Cambio de fase -----
@@ -387,32 +445,27 @@ public partial class OnboardingWindow : Window
     private void UpdateProgressDots()
     {
         var accent = ThemeBrushes.Get("AccentBrush", _selectedTheme);
+        var accentTint = ThemeBrushes.Get("AccentTintBrush", _selectedTheme);
+        var accentForeground = ThemeBrushes.Get("AccentForegroundBrush", _selectedTheme);
         var muted = ThemeBrushes.Get("MutedBrush", _selectedTheme);
         var secondary = ThemeBrushes.Get("SecondaryTextBrush", _selectedTheme);
+        var pendingFill = ThemeBrushes.Get("CardBackgroundFillColorSecondaryBrush", _selectedTheme);
 
-        for (int i = 0; i < _progressDots.Count; i++)
+        for (int i = 0; i < _progressChevrons.Count; i++)
         {
             bool current = i == _phase;
             bool done = i < _phase;
 
-            // El paso actual es una PASTILLA ANCHA: cambia de ancho, nunca de alto, así
-            // el riel no salta al avanzar. Los completados quedan en acento tenue.
-            _progressDots[i].Width = current ? 22 : 8;
-            _progressDots[i].Height = 8;
-            _progressDots[i].CornerRadius = new CornerRadius(4);
-            _progressDots[i].Background = current || done ? accent : muted;
-            _progressDots[i].Opacity = done ? 0.55 : 1;
+            _progressChevrons[i].Fill = current ? accent : done ? accentTint : pendingFill;
+            _progressChevrons[i].Opacity = 1;
 
-            _progressLabels[i].Foreground = current ? accent : secondary;
+            _progressIcons[i].Text = done ? "✓" : (i + 1).ToString();
+            _progressIcons[i].Foreground = current ? accentForeground : done ? accent : muted;
+            _progressLabels[i].Foreground = current ? accentForeground : done ? accent : secondary;
             _progressLabels[i].FontWeight = current
                 ? Microsoft.UI.Text.FontWeights.SemiBold
                 : Microsoft.UI.Text.FontWeights.Normal;
             _progressLabels[i].Opacity = current || done ? 1 : 0.6;
-        }
-        for (int i = 0; i < _progressLines.Count; i++)
-        {
-            // La línea entre el paso i y i+1 se completa cuando se pasó el paso i+1.
-            _progressLines[i].Background = (i + 1) <= _phase ? accent : muted;
         }
     }
 

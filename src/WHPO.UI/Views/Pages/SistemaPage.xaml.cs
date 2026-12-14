@@ -93,6 +93,9 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
     }
 
     private bool _isActive;
+    // Ventana oculta en la bandeja (IBackgroundPausable): mientras esté en true no se
+    // reenciende el monitoreo, aunque la página siga siendo la activa.
+    private bool _pausedByTray;
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -690,6 +693,11 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
     private void StartMonitoring()
     {
         if (_monitoringActive) return;
+        // Con la ventana en la bandeja no se monitorea. OnLoaded es async (lecturas
+        // WMI) y puede terminar DESPUÉS del HideWindow del arranque minimizado:
+        // reencendía el tick de 1 s en segundo plano, y ese gasto fijo (0,3-0,6 % de
+        // CPU) solo se iba al abrir y cerrar la ventana una vez.
+        if (_pausedByTray) return;
         _monitoringActive = true;
 
         _systemInfoService.OnMetricsUpdated += OnMetricsUpdatedHandler;
@@ -711,7 +719,11 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
     /// Pausa de bandeja (IBackgroundPausable): Stop real del monitoreo — el tick
     /// de 1 s (WMI/LHM) no debe seguir con la ventana oculta.
     /// </summary>
-    public void PauseBackgroundTimers() => StopMonitoring();
+    public void PauseBackgroundTimers()
+    {
+        _pausedByTray = true;
+        StopMonitoring();
+    }
 
     /// <summary>
     /// Reanudación desde bandeja (IBackgroundPausable): solo si la página está
@@ -719,6 +731,7 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
     /// </summary>
     public void ResumeBackgroundTimers()
     {
+        _pausedByTray = false;
         if (_isActive && _dataLoaded && App.MainWindowInstance?.IsWindowVisible == true)
             StartMonitoring();
     }

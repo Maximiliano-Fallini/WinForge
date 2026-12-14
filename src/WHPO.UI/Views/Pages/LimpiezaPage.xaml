@@ -13,8 +13,6 @@
 <!-- Card genérica de sección de resultados (Chequeo): fondo + borde + esquinas. -->
             <Style x:Key="AnalysisCardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundBrush}"/>
-                <Setter Property="BorderBrush" Value="{ThemeResource CardBorderBrush}"/>
-                <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="CornerRadius" Value="12"/>
                 <Setter Property="Padding" Value="16"/>
             </Style>
@@ -49,73 +47,78 @@
                 <Border x:Name="ChequeoHeroCard" Grid.Row="0"
                         Visibility="Collapsed"
                         Background="{ThemeResource CardBackgroundBrush}"
-                        BorderBrush="{ThemeResource CardBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="14" Padding="22,18"
+                        CornerRadius="14" Padding="18,13"
                         Margin="24,16,24,0">
-                    <StackPanel Spacing="16">
+                    <StackPanel Spacing="10">
+
+<!-- Fase: barra + título, centrados y ARRIBA del resumen. -->
+                        <StackPanel Spacing="2" HorizontalAlignment="Center">
+                            <StackPanel x:Name="ChequeoPhaseDots" Orientation="Horizontal"
+                                        HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="ChequeoPhaseTitle" Text="" FontSize="12" FontWeight="SemiBold"
+                                       MaxWidth="420"
+                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                        </StackPanel>
+
+<!-- Fila: resumen a la izquierda y acción a la derecha, debajo de la barra. -->
+                        <Grid ColumnSpacing="24">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
 <!-- Total encontrado: chip de icono + etiqueta + valor grande -->
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                            <Border Width="44" Height="44" CornerRadius="12"
-                                    Background="{ThemeResource AccentTintBrush}"
-                                    VerticalAlignment="Center">
-                                <FontIcon Glyph="&#xE9D9;" FontSize="20" Foreground="{ThemeResource AccentBrush}"
-                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="28">
-                                    <StackPanel Spacing="1" VerticalAlignment="Center">
-                                        <TextBlock Text="Total encontrado" FontSize="12" FontWeight="SemiBold"
-                                                   Foreground="{ThemeResource SecondaryTextBrush}"/>
-                                        <TextBlock x:Name="ChequeoTotalsText" Text="—" FontSize="21" FontWeight="Bold"
-                                                   TextWrapping="Wrap"/>
+                            <Grid ColumnSpacing="12" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="38" Height="38" CornerRadius="10"
+                                        Background="{ThemeResource AccentTintBrush}"
+                                        VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE9D9;" FontSize="17" Foreground="{ThemeResource AccentBrush}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="20">
+                                        <StackPanel Spacing="1" VerticalAlignment="Center">
+                                            <TextBlock Text="Total encontrado" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource SecondaryTextBrush}"/>
+                                            <TextBlock x:Name="ChequeoTotalsText" Text="—" FontSize="19" FontWeight="Bold"
+                                                       TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Spacing="1" VerticalAlignment="Center">
+                                            <TextBlock Text="Total a limpiar" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource SecondaryTextBrush}"/>
+                                            <TextBlock x:Name="ChequeoToCleanText" Text="—" FontSize="19" FontWeight="Bold"
+                                                       TextWrapping="Wrap"/>
+                                        </StackPanel>
                                     </StackPanel>
-                                    <StackPanel Spacing="1" VerticalAlignment="Center">
-                                        <TextBlock Text="Total a limpiar" FontSize="12" FontWeight="SemiBold"
-                                                   Foreground="{ThemeResource SecondaryTextBrush}"/>
-                                        <TextBlock x:Name="ChequeoToCleanText" Text="—" FontSize="21" FontWeight="Bold"
-                                                   TextWrapping="Wrap"/>
-                                    </StackPanel>
+                                    <TextBlock x:Name="ChequeoFeedbackText" Text="" FontSize="12"
+                                               Foreground="{ThemeResource SecondaryTextBrush}"
+                                               TextWrapping="Wrap"
+                                               Visibility="Collapsed"/>
                                 </StackPanel>
-                                <TextBlock x:Name="ChequeoFeedbackText" Text="" FontSize="12"
-                                           Foreground="{ThemeResource SecondaryTextBrush}"
-                                           TextWrapping="Wrap"
-                                           Visibility="Collapsed"/>
-                            </StackPanel>
-                        </Grid>
-
-<!-- Detalles (fases + acción): se muestran solo tras el análisis. -->
-                        <StackPanel x:Name="ChequeoHeroDetails" Spacing="14" Visibility="Collapsed">
-
-<!-- Separador entre el total y las fases -->
-                            <Border Height="1" Background="{ThemeResource CardBorderBrush}" Opacity="0.7"/>
-
-<!-- Stepper de fases: puntos + línea (estilo onboarding),
-                                 centrados. Cada punto es clickeable para saltar. -->
-                            <StackPanel Spacing="6" HorizontalAlignment="Center">
-                                <StackPanel x:Name="ChequeoPhaseDots" Orientation="Horizontal"
-                                            HorizontalAlignment="Center"/>
-                                <TextBlock x:Name="ChequeoPhaseTitle" Text="" FontSize="13" FontWeight="SemiBold"
-                                           HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
-                            </StackPanel>
+                            </Grid>
 
 <!-- Acción de la fase activa + Saltar a la siguiente -->
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
+                            <StackPanel x:Name="ChequeoHeroDetails" Grid.Column="1"
+                                        Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10"
+                                        Visibility="Collapsed" VerticalAlignment="Center">
                                 <Button x:Name="ChequeoPhaseActionButton" Content="Limpiar"
-                                        Style="{StaticResource AccentButtonStyle}" CornerRadius="10" Padding="30,12"
-                                        FontWeight="SemiBold" MinWidth="200"
+                                        Style="{StaticResource AccentButtonStyle}" CornerRadius="8" Padding="24,9"
+                                        FontWeight="SemiBold" MinWidth="176"
                                         IsEnabled="False" Click="ChequeoPhaseActionButton_Click"/>
                                 <Button x:Name="ChequeoSkipPhaseButton"
                                         Content="Saltar"
                                         Click="ChequeoSkipPhaseButton_Click"
-                                        CornerRadius="10"
-                                        Padding="22,12"
+                                        CornerRadius="8"
+                                        Padding="18,9"
                                         FontWeight="SemiBold"
-                                        MinWidth="110"
+                                        MinWidth="96"
                                         VerticalAlignment="Center"/>
                             </StackPanel>
-                        </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Border>
 
@@ -141,8 +144,6 @@
                                     VerticalAlignment="Center"
                                     Margin="24,16">
                             <Border Background="{ThemeResource CardBackgroundBrush}"
-                                    BorderBrush="{ThemeResource CardBorderBrush}"
-                                    BorderThickness="1"
                                     CornerRadius="14" Padding="28,24"
                                     MaxWidth="600" HorizontalAlignment="Center">
                                 <StackPanel Spacing="16">
@@ -162,8 +163,6 @@
 
 <!-- Opciones: grupos que se analizan (Navegadores + categorías personalizadas) -->
                                     <Border Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                                            BorderBrush="{ThemeResource CardBorderBrush}"
-                                            BorderThickness="1"
                                             CornerRadius="12" Padding="16">
                                         <StackPanel Spacing="8">
                                             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -386,7 +385,6 @@
 
 <!-- Resultados -->
                     <Border x:Name="DupResultsCard" Background="{ThemeResource CardBackgroundBrush}"
-                            BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="1"
                             CornerRadius="12" Padding="16" Visibility="Collapsed">
                         <StackPanel Spacing="12">
 

@@ -88,6 +88,20 @@ public sealed partial class TurboCeilingControl : UserControl
         _systemInfoService = App.Services.GetRequiredService<ISystemInfoService>();
         InitModeCombo();
 
+        // El template del Expander pinta encabezado y contenido con sus propias claves
+        // (ExpanderHeaderBackground / ExpanderContentBackground), que la app mapea al
+        // MISMO tono de la card: por eso el plegable se fundía con el fondo. Acá se
+        // scopean a la superficie de chip —en la instancia live del tema— sólo para este
+        // Expander, así se diferencia tanto cerrado como abierto.
+        var chip = ThemeBrushes.Get("ChipBackgroundBrush");
+        TurboAdvancedExpander.Resources["ExpanderHeaderBackground"] = chip;
+        TurboAdvancedExpander.Resources["ExpanderContentBackground"] = chip;
+
+        // El plegable necesita leerse como bloque propio dentro de la card: al abrirse,
+        // el filete y el engranaje pasan al acento del tema (y vuelven al cerrarse).
+        TurboAdvancedExpander.Expanding += (_, _) => ApplyAdvancedExpansionVisual(true);
+        TurboAdvancedExpander.Collapsed += (_, _) => ApplyAdvancedExpansionVisual(false);
+
         // La página de Núcleos se cachea: la suscripción se ata a Loaded/Unloaded para
         // no dejar el handler de idioma colgado al desmontar.
         Loaded += (_, _) =>
@@ -102,6 +116,18 @@ public sealed partial class TurboCeilingControl : UserControl
             // Si se sale de la pestaña a mitad de la carga, el pulso no queda vivo.
             StopSkeletonPulse();
         };
+    }
+
+    /// <summary>
+    /// Estado visual del plegable: abierto, el filete y el engranaje usan el acento del
+    /// tema; cerrado, el borde de card y el texto secundario. Los pinceles son live, así
+    /// que también acompañan un cambio de tema con el plegable abierto.
+    /// </summary>
+    private void ApplyAdvancedExpansionVisual(bool expanded)
+    {
+        TurboAdvancedExpander.BorderBrush = ThemeBrushes.Get(expanded ? "AccentBrush" : "CardBorderBrush");
+        if (TurboAdvancedIcon != null)
+            TurboAdvancedIcon.Foreground = ThemeBrushes.Get(expanded ? "AccentBrush" : "SecondaryTextBrush");
     }
 
     /// <summary>

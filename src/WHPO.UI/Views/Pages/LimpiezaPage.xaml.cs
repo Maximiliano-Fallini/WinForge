@@ -71,8 +71,9 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     {
         "Limpieza de archivos", "Aplicaciones en segundo plano", "Aplicaciones de inicio"
     };
+    private const double ChequeoPhaseTrackWidth = 420;
     private readonly List<Border> _chequeoPhaseDots = new();
-    private readonly List<Border> _chequeoPhaseLines = new();
+    private Border? _chequeoPhaseFill;
     private readonly List<CustomUi> _custom = new();
     /// <summary>Texto del total de cada categoría (``category.Id`` → TextBlock del header).</summary>
     private readonly Dictionary<string, TextBlock> _customCategoryTotals = new();
@@ -256,7 +257,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         // Los dos quedan al tamaño por defecto del control (el del arranque, 300),
         // así el analisis y el buscador de duplicados se leen igual.
 
-        // Stepper de fases del Chequeo: puntos + línea, estilo onboarding.
+        // Stepper de fases del Chequeo: barra con marcas.
         BuildChequeoPhaseDots();
 
         // Papelera opcional en duplicados: estado persistente en settings.json.
@@ -490,9 +491,13 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                         var ci = _custom.FirstOrDefault(s => s.Target.Id == item.Id);
                         if (ci == null) continue;
                         ci.Bytes = item.Bytes;
-                        ci.Size.Text = item.FileCount > 0 && item.Bytes == 0
-                            ? I18n.T("{0} entradas", item.FileCount)
-                            : FormatBytes(item.Bytes);
+                        // Sin tamaño medible (p. ej. Update Cleanup, que limpia el
+                        // almacén de componentes) se muestra "—" y no un texto de relleno.
+                        ci.Size.Text = item.FileCount < 0
+                            ? "—"
+                            : item.FileCount > 0 && item.Bytes == 0
+                                ? I18n.T("{0} entradas", item.FileCount)
+                                : FormatBytes(item.Bytes);
 
                         if (_customTargetCategory.TryGetValue(item.Id, out var catId))
                         {
@@ -1235,45 +1240,76 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     }
 
     /// <summary>
-    /// Construye el stepper de fases como puntos + línea (estilo onboarding).
-    /// Cada punto tiene un Tooltip con el nombre de la fase y es clickeable para saltar.
+    /// Construye el stepper de fases como una barra con marcas.
+    /// Cada marca tiene un tooltip con el nombre de la fase y es clickeable para saltar.
     /// </summary>
     private void BuildChequeoPhaseDots()
     {
+        // Barra de progreso con marcas: un riel fino, el tramo recorrido en acento y
+        // tres pins clickeables, uno al final de cada tercio. Reemplaza los puntos + líneas.
+        const double trackLeft = 5;
+        const double trackTop = 10;
+        const double pinGap = ChequeoPhaseTrackWidth / 3;
+
+        var host = new Canvas { Width = ChequeoPhaseTrackWidth + trackLeft * 2, Height = 26 };
+
+        var track = new Border
+        {
+            Width = ChequeoPhaseTrackWidth,
+            Height = 6,
+            CornerRadius = new CornerRadius(3),
+            Background = ThemeBrushes.Get("CardBorderBrush")
+        };
+        Canvas.SetLeft(track, trackLeft);
+        Canvas.SetTop(track, trackTop);
+        host.Children.Add(track);
+
+        _chequeoPhaseFill = new Border
+        {
+            Width = ChequeoPhaseTrackWidth / 3,
+            Height = 6,
+            CornerRadius = new CornerRadius(3),
+            Background = ThemeBrushes.Get("AccentBrush")
+        };
+        Canvas.SetLeft(_chequeoPhaseFill, trackLeft);
+        Canvas.SetTop(_chequeoPhaseFill, trackTop);
+        host.Children.Add(_chequeoPhaseFill);
+
         for (int i = 0; i < 3; i++)
         {
-            if (i > 0)
-            {
-                var line = new Border
-                {
-                    Width = 34,
-                    Height = 2,
-                    CornerRadius = new CornerRadius(1),
-                    Margin = new Thickness(0, 6, 0, 0),
-                    Background = ThemeBrushes.Get("MutedBrush")
-                };
-                _chequeoPhaseLines.Add(line);
-                ChequeoPhaseDots.Children.Add(line);
-            }
-
             var dot = new Border
             {
-                Width = 14,
-                Height = 14,
-                CornerRadius = new CornerRadius(7),
-                Background = ThemeBrushes.Get("MutedBrush")
+                Width = 9,
+                Height = 9,
+                CornerRadius = new CornerRadius(4.5),
+                Background = ThemeBrushes.Get("MutedBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            };
+            var hit = new Border
+            {
+                Width = 26,
+                Height = 26,
+                CornerRadius = new CornerRadius(13),
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)),
+                Child = dot
             };
             int phase = i;
-            dot.Tapped += (_, _) => JumpToChequeoPhase(phase);
-            ToolTipService.SetToolTip(dot,
+            hit.Tapped += (_, _) => JumpToChequeoPhase(phase);
+            ToolTipService.SetToolTip(hit,
                 I18n.T("Fase {0} de {1}", i + 1, 3) + " · " + I18n.T(ChequeoPhaseNames[i]));
+            Canvas.SetLeft(hit, trackLeft + (i + 1) * pinGap - 13);
+            Canvas.SetTop(hit, 0);
             _chequeoPhaseDots.Add(dot);
-            ChequeoPhaseDots.Children.Add(dot);
+            host.Children.Add(hit);
         }
+
+        ChequeoPhaseDots.Children.Add(host);
     }
 
     /// <summary>
-    /// Actualiza el stepper superior: puntos alcanzados + fase activa = acento,
+    /// Actualiza la barra superior: marcas alcanzadas + fase activa = acento,
     /// el resto apagado. El título muestra en qué fase estás parado.
     /// </summary>
     private void UpdateChequeoPhaseDots()
@@ -1282,9 +1318,17 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         var inactive = ThemeBrushes.Get("MutedBrush");
 
         for (int i = 0; i < _chequeoPhaseDots.Count; i++)
-            _chequeoPhaseDots[i].Background = i <= _chequeoPhase ? done : inactive;
-        for (int i = 0; i < _chequeoPhaseLines.Count; i++)
-            _chequeoPhaseLines[i].Background = (i + 1) <= _chequeoPhase ? done : inactive;
+        {
+            bool current = i == _chequeoPhase;
+            bool passed = i < _chequeoPhase;
+            _chequeoPhaseDots[i].Background = current || passed ? done : inactive;
+            _chequeoPhaseDots[i].Opacity = passed ? 0.55 : 1;
+            _chequeoPhaseDots[i].Width = current ? 12 : 9;
+            _chequeoPhaseDots[i].Height = current ? 12 : 9;
+            _chequeoPhaseDots[i].CornerRadius = current ? new CornerRadius(6) : new CornerRadius(4.5);
+        }
+        if (_chequeoPhaseFill is not null)
+            _chequeoPhaseFill.Width = (_chequeoPhase + 1) * (ChequeoPhaseTrackWidth / 3);
 
         if (ChequeoPhaseTitle != null)
             ChequeoPhaseTitle.Text = I18n.T("Fase {0} de {1}", _chequeoPhase + 1, 3) + " · " + I18n.T(ChequeoPhaseNames[_chequeoPhase]);
@@ -1874,8 +1918,6 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             var card = new Border
             {
                 Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
-                BorderBrush = ThemeBrushes.Get("CardBorderBrush"),
-                BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(12, 6, 12, 6)
             };
@@ -2040,6 +2082,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         "aplicaciones" => "\uE74C", // App: cachés de aplicaciones
         "utilidades" => "\uE81C", // History: recientes/historial
         "descargas" => "\uE896",  // Download: descargas de Windows
+        "liberador" => "\uEDA2",  // HardDrive: Liberador de espacio de Windows
         "avanzado" => "\uE72E",   // Lock: bajo nivel, solo usuarios que saben
         "registro" => "\uE74D",   // Refresh/registry: limpieza del registro (HKCU)
         _ => "\uE7C3"
@@ -2132,8 +2175,6 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         var card = new Border
         {
             Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
-            BorderBrush = ThemeBrushes.Get("CardBorderBrush"),
-            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(16),
             HorizontalAlignment = HorizontalAlignment.Stretch
@@ -2731,8 +2772,6 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         var card = new Border
         {
             Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
-            BorderBrush = ThemeBrushes.Get("CardBorderBrush"),
-            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12),
             Child = stack

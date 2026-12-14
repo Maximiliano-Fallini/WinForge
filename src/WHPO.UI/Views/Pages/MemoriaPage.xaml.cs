@@ -46,6 +46,9 @@ public sealed partial class MemoriaPage : Page, IBackgroundPausable
         try
         {
             InitializeComponent();
+            // El dial reutilizado (SpeedometerGauge) se reescala completo: 104 DIP es
+            // el tamaño "chiquito" que entra al lado del botón sin dominar la card.
+            CleanupGauge.ConfigureSize(104);
             this.NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
             _memoryService = App.Services.GetRequiredService<IMemoryService>();
             _settingsService = App.Services.GetRequiredService<ISettingsService>();
@@ -334,18 +337,25 @@ public sealed partial class MemoriaPage : Page, IBackgroundPausable
         {
             CleanStandbyButton.IsEnabled = false;
             Feedback.Running(CleanStandbyResultText, "Liberando memoria disponible...");
+            ShowCleanupGauge();
 
-            var result = await _memoryService.CleanStandbyListAsync();
+            // El servicio reporta el avance por etapas reales; se enqueue al dispatcher
+            // para tocar XAML siempre desde el hilo de UI.
+            var progress = new Progress<double>(fraction =>
+                DispatcherQueue.TryEnqueue(() => UpdateCleanupGauge(fraction)));
+            var result = await _memoryService.CleanStandbyListAsync(progress);
 
+            Feedback.Result(CleanStandbyResultText, result);
             if (result.Success)
-                Feedback.Result(CleanStandbyResultText, result);
+                await HideCleanupGaugeAsync();
             else
-                Feedback.Result(CleanStandbyResultText, result);
+                HideCleanupGaugeImmediately();
 
             await RefreshMemoryStatsAsync();
         }
         catch (Exception ex)
         {
+            HideCleanupGaugeImmediately();
             Feedback.Error(CleanStandbyResultText, ex.Message);
             _loggingService.LogError("Error en CleanStandbyButton_Click", ex);
         }
@@ -357,6 +367,48 @@ public sealed partial class MemoriaPage : Page, IBackgroundPausable
             // alcance") y el cursor queda "listo para escribir" ahí.
             CleanStandbyButton.Focus(FocusState.Programmatic);
         }
+    }
+
+    // ===== Velocímetro del loading de limpieza =====
+
+    // El dial es el SpeedometerGauge de la app (el mismo del splash y de Administración
+    // de inicio): su aguja ya se anima sola con Storyboard y el % sale de Progress.
+    private int _cleanupGaugeHideGeneration;
+
+    private void ShowCleanupGauge()
+    {
+        if (CleanupGauge == null) return;
+
+        // Invalida cualquier ocultado pendiente de una limpieza anterior.
+        _cleanupGaugeHideGeneration++;
+        CleanupGauge.Progress = 0;
+        CleanupGauge.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateCleanupGauge(double fraction)
+    {
+        if (CleanupGauge == null) return;
+        CleanupGauge.Progress = Math.Clamp(fraction, 0.0, 1.0);
+    }
+
+    /// <summary>Deja ver el 100 % un instante y después esconde el velocímetro.</summary>
+    private async Task HideCleanupGaugeAsync()
+    {
+        if (CleanupGauge == null) return;
+
+        CleanupGauge.Progress = 1.0;
+        int generation = ++_cleanupGaugeHideGeneration;
+        await Task.Delay(900);
+        if (generation != _cleanupGaugeHideGeneration) return;
+
+        CleanupGauge.Visibility = Visibility.Collapsed;
+    }
+
+    private void HideCleanupGaugeImmediately()
+    {
+        _cleanupGaugeHideGeneration++;
+        if (CleanupGauge != null)
+            CleanupGauge.Visibility = Visibility.Collapsed;
     }
 
     // Aplica un preajuste: rellena los umbrales según el tamaño de RAM instalada.

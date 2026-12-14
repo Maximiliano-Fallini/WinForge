@@ -260,6 +260,7 @@
     "Vuelve a consultar los servicios de Windows con sus estados reales.": "실제 상태와 함께 Windows 서비스를 다시 조회합니다.",
     "Servicios Optimizados Automaticos": "자동 최적화 서비스",
     "Optimización automática activa": "자동 최적화 켜짐",
+    "Optimización automática de servicios": "서비스 자동 최적화",
     "Sin optimización automática": "자동 최적화 없음",
     "Al lanzar un juego se detienen temporalmente estos servicios y se restauran al cerrarlo:": "게임을 실행하면 이 서비스들이 일시적으로 중지되고, 게임을 닫으면 복원됩니다:",
     "Con esto apagado, el boost solo gestiona procesos y valen los estados que configuraste a mano.": "이 기능을 끄면 부스트는 프로세스만 관리하고, 직접 설정한 상태가 적용됩니다.",

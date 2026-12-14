@@ -385,8 +385,7 @@
                 </Button>
 
                 <Border Background="{ThemeResource CardBackgroundBrush}"
-                        BorderBrush="{ThemeResource CardBorderBrush}"
-                        BorderThickness="1"
+                        BorderThickness="0"
                         CornerRadius="10"
                         Padding="18">
                     <Grid ColumnSpacing="14">
