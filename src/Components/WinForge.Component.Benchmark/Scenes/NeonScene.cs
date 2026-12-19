@@ -128,7 +128,7 @@ public static class NeonScene
             Description =
                 "Diorama de calle a nivel de cine: autos estacionados, escaleras de incendio, azoteas " +
                 "con tanques de agua y guirnaldas sobre asfalto mojado. Usa modelos y texturas reales " +
-                "(CC0) y mide el trabajo por píxel: materiales con relieve, varias luces puntuales y lluvia.",
+                "(CC0 y CC BY 4.0) y mide el trabajo por píxel: materiales con relieve, varias luces puntuales y lluvia.",
             Meshes = meshes,
             // El set que la escena necesita (README §7): el arranque de la corrida lo asegura en disco
             // antes de preparar la escena, así una instalación limpia no falla por assets.
@@ -150,13 +150,19 @@ public static class NeonScene
             // Encenderla acá la enciende en las CUATRO APIs a la vez (el valor es dato de la escena,
             // no del backend).
             ShadowStrength = 1f,
+            // La luna está a ~20°: con el sesgo por defecto (0,0016 ≈ 0,67 m en este volumen) el
+            // desplazamiento en profundidad de un auto (1,6 m × sen 20° ≈ 0,54 m) quedaba por debajo
+            // del sesgo y su sombra no aparecía. 0,00025 ≈ 0,10 m deja ver las sombras de los autos,
+            // los faroles y las cajas sin acné en el asfalto.
+            ShadowDepthBias = 0.00025f,
             CameraPath = CameraAt,
             Style = NeonStyle.Default,
-            // Luna alta: con una luna baja y rasante las fachadas de 20 m tapaban la calle entera y el
-            // diorama quedaba a oscuras. A 62° de altura la sombra de un edificio cae sobre su propia
-            // vereda y el centro de la calzada sigue recibiendo la luz del cielo, que es lo que hace
-            // visible el asfalto mojado.
-            LightDirection = Vector3.Normalize(new Vector3(0.26f, -0.88f, -0.42f)),
+            // Luna baja por delante del recorrido (la cámara viaja hacia +Z): a ~20° de altura se
+            // VE en el hueco del cielo sobre la calle, y la luz baja en diagonal desde el fondo
+            // hacia el ojo, así los autos y los faroles proyectan su sombra HACIA la cámara sobre la
+            // calzada mojada. Las fachadas de costado solo sombrean su propia vereda; el centro de
+            // la calle sigue iluminado (con la luna de costado, una fachada de 20 m sombreaba todo).
+            LightDirection = Vector3.Normalize(new Vector3(0.05f, -0.34f, -0.94f)),
             FarPlane = 260f,
             DefaultDurationSeconds = 60,
             WarmupSeconds = 2.5,
@@ -183,6 +189,7 @@ public static class NeonScene
         // saber qué celdas no lleva el kit porque las ocupa un local.
         var bays = LayoutGround(rows);
         foreach (var row in rows) AddMassing(street, row);
+        BuildFacadeTrims(street, rows);
         BuildUrbanDetails(street, rows);
         BuildRooftops(street, rows);
         BuildOverheadWires(street);
@@ -191,7 +198,7 @@ public static class NeonScene
 
         var meshes = new List<SceneMesh>(64)
         {
-            new() { Name = "calzada", Vertices = street.Road.ToArray(), Instances = One(), Material = materials.Asphalt }
+            new() { Name = "calzada", Vertices = street.Road.ToArray(), Instances = WetRoadInstances(), Material = materials.Asphalt }
         };
 
         // ---- FACHADAS: los MÓDULOS REALES del kit glTF del set (ver NeonFacade) ----
@@ -216,7 +223,16 @@ public static class NeonScene
         foreach (var mesh in facades) meshes.Add(mesh);
 
         // ---- Superficie ----
-        Add(meshes, "veredas", street.Walk, materials.Cement);
+        // Vereda MOJADA: usa el mismo shader que la calzada (charcos, reflejo de faroles y luna) con la
+        // textura de hormigón. Antes iba con el shader de material común y, con el ambiente del HDRI
+        // encima, se leía como una losa clara uniforme que no reaccionaba a las luces de la calle.
+        meshes.Add(new SceneMesh
+        {
+            Name = "veredas",
+            Vertices = street.Walk.ToArray(),
+            Instances = WetRoadInstances(),
+            Material = materials.Cement
+        });
         Add(meshes, "herrajes", street.Metal, materials.Metal);
         Add(meshes, "juntas de vereda", street.SidewalkSeams, materials.Recess);
         Add(meshes, "mobiliario urbano", street.Furniture, materials.Metal);
@@ -229,10 +245,11 @@ public static class NeonScene
         Add(meshes, "vidrieras frías", street.ShopGlassCool, materials.ShopCool);
         Add(meshes, "maderas de local y azotea", street.ShopWood, materials.Wood);
 
-        // Los MUROS DE MANZANA (medianiles, fondo y azotea) van en UNA malla oscura: son la masa que
-        // sostiene la fachada, no la superficie que se mira —el frente lo ponen los módulos glTF de
-        // NeonFacade— y la tinta oscura es lo que hace que el hueco de un vano se lea hundido.
-        Add(meshes, "muros de manzana", street.Walls[3], materials.Recess);
+        // Los MUROS DE MANZANA (medianiles, fondo, azotea y cornisas) van en UNA malla de ladrillo: son
+        // la masa que sostiene la fachada y, al no coincidir los cortes de una vereda con los de la
+        // otra, los medianiles quedan a la vista entre dos alturas distintas. En tinta oscura esos
+        // tramos se leían como agujeros negros sobre el cielo; en ladrillo son paredes.
+        Add(meshes, "muros de manzana", street.Walls[3], materials.Brick2);
 
         // ---- Carteles: una malla local y N colocaciones (un draw call por forma). No hay modelos de
         // cartel de neón en el catálogo de assets, así que siguen siendo geometría propia: son quads
@@ -247,6 +264,19 @@ public static class NeonScene
         Add(meshes, "luces colgantes", BulbVertices(), street.Bulbs, materials.Sign);
 
         AddModel(meshes, root, "covered_car", "auto", CarPlacements(), groundOnRoad: true);
+        // Autos estacionados: modelos PBR reales, uno por silueta y color (nada de cajas armadas a mano).
+        foreach (var car in CarModels)
+            AddModel(meshes, root, car.Slug, car.Label, new[] { Placed(car.Position, car.Yaw, 1f) }, groundOnRoad: true);
+        // Props del set: tachos, cajas de servicios, barreras, bancos, jardineras, bolsas y cajones.
+        AddModel(meshes, root, "metal_trash_can", "tachos", TrashCanPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "utility_box_01", "cajas de servicios", UtilityBoxPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "utility_box_02", "caja de servicios", UtilityBoxBigPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "concrete_road_barrier_02", "barreras", RoadBarrierPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "planter_box_01", "jardineras", PlanterPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "modular_street_seating", "bancos", BenchPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "trashbag", "bolsas de basura", TrashBagPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "plastic_crate_01", "cajones", CratePlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "industrial_wall_lamp", "apliques de pared", WallSconcePlacements());
         AddModel(meshes, root, "street_lamp_01", "farol", PostLampPlacements());
         AddModel(meshes, root, "street_lamp_02", "farol de pared", WallLampPlacements());
         // La escalera de incendio es del kit y estaba sin usar: es la pieza que le faltaba a la
@@ -271,10 +301,10 @@ public static class NeonScene
     // ---- Lluvia ----
 
     /// <summary>Cuántas estelas caen dentro de la caja que acompaña al ojo.</summary>
-    private const int RainDropCount = 2600;
+    private const int RainDropCount = 3600;
 
     /// <summary>Radio (m) de la caja de lluvia alrededor del ojo. Más ancho = se ve caer más lejos.</summary>
-    private const float RainBoxRadius = 19f;
+    private const float RainBoxRadius = 17f;
 
     /// <summary>
     /// El quad de una estela: ancho unitario (±1) y largo 0..1 en Y. El vertex shader los lee como
@@ -304,7 +334,7 @@ public static class NeonScene
             float dz = (float)(rng.NextDouble() * 2.0 - 1.0) * RainBoxRadius;
             float phase = (float)rng.NextDouble();
             float speed = (float)rng.NextDouble();
-            float length = 0.28f + (float)rng.NextDouble() * 0.55f;
+            float length = 0.26f + (float)rng.NextDouble() * 0.48f;
 
             drops.Add(new SceneInstance(
                 new Vector4(dx, 0f, dz, length),
@@ -340,6 +370,15 @@ public static class NeonScene
     }
 
     private static SceneInstance[] One() => new[] { Identity() };
+
+    /// <summary>La calzada va con su propio tipo (ver SceneDefinition.KindWetRoad): el shader le
+    /// agrega los charcos y sus reflejos. El material (asfalto) y la colocación son los de siempre.</summary>
+    private static SceneInstance[] WetRoadInstances() => new[]
+    {
+        new SceneInstance(
+            Vector4.Zero with { W = 1f },
+            new Vector4(0f, 0f, SceneDefinition.KindWetRoad, 0f))
+    };
 
     // =========================================================================================
     // Materiales
@@ -391,15 +430,14 @@ public static class NeonScene
             Normal = asphaltNormal,
             Arm = asphaltArm,
             // OSCURO de verdad: es la mitad del look de una calle nocturna —el asfalto mojado es casi
-            // negro y lo que se ve encima es el reflejo de los faroles y los carteles—, y además es lo
-            // que separa la calzada de la vereda. Con la tinta clara que tenía, calle y vereda eran el
-            // mismo gris y la calle se leía como una explanada de hormigón.
-            Tint = new Vector3(0.30f, 0.305f, 0.33f),
-            // Húmedo pero no un espejo: la rugosidad del mapa se baja para que el asfalto devuelva el
-            // brillo de los carteles sin convertirse en una pileta de mercurio.
-            RoughnessScale = 0.58f,
+            // negro y lo que se ve encima es el reflejo de los faroles y los carteles (ver
+            // ShadeWetRoad, que además le agrega charcos)—, y además es lo que separa la calzada de
+            // la vereda. Con la tinta clara que tenía, calle y vereda eran el mismo gris y la calle
+            // se leía como una explanada de hormigón.
+            Tint = new Vector3(0.13f, 0.135f, 0.15f),
+            RoughnessScale = 0.85f,
             MetallicScale = 0.0f,
-            NormalStrength = 0.8f
+            NormalStrength = 0.95f
         };
 
         var cement = new SceneMaterial
@@ -502,8 +540,8 @@ public static class NeonScene
             Emissive = Vector3.One,
             EmissiveStrength = glow
         };
-        var shopWarm = Shopwindow("vidriera cálida", new Vector3(1.00f, 0.50f, 0.15f), 0.44f);
-        var shopCool = Shopwindow("vidriera fría", new Vector3(0.32f, 0.55f, 0.88f), 0.30f);
+        var shopWarm = Shopwindow("vidriera cálida", new Vector3(1.00f, 0.50f, 0.15f), 0.24f);
+        var shopCool = Shopwindow("vidriera fría", new Vector3(0.32f, 0.55f, 0.88f), 0.15f);
 
         // Marco de local: acero pintado casi negro. El herraje de la calle es gris claro y con la luz
         // cálida se leía del mismo color que el ladrillo, así que las vidrieras no tenían marco.
@@ -706,7 +744,7 @@ public static class NeonScene
         }
 
         // Hidrantes de varias secciones y bocas laterales, junto al cordón.
-        foreach (var point in new[] { (Side: -1f, Z: HeroCarZ + 2f), (Side: 1f, Z: HeroCarZ + 39f) })
+        foreach (var point in HydrantPoints)
         {
             var basePoint = new Vector3(point.Side * (RoadHalfWidth + 0.42f), KerbHeight, point.Z);
             AddRoundTube(street.Hydrants, basePoint, basePoint + Vector3.UnitY * 0.78f, 0.12f, 12);
@@ -734,7 +772,7 @@ public static class NeonScene
 
         foreach (var row in rows)
         {
-            if (row.Z1 < HeroCarZ - 16f || row.Z0 > HeroCarZ + 86f) continue;
+            if (row.Z1 < HeroCarZ - 16f || row.Z0 > HeroCarZ + 118f) continue;
 
             float face = row.Side * FacadeOffset;
             float roof = row.Height + 0.06f;           // sobre la losa de alquitrán, no dentro
@@ -793,6 +831,18 @@ public static class NeonScene
                 float uz = zMin + (float)rng.NextDouble() * (zMax - zMin);
                 AddBox(street.Metal, new Vector3(ux, roof + 0.30f, uz),
                     new Vector3(0.50f, 0.30f, 0.68f), FittingRepeat);
+            }
+
+            // Chimenea de ladrillo con corona: silueta extra en los techos altos.
+            if (row.Floors >= 4 && rng.NextDouble() < 0.45)
+            {
+                float chz = zMin + 0.8f + (float)rng.NextDouble() * MathF.Max(0.4f, zMax - zMin - 1.6f);
+                float chx = face + row.Side * (2.6f + (float)rng.NextDouble() * MathF.Max(0.5f, row.Depth - 5.5f));
+                AddBox(street.ShopBrick, new Vector3(chx, roof + 0.85f, chz),
+                    new Vector3(0.42f, 0.85f, 0.42f), BrickRepeat);
+                AddSlab(street.ShopBrick,
+                    new Vector3(chx - 0.52f, roof + 1.70f, chz - 0.52f),
+                    new Vector3(chx + 0.52f, roof + 1.86f, chz + 0.52f), BrickRepeat);
             }
         }
     }
@@ -945,32 +995,78 @@ public static class NeonScene
     /// </summary>
     private static List<NeonFacade.FacadeRow> LayoutBuildings(Random rng)
     {
-        var rows = new List<NeonFacade.FacadeRow>(28);
+        var rows = new List<NeonFacade.FacadeRow>(42);
         const float Cell = NeonFacade.Cell;
         float end = StreetStart + StreetLength - 2f;
+        float start = StreetStart + 2f;
 
-        for (float z = StreetStart + 2f; z + Cell < end;)
+        // Cada VEREDA se reparte por separado: anchos, altos y cortes no coinciden de un lado al
+        // otro, así las medianeras no quedan enfrentadas y la calle deja de verse simétrica.
+        foreach (float side in new[] { -1f, 1f })
         {
-            int columns = 3 + rng.Next(3);                       // 3 a 5 celdas: 9 a 15 m de frente
-            if (z + columns * Cell > end) columns = (int)((end - z) / Cell);
-            if (columns < 1) break;
-            float width = columns * Cell;
-
-            int floors = 3 + rng.Next(4);                        // 3 a 6 pisos altos
-            float depth = BuildingDepth + (float)rng.NextDouble() * 4f;
-
-            foreach (float side in new[] { -1f, 1f })
+            for (float z = start; z + Cell <= end;)
             {
-                // Un piso de diferencia entre las dos veredas: dos filas idénticas delatarían la
-                // simetría desde el primer plano.
-                int sideFloors = Math.Max(3, floors + (side > 0f ? 0 : rng.Next(-1, 2)));
-                rows.Add(new NeonFacade.FacadeRow(side, z, z + width, sideFloors, depth));
-            }
+                double widthRoll = rng.NextDouble();
+                int columns = widthRoll < 0.20 ? 2 : widthRoll < 0.55 ? 3 : widthRoll < 0.82 ? 4 : 5;
+                if (z + columns * Cell > end) columns = (int)((end - z) / Cell);
+                if (columns < 1) break;
+                float width = columns * Cell;
 
-            z += width;
+                double heightRoll = rng.NextDouble();
+                int floors = heightRoll < 0.14 ? 2 : heightRoll < 0.34 ? 3 : heightRoll < 0.58 ? 4
+                           : heightRoll < 0.80 ? 5 : heightRoll < 0.93 ? 6 : 7;
+                // Fondo uniforme: con fondos distintos, el edificio más retrasado dejaba al descubierto
+                // la medianera entera del vecino, que de noche se leía como un bloque negro enorme.
+                float depth = BuildingDepth;
+
+                rows.Add(new NeonFacade.FacadeRow(side, z, z + width, floors, depth));
+                z += width;
+            }
         }
 
         return rows;
+    }
+
+    /// <summary>Hash determinista 0..1: variaciones de arquitectura sin tocar el RNG del armado.</summary>
+    private static float Hash01(float value)
+    {
+        float x = MathF.Sin(value * 12.9898f) * 43758.5453f;
+        return x - MathF.Floor(x);
+    }
+
+    /// <summary>
+    /// Remates que rompen la pared lisa: pilastras de ladrillo en las medianeras de cada edificio y
+    /// bandas de piso (cornisas finas) en algunos. Son lo que separa un edificio del vecino y lo que
+    /// evita que la fachada se lea como una única cuadrícula de 3 × 3 m.
+    /// </summary>
+    private static void BuildFacadeTrims(StreetBuilder street, IReadOnlyList<NeonFacade.FacadeRow> rows)
+    {
+        foreach (var row in rows)
+        {
+            float side = row.Side;
+            float face = side * FacadeOffset;
+            float variant = Hash01(row.Z0 * 0.37f + side * 1.7f + row.Floors * 0.71f);
+            float variant2 = Hash01(row.Z0 * 0.19f + side * 3.1f + row.Depth * 0.43f);
+
+            // Pilastras en los dos bordes: 0,48 m de ancho y 0,16 m de vuelo.
+            foreach (float edge in new[] { row.Z0 + 0.24f, row.Z1 - 0.24f })
+            {
+                AddSpan(street.FacadeBase, face - side * 0.16f, face,
+                    KerbHeight, row.Height - 0.02f, edge - 0.24f, edge + 0.24f, BrickRepeat);
+            }
+
+            // Bandas de piso: no todas las fachadas las llevan.
+            if (variant < 0.62f)
+            {
+                int step = variant2 < 0.35f ? 2 : 1;
+                for (int floor = step; floor < row.Floors; floor += step)
+                {
+                    float y = floor * NeonFacade.Cell + 0.16f;
+                    AddSpan(street.FacadeBase, face - side * 0.10f, face,
+                        y - 0.10f, y + 0.08f, row.Z0 + 0.02f, row.Z1 - 0.02f, BrickRepeat);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1395,13 +1491,20 @@ public static class NeonScene
         AddSlab(street.Metal, new Vector3(xa, row.Height, row.Z0), new Vector3(xb, row.Height + 0.06f, row.Z1), FittingRepeat);
 
         // ---- Cornisa y antepecho de azotea: el remate de la línea del techo ----
-        float corniceFace = face - side * CorniceProud;
+        // Altura y vuelo VARIABLES por edificio: dos vecinos con la misma cornisa leen como una
+        // sola pieza repetida; con remates distintos la cuadra tiene ritmo.
+        float variant = Hash01(row.Z0 * 0.53f + side * 2.3f + row.Floors * 0.89f);
+        float corniceHeight = 0.30f + variant * 0.40f;
+        float corniceProud = 0.14f + Hash01(variant * 31.7f) * 0.28f;
+        float parapetHeight = 0.45f + Hash01(variant * 17.3f) * 0.65f;
+
+        float corniceFace = face - side * corniceProud;
         AddSlab(mass,
-            new Vector3(MathF.Min(corniceFace, back), row.Height - CorniceHeight, row.Z0 - 0.02f),
+            new Vector3(MathF.Min(corniceFace, back), row.Height - corniceHeight, row.Z0 - 0.02f),
             new Vector3(MathF.Max(corniceFace, back), row.Height, row.Z1 + 0.02f), BrickRepeat);
         AddSlab(mass,
             new Vector3(MathF.Min(corniceFace, back), row.Height, row.Z0 - 0.02f),
-            new Vector3(MathF.Max(corniceFace, back), row.Height + ParapetHeight, row.Z1 + 0.02f), BrickRepeat);
+            new Vector3(MathF.Max(corniceFace, back), row.Height + parapetHeight, row.Z1 + 0.02f), BrickRepeat);
     }
 
     /// <summary>
@@ -1437,9 +1540,9 @@ public static class NeonScene
         float maxX = -minX;
         const float depth = 12f;
 
-        // El vecino más alto posible son 6 pisos de la celda del kit: 18 m, más el antepecho de
+        // El vecino más alto posible son 7 pisos de la celda del kit: 21 m, más el antepecho de
         // azotea para que la silueta del fondo no quede por debajo de la de la cuadra.
-        float maxHeight = NeonFacade.Cell * 6f + ParapetHeight;
+        float maxHeight = NeonFacade.Cell * 8f + ParapetHeight;
 
         foreach (var end in new[] { StreetStart - depth, StreetStart + StreetLength })
         {
@@ -1504,7 +1607,11 @@ public static class NeonScene
     {
         if (instances.Count == 0) return;
 
-        string path = Path.Combine(root, "models", slug, slug + "_1k.gltf");
+        // Se acepta el glTF con texturas aparte (modelos de Poly Haven) o un GLB con las texturas
+        // embebidas (autos de vinish.dev): SharpGLTF lee los dos con la misma API.
+        string gltfPath = Path.Combine(root, "models", slug, slug + "_1k.gltf");
+        string glbPath = Path.Combine(root, "models", slug, slug + ".glb");
+        string path = File.Exists(gltfPath) ? gltfPath : glbPath;
         if (!File.Exists(path))
         {
             Note($"Falta el modelo '{slug}': la escena corre sin {label}.");
@@ -1551,11 +1658,99 @@ public static class NeonScene
         // El auto héroe: estacionado contra la vereda derecha, apenas abierto hacia la calle. Está a
         // la DERECHA del recorrido del tramo 1 a propósito: la cámara pasa por el carril izquierdo y
         // el auto entra en cuadro de costado, sin que el travelling se le meta adentro (ver CameraAt).
-        Placed(new Vector3(3.2f, 0f, HeroCarZ), 0.30f, 1f),
-        Placed(new Vector3(-3.1f, 0f, HeroCarZ + 24f), -0.22f, 0.96f),
-        Placed(new Vector3(3.3f, 0f, HeroCarZ + 46f), 0.16f, 1.02f),
-        Placed(new Vector3(-3.2f, 0f, HeroCarZ + 71f), -0.30f, 0.94f)
+        Placed(new Vector3(3.2f, 0f, HeroCarZ), 0.30f, 1f)
     };
+
+    /// <summary>
+    /// El resto de los autos: modelos glTF reales con sus texturas PBR (sedán, furgoneta, compacto
+    /// claro, taxi y compacto azul), cada uno con su propia silueta y su propio color. Reemplazan al
+    /// auto cubierto repetido cuatro veces.
+    /// </summary>
+    private static readonly (string Slug, string Label, Vector3 Position, float Yaw)[] CarModels =
+    {
+        ("car_sedan", "sedán", new Vector3(-3.05f, 0f, HeroCarZ + 24f), 0f),
+        ("car_van", "furgoneta", new Vector3(3.15f, 0f, HeroCarZ + 46f), MathF.PI),
+        ("car_hot_hatch", "compacto rojo", new Vector3(-3.10f, 0f, HeroCarZ + 70.5f), 0f),
+        ("car_taxi", "taxi", new Vector3(3.20f, 0f, HeroCarZ + 93f), MathF.PI),
+        ("car_fastback", "fastback", new Vector3(-3.10f, 0f, HeroCarZ + 113f), 0f)
+    };
+
+    // ---- Props del set (Poly Haven, CC0): detalles reales sobre la vereda y la calzada ----
+
+    /// <summary>Fila de tachos de metal contra la fachada: el modelo mide 1,85 m de ancho, así que
+    /// gira 90° para correr a lo largo de la vereda.</summary>
+    private static IReadOnlyList<SceneInstance> TrashCanPlacements() => new[]
+    {
+        Placed(new Vector3(7.72f, KerbHeight, 14.6f), MathF.PI * 0.5f, 1f),
+        Placed(new Vector3(-7.72f, KerbHeight, 48.2f), -MathF.PI * 0.5f, 1f),
+        Placed(new Vector3(7.72f, KerbHeight, 84.5f), MathF.PI * 0.5f, 1f),
+        Placed(new Vector3(-7.72f, KerbHeight, 121f), -MathF.PI * 0.5f, 1f)
+    };
+
+    private static IReadOnlyList<SceneInstance> UtilityBoxPlacements() => new[]
+    {
+        Placed(new Vector3(7.98f, KerbHeight, 21.5f), 0f, 1f),
+        Placed(new Vector3(-7.98f, KerbHeight, 57.5f), 0f, 1f),
+        Placed(new Vector3(7.98f, KerbHeight, 72.0f), 0f, 1f)
+    };
+
+    private static IReadOnlyList<SceneInstance> UtilityBoxBigPlacements() => new[]
+    {
+        Placed(new Vector3(-7.92f, KerbHeight, 33.5f), 0f, 1f),
+        Placed(new Vector3(7.92f, KerbHeight, 106.5f), 0f, 1f)
+    };
+
+    /// <summary>Barreras de obra junto al cordón derecho: dos al hilo, apenas abiertas.</summary>
+    private static IReadOnlyList<SceneInstance> RoadBarrierPlacements() => new[]
+    {
+        Placed(new Vector3(3.95f, 0f, HeroCarZ + 34.5f), MathF.PI * 0.5f + 0.05f, 1f),
+        Placed(new Vector3(4.02f, 0f, HeroCarZ + 36.6f), MathF.PI * 0.5f - 0.04f, 1f),
+        Placed(new Vector3(-4.35f, 0f, HeroCarZ + 86f), MathF.PI * 0.5f + 0.08f, 1f)
+    };
+
+    private static IReadOnlyList<SceneInstance> PlanterPlacements() => new[]
+    {
+        Placed(new Vector3(7.85f, KerbHeight, 9.2f), 0f, 1f),
+        Placed(new Vector3(-7.85f, KerbHeight, 28.5f), 0f, 1f),
+        Placed(new Vector3(7.85f, KerbHeight, 60.5f), 0f, 1f),
+        Placed(new Vector3(-7.85f, KerbHeight, 92.5f), 0f, 1f)
+    };
+
+    /// <summary>Bancos contra la fachada: el modelo mide 4,3 m de ancho, así que corre a lo largo.</summary>
+    private static IReadOnlyList<SceneInstance> BenchPlacements() => new[]
+    {
+        Placed(new Vector3(7.72f, KerbHeight, 41.5f), MathF.PI * 0.5f, 1f),
+        Placed(new Vector3(-7.72f, KerbHeight, 66.5f), -MathF.PI * 0.5f, 1f)
+    };
+
+    private static IReadOnlyList<SceneInstance> TrashBagPlacements() => new[]
+    {
+        Placed(new Vector3(7.45f, KerbHeight, 16.1f), 0.3f, 1f),
+        Placed(new Vector3(7.35f, KerbHeight, 16.6f), 1.4f, 0.9f),
+        Placed(new Vector3(-7.48f, KerbHeight, 49.7f), -0.5f, 1f),
+        Placed(new Vector3(7.40f, KerbHeight, 86.0f), 0.9f, 0.95f)
+    };
+
+    private static IReadOnlyList<SceneInstance> CratePlacements() => new[]
+    {
+        Placed(new Vector3(7.98f, KerbHeight, 12.4f), 0.15f, 1f),
+        Placed(new Vector3(-7.98f, KerbHeight, 44.3f), -0.1f, 1f),
+        Placed(new Vector3(7.98f, KerbHeight, 62.8f), 0.35f, 1f)
+    };
+
+    /// <summary>Apliques industriales en la pared, por encima de las vidrieras y lejos de carteles.</summary>
+    private static IReadOnlyList<SceneInstance> WallSconcePlacements()
+    {
+        var instances = new List<SceneInstance>();
+        float[] zs = { 12.5f, 21.5f, 38.5f, 57.5f, 69.5f, 81.5f, 99.5f, 108.5f };
+        for (int i = 0; i < zs.Length; i++)
+        {
+            float side = i % 2 == 0 ? 1f : -1f;
+            float yaw = side > 0 ? -MathF.PI * 0.5f : MathF.PI * 0.5f;
+            instances.Add(Placed(new Vector3(side * (FacadeOffset - 0.02f), 2.95f, zs[i]), yaw, 1f));
+        }
+        return instances;
+    }
 
     /// <summary>
     /// Escaleras de incendio del kit, montadas sobre cuatro frentes del recorrido. Se eligen filas de
@@ -1565,13 +1760,10 @@ public static class NeonScene
     /// </summary>
     private static IReadOnlyList<SceneInstance> FireEscapePlacements(IReadOnlyList<NeonFacade.FacadeRow> rows)
     {
-        // Posiciones elegidas contra el plano real de la cuadra (ver los centros de fila en
-        // LayoutBuildings): lejos de los carteles, los faroles de pared y los cables que cruzan.
-        var targets = new (float Side, float Z)[] { (-1f, 6f), (1f, 33.5f), (-1f, 47f), (1f, 67.5f) };
-        var placements = new List<SceneInstance>(targets.Length);
+        var placements = new List<SceneInstance>(FireEscapeTargets.Length);
         const float scale = 0.94f;
 
-        foreach (var target in targets)
+        foreach (var target in FireEscapeTargets)
         {
             var row = rows
                 .Where(r => r.Side == target.Side && r.Floors >= 4 &&
@@ -1588,6 +1780,18 @@ public static class NeonScene
         }
         return placements;
     }
+
+    /// <summary>
+    /// Posiciones elegidas contra el plano real de la cuadra (ver los centros de fila en
+    /// LayoutBuildings): lejos de los carteles, los faroles de pared y los cables que cruzan. Se
+    /// usan para colocar las escaleras y, en <see cref="NeonShadowCasters"/>, para su oclusión.
+    /// </summary>
+    private static readonly (float Side, float Z)[] FireEscapeTargets =
+        { (-1f, 6f), (1f, 33.5f), (-1f, 47f), (1f, 67.5f) };
+
+    /// <summary>Hidrantes junto al cordón (los mismos que arma <see cref="BuildUrbanDetails"/>).</summary>
+    private static readonly (float Side, float Z)[] HydrantPoints =
+        { (-1f, HeroCarZ + 2f), (1f, HeroCarZ + 39f) };
 
     /// <summary>Cajas de cartón: un envío recién bajado y unas cajas sueltas contra el cordón.</summary>
     private static IReadOnlyList<SceneInstance> CardboardPlacements() => new[]
@@ -1685,19 +1889,21 @@ public static class NeonScene
     {
         var lights = new List<ScenePointLight>();
 
-        // Los faroles alumbran desde DONDE ESTÁN: cada una de estas tres luces cae en la linterna de un
-        // poste de verdad (ver PostLampPlacements: los postes de la izquierda están en z = 11 + 17k y
-        // los de la derecha en z = 17 + 17k). Antes estaban a 6,4 m de alto sobre el EJE de la calle
-        // —en el aire, a 2,4 m por encima de cualquier linterna— porque se creía que el farol tenía un
-        // brazo largo que llegaba hasta el centro; el poste mide 3,87 m y su linterna está en la punta.
-        // El radio sigue siendo largo a propósito: la caída es suave y un radio corto apaga la luz antes
-        // de tocar la fachada, que deja la calle en un túnel de un solo charco de luz por farol.
-        lights.Add(new ScenePointLight(new Vector3(-(RoadHalfWidth + PostLampInset), PostLampLanternHeight, 11f),
-            new Vector3(1.0f, 0.82f, 0.62f), 17f, 23f));
-        lights.Add(new ScenePointLight(new Vector3(-(RoadHalfWidth + PostLampInset), PostLampLanternHeight, 28f),
-            new Vector3(1.0f, 0.82f, 0.62f), 16f, 23f));
-        lights.Add(new ScenePointLight(new Vector3(RoadHalfWidth + PostLampInset, PostLampLanternHeight, 51f),
-            new Vector3(1.0f, 0.82f, 0.62f), 15f, 23f));
+        // Los faroles alumbran desde DONDE ESTÁN: cada luz cae en la linterna de un poste de verdad
+        // (ver PostLampPlacements: los postes de la izquierda están en z = -6 + 17k y los de la derecha
+        // en z = 0 + 17k). Antes había solo TRES luces en los primeros 55 m: el resto de la vereda
+        // quedaba solo con luz ambiente (sin charcos de luz ni reflejos de farol), que es por lo que
+        // el piso parecía una textura plana sin iluminación dinámica. Ahora va una luz por parada,
+        // alternando vereda, de punta a punta de la calle.
+        for (int i = 0; i < 11 && lights.Count < SceneDefinition.MaxPointLights - 4; i++)
+        {
+            float z = StreetStart + 12f + i * PostLampSpacing;
+            float side = i % 2 == 0 ? -1f : 1f;
+            float lampZ = z + (side > 0 ? 6f : 0f);
+            lights.Add(new ScenePointLight(
+                new Vector3(side * (RoadHalfWidth + PostLampInset), PostLampLanternHeight, lampZ),
+                new Vector3(1.0f, 0.80f, 0.58f), 19f, 25f));
+        }
 
         // Los carteles tiran su color sobre el frente: son la mitad de la identidad de la calle.
         for (int i = 0; i < SignLayout.Length && lights.Count < SceneDefinition.MaxPointLights; i++)
@@ -1713,19 +1919,56 @@ public static class NeonScene
     }
 
     /// <summary>
-    /// Esferas de sombra: los objetos grandes que tienen que APOYARSE en el piso. Sin una pasada de
-    /// sombras, esto es lo que evita que el auto parezca flotar (ver SceneDefinition.ShadowCasters).
+    /// Ocultadores de la oclusión ambiental (y sombras analíticas de respaldo): esferas
+    /// (xyz = centro, w = radio) de los objetos que apoyan contra el piso. El shader las usa en
+    /// <c>AmbientOcclusion</c> para tapar el cielo que recibe el piso alrededor de los autos, las
+    /// cajas y los postes: es lo que los apoya en el mundo en vez de dejarlos flotar.
+    /// Cupo: SceneDefinition.MaxShadowCasters (16).
     /// </summary>
     private static IReadOnlyList<Vector4> NeonShadowCasters()
     {
-        var casters = new List<Vector4>();
-        foreach (var car in CarPlacements())
+        var casters = new List<Vector4>(SceneDefinition.MaxShadowCasters);
+        void Add(Vector3 center, float radius)
         {
-            casters.Add(new Vector4(car.PositionScale.X, 1.0f, car.PositionScale.Z, 2.6f));
+            if (casters.Count < SceneDefinition.MaxShadowCasters) casters.Add(new Vector4(center, radius));
         }
-        casters.Add(new Vector4(0f, 6.0f, HeroCarZ + 4f, 0.7f));
-        casters.Add(new Vector4(0f, 6.0f, HeroCarZ + 22f, 0.7f));
-        casters.Add(new Vector4(0f, 6.0f, HeroCarZ + 44f, 0.7f));
+
+        // Autos estacionados: el cubierto y los cinco modelos PBR. Son seis esferas; el cupo de 64
+        // queda justo con el resto de los ocultadores.
+        foreach (var car in CarPlacements())
+            Add(new Vector3(car.PositionScale.X, 1.0f, car.PositionScale.Z), 2.6f);
+        foreach (var car in CarModels)
+            Add(car.Position + new Vector3(0f, 1.0f, 0f), car.Slug == "car_van" ? 2.8f : 2.5f);
+
+        // Cajas de cartón y neumáticos apoyados contra las paredes y el cordón, uno por uno.
+        foreach (var box in CardboardPlacements())
+            Add(new Vector3(box.PositionScale.X, 0.75f, box.PositionScale.Z), 0.95f);
+        foreach (var tyre in TyrePlacements())
+            Add(new Vector3(tyre.PositionScale.X, 0.65f, tyre.PositionScale.Z), 0.75f);
+
+        // Faroles de poste: la base y el fuste tapan cielo contra la vereda y la pared de atrás.
+        foreach (var lamp in PostLampPlacements())
+            Add(new Vector3(lamp.PositionScale.X, 1.9f, lamp.PositionScale.Z), 0.50f);
+
+        // Faroles de pared: el brazo y la linterna hacen contacto contra el frente.
+        foreach (var lamp in WallLampPlacements())
+            Add(new Vector3(lamp.PositionScale.X, 2.6f, lamp.PositionScale.Z), 0.55f);
+
+        // Escaleras de incendio montadas sobre la fachada.
+        foreach (var target in FireEscapeTargets)
+            Add(new Vector3(target.Side * (FacadeOffset - 0.9f), 3.2f, target.Z), 1.60f);
+
+        // Carteles de neón: el cuerpo y el panel oscurecen el ladrillo que tienen detrás.
+        foreach (var sign in SignLayout)
+        {
+            float x = sign.Side * (FacadeOffset - (sign.Projecting ? 0.80f : 0.28f));
+            Add(new Vector3(x, sign.Y, sign.Z), sign.Projecting ? 0.85f : 0.75f);
+        }
+
+        // Hidrantes junto al cordón.
+        foreach (var hydrant in HydrantPoints)
+            Add(new Vector3(hydrant.Side * (RoadHalfWidth + 0.42f), 0.55f, hydrant.Z), 0.38f);
+
         return casters;
     }
 

@@ -125,7 +125,7 @@ internal static class SceneShaders
             float4 StyleCloudShape;   // x/y = peso de forma y detalle, z/w = umbral y contraste
             float4 StyleCloudLight;   // x = peso de fase, y = sesgo, z = peso del ambiente, w = absorción
             float4 StyleCloudNoise;   // x/y/z = escala del ruido, del detalle y vertical del detalle
-            float4 StyleMisc;         // x = nubes en el reflejo, y = campo de altura del terreno
+            float4 StyleMisc;         // x = nubes en el reflejo, y = campo de altura del terreno, z = oclusión ambiental activa
             float4 StyleGroundTint;   // rgb = tinte del material de roca, w = fuerza
 
             // =================================================================
@@ -820,7 +820,7 @@ internal static class SceneShaders
                 world = instance.PositionScale.xyz + RotateY(localPosition, yaw) * instance.PositionScale.w;
                 normal = normalize(RotateY(localNormal, yaw));
             }
-            else if (kind > 17.5)
+            else if (kind > 17.5 && kind < 18.5)
             {
                 // ---- LLUVIA (kind 18): estelas que ACOMPAÑAN a la cámara ----
                 // La caja de gotas viaja con el ojo: el travelling se mueve y, si la caja quedara fija
@@ -845,9 +845,9 @@ internal static class SceneShaders
                 float3 right = float3(toCamera.z / horizontalDistance, 0.0, -toCamera.x / horizontalDistance);
                 // El viento sigue la misma dirección en el mundo: el extremo superior de la
                 // estela queda contra el viento, detrás de la gota que cae.
-                float3 windDirection = float3(0.08, 0.0, 0.05);
+                float3 windDirection = float3(0.14, 0.0, 0.09);
                 world = anchor
-                      + right * (input.Position.x * 0.022)
+                      + right * (input.Position.x * 0.013)
                       - windDirection * input.Position.y
                       + float3(0.0, 1.0, 0.0) * (input.Position.y * instance.PositionScale.w);
 
@@ -1101,10 +1101,14 @@ internal static class SceneShaders
         // vidrio reflejen el mundo en vez de un color.
         float3 SkyReflection(float3 direction, float roughness)
         {
+            // Cuánto detalle direccional del cielo (degradado, luna, nubes) se ve en el reflejo:
+            // solo las superficies LISAS lo muestran; las rugosas devuelven el promedio.
+            float detail = saturate(1.0 - roughness * 2.4);
+
             float3 sharp = SkyColor(direction);
-            // Las nubes en el reflejo se pagan solo si la escena las quiere (el vidrio y el agua del
-            // Aero): es una marcha DENTRO del specular, así que va con su propia perilla.
-            if (StyleMisc.x > 0.0 && direction.y > 0.02)
+            // Las nubes en el reflejo se pagan solo si la escena las quiere y la superficie es lo
+            // bastante lisa para verse: es una marcha DENTRO del specular.
+            if (detail > 0.01 && StyleMisc.x > 0.0 && direction.y > 0.02)
             {
                 float toLayer = (StyleCloudBand.x - CameraPositionWS.y) / direction.y;
                 if (toLayer > 0.0)
@@ -1117,7 +1121,13 @@ internal static class SceneShaders
             float3 blurry = SkyIrradiance(float3(0.0, 1.0, 0.0)) * 1.5;
             float3 procedural = lerp(sharp, blurry, saturate(roughness * 0.9));
             if (EnvParams.x <= 0.0) return procedural;
-            return EnvReflection(direction, roughness);
+
+            // Con HDRI, los 9 armónicos dan la luz MEDIA del lugar pero no tienen detalle: en un
+            // charco o un vidrio el reflejo salía como un plano de color. A las superficies lisas
+            // se les suma el cielo procedural (degradado + luna + nubes) sobre el promedio del
+            // entorno: es lo que devuelve la luna y las nubes en el agua.
+            float3 env = EnvReflection(direction, roughness);
+            return env * lerp(1.0, 0.72, detail) + sharp * (detail * 0.85);
         }
 
         /// <summary>
@@ -1180,6 +1190,52 @@ internal static class SceneShaders
                 shadow = min(shadow, smoothstep(radius * 0.5, radius, length(perpendicular)));
             }
             return shadow;
+        }
+
+        /// <summary>
+        /// Oclusión AMBIENTAL de la escena: cuánto del HEMISFERIO que mira una superficie está
+        /// tapado por los objetos cercanos (las esferas de ShadowCasters: autos, cajas, postes) y
+        /// por el propio piso. Se aplica SOLO a la luz indirecta (cielo/IBL y reflejos): las luces
+        /// directas ya traen su sombra (shadow map / sombra analítica) y no se tocan. Es lo que
+        /// apoya los objetos contra la calle y oscurece las esquinas y la base de las paredes.
+        ///
+        /// No es un pase SSAO (el motor dibuja en un solo pase y no lee el búfer de color): es una
+        /// oclusión analítica con los ocultadores que la escena ya declara, así que cuesta un bucle
+        /// corto por píxel y sale igual en las cuatro APIs sin agregar recursos.
+        /// </summary>
+        float AmbientOcclusion(float3 worldPosition, float3 normal)
+        {
+            // Apagada desde los gráficos de la corrida (StyleMisc.z = 0): sale en la primera línea,
+            // sin recorrer los ocultadores, y no oscurece rincones ni contactos.
+            if (StyleMisc.z < 0.5) return 1.0;
+
+            float occlusion = 1.0;
+            [loop]
+            for (int i = 0; i < MaxShadowCasters; i++)
+            {
+                float4 caster = ShadowCasters[i];
+                if (caster.w <= 0.0) continue;
+
+                float3 toCenter = caster.xyz - worldPosition;
+                float distSq = dot(toCenter, toCenter);
+                float reach = caster.w * 2.4;
+                if (distSq >= reach * reach) continue;
+
+                float distance = sqrt(distSq);
+                float direction = dot(normal, toCenter / max(1e-4, distance)) * 0.5 + 0.5;
+                float blob = saturate((caster.w * caster.w) / max(1e-4, distSq));
+                float falloff = 1.0 - saturate(distance / reach);
+                occlusion *= 1.0 - 0.85 * blob * direction * falloff;
+            }
+
+            // El piso tapa el hemisferio de lo que está pegado a él (base de paredes, ruedas,
+            // cajas). Las superficies que miran al cielo no se tocan; las verticales se oscurecen
+            // solo en el primer metro y medio.
+            float contact = saturate(1.0 - worldPosition.y / 1.6);
+            float facing = saturate(normal.y * 0.5 + 0.5);
+            occlusion *= lerp(1.0, lerp(0.55, 1.0, facing), contact);
+
+            return saturate(occlusion);
         }
 
         /// <summary>
@@ -1310,9 +1366,12 @@ internal static class SceneShaders
                          * ShadowFactor(worldPosition);
 
             // Ambiente: el cielo ilumina el difuso y el reflejo del entorno va con la rugosidad.
-            color += albedo * (1.0 - metallic) * SkyIrradiance(n) * lerp(0.70, 1.0, occlusion);
+            // La oclusión ambiental (mapa ARM × ocultadores de la escena) pesa acá y NO en las
+            // luces directas: es luz indirecta la que falta en un rincón o debajo de un auto.
+            float ambientOcclusion = occlusion * AmbientOcclusion(worldPosition, n);
+            color += albedo * (1.0 - metallic) * SkyIrradiance(n) * lerp(0.35, 1.0, ambientOcclusion);
             color += SkyReflection(reflect(-view, n), roughness) * FresnelSchlick(nDotV, f0)
-                   * (1.0 - roughness * 0.75);
+                   * (1.0 - roughness * 0.75) * lerp(0.50, 1.0, ambientOcclusion);
 
             // Luces PUNTUALES de la escena (faroles, carteles, lámparas): una calle de noche se lee
             // por sus fuentes, no por el sol. El contador viaja en TimeAndParams.y y una escena sin
@@ -1897,6 +1956,141 @@ internal static class SceneShaders
             return float3(1.0, 1.0, 0.96) * (cross0 + core) * twinkle * 0.85;
         }
 
+        /// <summary>
+        /// Calzada MOJADA de la calle nocturna (kind 19): el mismo material de asfalto que el camino
+        /// texturado, más el agua de la lluvia. El charco no es una mancha pintada: es una zona donde
+        /// el relieve del asfalto desaparece, la rugosidad cae a casi espejo y el albedo se va a
+        /// negro, así que lo que se ve en él es el REFLEJO de las luces y del cielo. Sin reflexión
+        /// un charco es una mancha gris; con ella es lo que hace que una calle de noche se lea mojada.
+        /// </summary>
+        float3 ShadeWetRoad(VSOutput input, float3 nRaw, float3 view, float3 light)
+        {
+            float3 n = FaceNormal(nRaw, view);
+            float slot = input.Params.w;
+            float2 uv = input.Uv;
+
+            // Mismo muestreo y mismo marco tangente que ShadeTextured: el asfalto conserva su textura
+            // y su grano debajo del agua.
+            float3 albedo = pow(saturate(MaterialMaps.Sample(MaterialSampler, float3(uv, slot)).rgb), 2.2)
+                          * input.MaterialTint.rgb;
+            float3 packed = MaterialMaps.Sample(MaterialSampler, float3(uv, slot + 1.0)).rgb;
+            float3 arm = MaterialMaps.Sample(MaterialSampler, float3(uv, slot + 2.0)).rgb;
+
+            float3 dpdx = ddx(input.WorldPosition);
+            float3 dpdy = ddy(input.WorldPosition);
+            float2 duvdx = ddx(uv);
+            float2 duvdy = ddy(uv);
+            float3 tangent = dpdx * duvdy.y - dpdy * duvdx.y;
+            float3 bitangent = dpdy * duvdx.x - dpdx * duvdy.x;
+            float inverse = rsqrt(max(1e-12, max(dot(tangent, tangent), dot(bitangent, bitangent))));
+
+            float3 mapped = packed * 2.0 - 1.0;
+            mapped.xy *= input.MaterialParams.x;
+            float3 asphaltNormal = normalize(mul(float3x3(tangent * inverse, bitangent * inverse, n), mapped));
+
+            float3 world = input.WorldPosition;
+            float2 p = world.xz;
+            float time = TimeAndParams.x;
+
+            // ---- Charcos ----
+            // Dos escalas de ruido en el mundo: la mancha grande (varios metros, alargada a lo largo
+            // de la calle) y el borde irregular. La cuneta, junto al cordón, junta agua; el centro de
+            // la calzada corona y escurre hacia los costados.
+            float broad = Fbm2(p * float2(0.16, 0.085) + float2(4.1, 2.3), 3);
+            float fine = Fbm2(p * float2(0.75, 0.42) + float2(9.7, 1.3), 2);
+            // La cuneta es SOLO la franja del borde de la calzada (antes llegaba hasta x = 8,4 y
+            // metía charco extra en toda la vereda).
+            float gutter = smoothstep(2.9, 4.9, abs(p.x)) * (1.0 - smoothstep(5.0, 5.6, abs(p.x)));
+            float crown = 1.0 - smoothstep(0.0, 3.2, abs(p.x));
+            float field = broad * 0.70 + fine * 0.30 + gutter * 0.16 - crown * 0.03;
+            float puddle = smoothstep(0.525, 0.590, field);
+
+            // ---- Agua quieta: normal plana y ondas de la lluvia ----
+            // En el charco el relieve del asfalto desaparece; encima, una ondulación lenta y los
+            // ANILLOS de las gotas que caen rompen el reflejo (un espejo perfecto se ve como un
+            // calco pegado, y un ruido fuerte lo convierte en nieve).
+            float2 rippleUv = p * 1.9 + float2(time * 0.45, -time * 0.30);
+            float rippleX = Fbm2(rippleUv + float2(0.40, 0.0), 2) - Fbm2(rippleUv - float2(0.40, 0.0), 2);
+            float rippleZ = Fbm2(rippleUv + float2(0.0, 0.40), 2) - Fbm2(rippleUv - float2(0.0, 0.40), 2);
+            float3 ripple = float3(rippleX, 0.0, rippleZ) * 0.55;
+
+            // Ondas de gota: cada celda de ~0.7 m tiene una gota en un punto al azar que abre un
+            // anillo y se apaga. Lejos de la cámara se apaga para no parpadear entre píxeles.
+            float2 cellUv = p * 1.45;
+            float2 cell = floor(cellUv);
+            float2 cellLocal = frac(cellUv) - 0.5;
+            float dropSeed = Hash13(float3(cell, 3.7));
+            float2 dropCenter = (float2(Hash13(float3(cell, 17.3)), Hash13(float3(cell, 41.1))) - 0.5) * 0.55;
+            float2 dropDelta = cellLocal - dropCenter;
+            float dropDist = length(dropDelta);
+            float dropPhase = frac(time * 0.85 + dropSeed);
+            float ringSign = dropDist - dropPhase * 0.42;
+            float ringWidth = 0.045;
+            float ringFade = (1.0 - dropPhase) * (1.0 - dropPhase)
+                           * saturate(1.0 - distance(world, CameraPositionWS.xyz) / 45.0);
+            float ringWave = ringSign * exp(-(ringSign * ringSign) / (ringWidth * ringWidth)) * ringFade;
+            ripple += (float3(dropDelta.x, 0.0, dropDelta.y) / max(0.05, dropDist)) * (ringWave * 3.5);
+
+            float3 wetNormal = normalize(lerp(asphaltNormal, n, puddle) + ripple * puddle);
+
+            // ---- Rugosidad: asfalto mojado (brillo ancho) → charco (casi espejo) ----
+            float texRough = saturate(arm.g * input.MaterialParams.y);
+            float wetRough = clamp(texRough * 0.85, 0.38, 1.0);
+            float specRough = lerp(wetRough, 0.095, puddle);
+
+            // ---- Albedo: lo mojado es más OSCURO; el charco casi no tiene color propio ----
+            // El color del charco lo pone el reflejo, no el asfalto: si el albedo siguiera claro, el
+            // agua se vería como una mancha de cemento brillante en vez de un espejo.
+            float3 wetAlbedo = albedo * lerp(0.52, 0.22, puddle);
+            wetAlbedo = lerp(wetAlbedo, float3(0.006, 0.008, 0.012), puddle * 0.94);
+
+            // ---- Sombreado propio (y NO ShadePbr) ----
+            // ShadePbr devuelve el reflejo del entorno SIEMPRE con todo su peso. En una calle de noche
+            // el HDRI es un promedio cálido (sodio) y a los ángulos rasantes de una calzada —la cámara
+            // mira casi a ras del piso— eso pinta TODA la calle de marrón claro, como una plancha de
+            // bronce, por más oscura que sea la tinta. Acá el reflejo del entorno se atenúa en el
+            // asfalto mojado y se deja entero en el charco, que es lo único que debe devolver la ciudad.
+            float nDotV = saturate(dot(wetNormal, view)) + 1e-4;
+            float ao = arm.r;
+            float ambientAo = ao * AmbientOcclusion(world, wetNormal);
+            float fresnelWater = 0.02 + 0.98 * pow(1.0 - nDotV, 5.0);
+            float3 reflected = reflect(-view, wetNormal);
+
+            // Ambiente difuso del cielo (la oclusión ambiental apaga el cielo bajo los autos y
+            // junto a las paredes: es lo que apoya las ruedas en la calzada).
+            float3 color = wetAlbedo * SkyIrradiance(wetNormal) * lerp(0.35, 1.0, ambientAo);
+
+            // Luna / luz directa (fría y débil, pero proyecta la sombra de los autos en la calzada).
+            float3 lightDir = normalize(light);
+            float nDotL = saturate(dot(wetNormal, lightDir));
+            float ndlSafe = max(nDotL, 1e-3);
+            float3 halfway = normalize(lightDir + view);
+            float nDotH = saturate(dot(wetNormal, halfway));
+            float vDotH = saturate(dot(view, halfway));
+            float3 fresnelSun = FresnelSchlick(vDotH, float3(0.02, 0.02, 0.02));
+            float specShape = DistributionGgx(nDotH, specRough) * GeometrySmith(nDotV, ndlSafe, specRough);
+            // El brillo de la luna sobre el asfalto mojado se deja al 60 %: con la luna baja por
+            // delante del recorrido el camino especular cae sobre TODA la calzada y, entero, lavaba
+            // el asfalto de azul y tapaba los reflejos cálidos de los faroles. Al 60 % se sigue
+            // viendo el camino de luz y la sombra de los autos lo corta, sin comerse la calle.
+            color += (wetAlbedo * (1.0 / 3.14159265)
+                    + specShape * fresnelSun / max(1e-4, 4.0 * nDotV * ndlSafe) * 0.60)
+                   * SunColor() * StyleSunLight.w * nDotL * ShadowFactor(world) * ao;
+
+            // Faroles y carteles: el reflejo directo, los brillos sobre el agua.
+            color += PointLightSum(wetAlbedo, 0.0, specRough, wetNormal, view, world) * ao;
+
+            // Reflejo del entorno y del cielo: en el asfalto mojado pesa poco (si no, el promedio
+            // cálido del HDRI lo tiñe de marrón); en el charco pesa casi entero y, como es liso,
+            // SkyReflection le devuelve la luna y las nubes además del promedio del entorno.
+            float envWeight = lerp(0.22, 0.72, puddle);
+            float envRough = lerp(0.82, 0.07, puddle);
+            float3 envReflection = SkyReflection(reflected, envRough);
+            color += envReflection * fresnelWater * envWeight * lerp(0.55, 1.0, ambientAo);
+
+            return color;
+        }
+
         float4 PSMain(VSOutput input) : SV_Target
         {
             float3 n = normalize(input.Normal);
@@ -1979,7 +2173,7 @@ internal static class SceneShaders
             {
                 color = ShadeShop(input, n, view, light);
             }
-            else if (kind > 17.5)
+            else if (kind > 17.5 && kind < 18.5)
             {
                 // ---- LLUVIA (kind 18): estela fina y translúcida ----
                 // La forma la pone la GEOMETRÍA (un quad alargado, ver el VS), así que acá no hace
@@ -1989,14 +2183,21 @@ internal static class SceneShaders
                 float across = saturate(abs(input.Local.x));
                 float along = saturate(input.Local.y);
                 float edge = 1.0 - across;
-                float ends = smoothstep(0.0, 0.15, along) * (1.0 - smoothstep(0.45, 1.0, along));
+                // Cabeza abajo (along = 0, nítida) y cola que se apaga hacia arriba: así la gota se
+                // lee CAYENDO incluso en un cuadro quieto, no como una raya simétrica.
+                float head = smoothstep(0.0, 0.10, along);
+                float tail = 1.0 - smoothstep(0.30, 1.0, along);
                 float heightFade = smoothstep(0.0, 0.55, input.WorldPosition.y);
-                alpha = saturate(edge * edge * ends) * 0.32 * heightFade;
+                alpha = saturate(edge * edge * head * tail) * 0.42 * heightFade;
 
                 float3 rainAlbedo = float3(0.62, 0.72, 0.86);
                 float3 rainLight = SkyAmbient() * 0.65
-                                 + PointLightSum(rainAlbedo, 0.0, 0.24, n, view, input.WorldPosition) * 1.6;
+                                 + PointLightSum(rainAlbedo, 0.0, 0.20, n, view, input.WorldPosition) * 2.2;
                 color = rainLight * rainAlbedo;
+            }
+            else if (kind > 18.5)
+            {
+                color = ShadeWetRoad(input, n, view, light);
             }
             else
             {

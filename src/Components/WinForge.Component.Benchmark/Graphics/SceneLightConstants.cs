@@ -29,7 +29,7 @@ internal struct PointLightArray
 internal struct SceneLightConstants
 {
     /// <summary>Bytes del bloque: es lo que suman los backends al tamaño del cbuffer.</summary>
-    internal const int SizeInBytes = 16 * 16;
+    internal const int SizeInBytes = 2 * SceneDefinition.MaxPointLights * 16;
 
     /// <summary>xyz = posición de la luz, w = radio de alcance.</summary>
     public PointLightArray PositionRadius;

@@ -163,6 +163,13 @@ public sealed class GltfModel
         // .gltf) y la DECODIFICACIÓN de JPEG queda para el primer pedido: es lo caro (ver
         // SceneTextureSource) y el catálogo de escenas no tiene por qué pagarlo al abrir la página.
 
+        // Escala de rugosidad y metalicidad del glTF: el motor las multiplica por el canal ARM de
+        // la textura (o por la ranura neutra si el material no trae mapa). Sin esto, una pintura
+        // de auto con metallicFactor 0,55 se dibujaba como metal 100 % y un plástico rugoso como
+        // espejo: los factores del archivo tienen que llegar al material.
+        float roughnessFactor = 1f;
+        float metallicFactor = 1f;
+
         if (material != null)
         {
             var baseColor = material.FindChannel("BaseColor");
@@ -170,6 +177,15 @@ public sealed class GltfModel
             {
                 var color = baseColor.Value.Color;
                 tint = new Vector3(color.X, color.Y, color.Z);
+            }
+
+            var metallicRoughness = material.FindChannel("MetallicRoughness");
+            if (metallicRoughness.HasValue)
+            {
+                // SharpGLTF entrega el factor como (metalicidad, rugosidad, ...) en el canal.
+                var factors = metallicRoughness.Value.Parameter;
+                metallicFactor = Math.Clamp(factors.X, 0f, 1f);
+                roughnessFactor = Math.Clamp(factors.Y, 0f, 1f);
             }
         }
 
@@ -180,6 +196,8 @@ public sealed class GltfModel
             Albedo = albedo,
             Normal = normal,
             Arm = arm,
+            RoughnessScale = roughnessFactor,
+            MetallicScale = metallicFactor,
             // Estos modelos vienen en metros y su UV está pensada para verse tal cual: si se repite
             // se convierte en una calcomanía.
             UvScale = 1f

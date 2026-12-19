@@ -167,9 +167,14 @@ public sealed class SceneMesh
             // los del material de la malla (ver SceneInstance.WithMaterial). El índice del tipo se
             // reescribe con la ranura del atlas porque es lo que el camino texturado espera en w.
             var orientation = instance.Orientation;
+            // La calzada mojada conserva su tipo (el shader le agrega charcos y reflejos); todo lo
+            // demás con material entra por el camino texturado común.
+            float kind = orientation.Z == SceneDefinition.KindWetRoad
+                ? SceneDefinition.KindWetRoad
+                : SceneDefinition.KindTextured;
             baked[i] = instance with
             {
-                Orientation = new Vector4(orientation.X, orientation.Y, SceneDefinition.KindTextured, slice),
+                Orientation = new Vector4(orientation.X, orientation.Y, kind, slice),
                 MaterialTint = instance.MaterialTint == default ? tint : instance.MaterialTint,
                 MaterialParams = instance.MaterialParams == default ? parameters : instance.MaterialParams
             };
@@ -343,6 +348,14 @@ public sealed class SceneDefinition
     /// </summary>
     public const float KindRain = 18f;
 
+    /// <summary>
+    /// Calzada MOJADA (la calle nocturna): misma colocación que el camino texturado, pero el pixel
+    /// shader le agrega charcos con reflejos, riego y rugosidad de agua (ver <c>ShadeWetRoad</c>).
+    /// Es un tipo propio y no un parámetro del asfalto para que el efecto quede aislado de las demás
+    /// escenas: una escena nueva sin lluvia no paga nada y no puede cambiar de aspecto.
+    /// </summary>
+    public const float KindWetRoad = 19f;
+
     public const float KindGrassBlade = 13f;
 
     /// <summary>Mota de polen: el shader la orienta hacia la cámara (se dibuja con mezcla).</summary>
@@ -385,6 +398,14 @@ public sealed class SceneDefinition
     /// (una API con sombras y otra sin ellas daría dos imágenes distintas del mismo mundo).
     /// </summary>
     public float ShadowStrength { get; init; }
+
+    /// <summary>
+    /// Sesgo de profundidad del shadow map cuando el volumen se DEDUCE de la geometría (ver
+    /// <see cref="ResolveShadowVolume"/>). El valor por defecto (0,0016) está pensado para un sol
+    /// alto; con una luz rasante el desplazamiento en profundidad de un objeto bajo (un auto) es
+    /// menor que ese sesgo y su sombra desaparece. La escena lo baja cuando su luz es baja.
+    /// </summary>
+    public float? ShadowDepthBias { get; init; }
 
     private SceneShadowVolume? _resolvedVolume;
     private bool _volumeResolved;
@@ -471,7 +492,9 @@ public sealed class SceneDefinition
 
         var center = (minimum + maximum) * 0.5f;
         var extent = Vector3.Max((maximum - minimum) * 0.5f, new Vector3(1f));
-        _resolvedVolume = new SceneShadowVolume(center, extent);
+        _resolvedVolume = ShadowDepthBias is { } bias
+            ? new SceneShadowVolume(center, extent, bias)
+            : new SceneShadowVolume(center, extent);
         return _resolvedVolume;
     }
 
@@ -539,7 +562,7 @@ public sealed class SceneDefinition
     /// cercano proyecta la suya, así que además de los árboles y las flores del primer plano entran
     /// las rosas del prado y las copas de la línea de árboles.
     /// </summary>
-    public const int MaxShadowCasters = 16;
+    public const int MaxShadowCasters = 64;
 
     /// <summary>
     /// Resolución POR DEFECTO del shadow map, en téxeles por lado. Es fija en el sentido de que no se
@@ -556,7 +579,7 @@ public sealed class SceneDefinition
     /// que dar lo mismo en C#, HLSL y GLSL) y también el presupuesto de la escena: cada luz se evalúa
     /// por píxel, así que subirlo mucho convierte el benchmark en una prueba de luces y no de escena.
     /// </summary>
-    public const int MaxPointLights = 8;
+    public const int MaxPointLights = 16;
 
     /// <summary>
     /// Cuántos mapas tiene cada material en el atlas de texturas de la escena (ver

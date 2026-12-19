@@ -40,7 +40,7 @@ public sealed class MaterialAtlas
     /// blanco plano, sin sus texturas. El índice sigue siendo un número chico (la ranura × 3 mapas
     /// entra en 192 rebanadas, dentro del tope de 2048 que tienen los arreglos en las cuatro APIs).
     /// </summary>
-    public const int MaxSlots = 64;
+    public const int MaxSlots = 96;
 
     /// <summary>Ranura NEUTRA: albedo blanco, normal plana y ARM rugoso-dieléctrico. La usan los
     /// materiales sin texturas (carteles, ventanas) y cualquier malla que se pase de ranuras.</summary>
