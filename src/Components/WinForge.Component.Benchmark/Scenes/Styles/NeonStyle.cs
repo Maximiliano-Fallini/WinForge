@@ -29,27 +29,30 @@ internal static class NeonStyle
 
         // No hay luna visible: la luz que llega es la de la ciudad rebotada en las nubes. Un halo
         // amplio y muy tenue en el cenit evita que el cielo quede en un plano sin lectura.
-        SunGlowColor = new Vector3(0.30f, 0.34f, 0.46f),
-        SunGlowStrength = 0.025f,
-        SunGlowPower = 3.0f,
-        SunDiskColor = new Vector3(0.42f, 0.48f, 0.60f),
-        SunDiskStrength = 0.04f,
-        SunDiskPower = 60.0f,
-        SunCoreColor = new Vector3(0.50f, 0.56f, 0.70f),
-        SunCoreStrength = 0.6f,
-        SunCoreCenter = 0.99940f,
-        SunCoreHalfWidth = 0.00040f,
+        SunGlowColor = new Vector3(0.34f, 0.43f, 0.62f),
+        SunGlowStrength = 0.06f,
+        SunGlowPower = 12.0f,
+        // Luna: es la luz DIRECCIONAL de la escena. Antes el disco y la luz eran tan débiles que no
+        // se veía ni la luna ni su sombra; ahora hay una luna fría entre las nubes (halo + disco +
+        // núcleo) y su reflejo cae en los charcos, que devuelven el cielo procedural.
+        SunDiskColor = new Vector3(0.62f, 0.72f, 0.92f),
+        SunDiskStrength = 0.14f,
+        SunDiskPower = 900.0f,
+        SunCoreColor = new Vector3(0.80f, 0.86f, 0.95f),
+        SunCoreStrength = 0.9f,
+        SunCoreCenter = 0.99985f,
+        SunCoreHalfWidth = 0.00015f,
 
-        // Luz directa FRÍA y débil: es la que "entra" de arriba (cielo de lluvia), y todo lo demás lo
-        // ponen las luces puntuales de la escena (faroles y carteles).
-        SunLightColor = new Vector3(0.30f, 0.36f, 0.48f),
-        SunLightStrength = 0.75f,
+        // Luz directa de la luna: MUY débil (0,28). Antes en 2,3 actuaba como un sol: toda la calle
+        // tenía un lado iluminado y sombras alargadas y nítidas saliendo de la misma dirección. De
+        // noche la luz que manda es la de los faroles, los carteles y el HDRI de la ciudad; la luna
+        // solo deja una silueta suave para que los objetos no floten sin contacto.
+        SunLightColor = new Vector3(0.52f, 0.64f, 0.90f),
+        SunLightStrength = 0.28f,
 
-        // Ambiente de ciudad: sin esto las sombras quedan en negro puro y la calle pierde el detalle
-        // de los materiales (que es justo lo que la escena quiere mostrar). Es el número que más se
-        // nota en una escena nocturna de interiores/exteriores: con el de una escena de día, la calle
-        // sale a un plano negro donde no se ve ni el ladrillo ni el asfalto.
-        SkyAmbient = new Vector3(0.115f, 0.135f, 0.175f),
+        // Ambiente de ciudad: sube respecto de la versión con luna fuerte para compensar esa luz
+        // directa y que las fachadas sigan leyéndose sin volver a la calle uniforme de día.
+        SkyAmbient = new Vector3(0.150f, 0.170f, 0.215f),
 
         // Bruma densa y baja: es lo que hace que los faroles del fondo tengan halo y que la calle se
         // pierda en la lluvia en vez de cortarse contra el cielo.

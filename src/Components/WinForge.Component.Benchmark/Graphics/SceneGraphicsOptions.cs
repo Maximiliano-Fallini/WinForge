@@ -35,7 +35,7 @@ public sealed record SceneGraphicsOptions
     /// el costo es de rasterización y ancho de banda —trabajo real de la placa—, no un filtro de post
     /// que emborrone la imagen.
     /// </summary>
-    public const int MSAASamples = 4;
+    public const int MSAASamples = 8;
 
     /// <summary>
     /// Sombras proyectadas. Apagadas, los backends no corren la PASADA de profundidad (no hay nada que
@@ -95,6 +95,15 @@ public sealed record SceneGraphicsOptions
     /// calentamiento además de sacar el costo por píxel.
     /// </summary>
     public bool Environment { get; init; } = true;
+
+    /// <summary>
+    /// Oclusión ambiental analítica: oscurece la luz ambiente y los reflejos en los rincones y donde
+    /// cada objeto se apoya contra el piso (ver <c>AmbientOcclusion</c> en el shader). Apagada, la
+    /// función sale en su primera línea: no recorre los ocultadores ni oscurece nada, así que la
+    /// escena recibe toda la luz del cielo en rincones y contactos y se ahorra ese costo por píxel.
+    /// Viaja en las constantes de estilo (Misc.z) a las cuatro APIs por el mismo camino.
+    /// </summary>
+    public bool AmbientOcclusion { get; init; } = true;
 
     /// <summary>
     /// Lleva un tamaño cualquiera al valor EFECTIVO que van a usar los cuatro backends: la potencia de

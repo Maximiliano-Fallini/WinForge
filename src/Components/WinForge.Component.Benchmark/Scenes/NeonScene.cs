@@ -267,24 +267,21 @@ public static class NeonScene
         // Autos estacionados: modelos PBR reales, uno por silueta y color (nada de cajas armadas a mano).
         foreach (var car in CarModels)
             AddModel(meshes, root, car.Slug, car.Label, new[] { Placed(car.Position, car.Yaw, 1f) }, groundOnRoad: true);
-        // Props del set: tachos, cajas de servicios, barreras, bancos, jardineras, bolsas y cajones.
+        // Props del set con un lugar CONCRETO en la cuadra (nada de cajas ni neumáticos sueltos):
+        // tachos contra la fachada con sus bolsas de basura al lado, cajas de servicios de pared,
+        // jardineras y bancos en el tramo de vidrieras, apliques y faroles.
         AddModel(meshes, root, "metal_trash_can", "tachos", TrashCanPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "trashbag", "bolsas de basura", TrashBagPlacements(), groundOnRoad: true);
         AddModel(meshes, root, "utility_box_01", "cajas de servicios", UtilityBoxPlacements(), groundOnRoad: true);
         AddModel(meshes, root, "utility_box_02", "caja de servicios", UtilityBoxBigPlacements(), groundOnRoad: true);
-        AddModel(meshes, root, "concrete_road_barrier_02", "barreras", RoadBarrierPlacements(), groundOnRoad: true);
         AddModel(meshes, root, "planter_box_01", "jardineras", PlanterPlacements(), groundOnRoad: true);
         AddModel(meshes, root, "modular_street_seating", "bancos", BenchPlacements(), groundOnRoad: true);
-        AddModel(meshes, root, "trashbag", "bolsas de basura", TrashBagPlacements(), groundOnRoad: true);
-        AddModel(meshes, root, "plastic_crate_01", "cajones", CratePlacements(), groundOnRoad: true);
         AddModel(meshes, root, "industrial_wall_lamp", "apliques de pared", WallSconcePlacements());
         AddModel(meshes, root, "street_lamp_01", "farol", PostLampPlacements());
         AddModel(meshes, root, "street_lamp_02", "farol de pared", WallLampPlacements());
         // La escalera de incendio es del kit y estaba sin usar: es la pieza que le faltaba a la
         // fachada para leerse como una cuadra de departamentos y no como una pared con ventanas.
         AddModel(meshes, root, "modular_fire_escape", "escalera de incendio", FireEscapePlacements(rows), groundOnRoad: true);
-        AddModel(meshes, root, "cardboard_box_01", "cajas", CardboardPlacements(), groundOnRoad: true);
-        AddModel(meshes, root, "old_tyre", "neumáticos", TyrePlacements(), groundOnRoad: true);
-        // No dejar cajas o neumáticos delante de entradas elegidas por el generador de fachadas.
 
         // ---- LLUVIA: la ÚLTIMA y con MEZCLA, después de todo lo opaco ----
         meshes.Add(new SceneMesh
@@ -1700,14 +1697,6 @@ public static class NeonScene
         Placed(new Vector3(7.92f, KerbHeight, 106.5f), 0f, 1f)
     };
 
-    /// <summary>Barreras de obra junto al cordón derecho: dos al hilo, apenas abiertas.</summary>
-    private static IReadOnlyList<SceneInstance> RoadBarrierPlacements() => new[]
-    {
-        Placed(new Vector3(3.95f, 0f, HeroCarZ + 34.5f), MathF.PI * 0.5f + 0.05f, 1f),
-        Placed(new Vector3(4.02f, 0f, HeroCarZ + 36.6f), MathF.PI * 0.5f - 0.04f, 1f),
-        Placed(new Vector3(-4.35f, 0f, HeroCarZ + 86f), MathF.PI * 0.5f + 0.08f, 1f)
-    };
-
     private static IReadOnlyList<SceneInstance> PlanterPlacements() => new[]
     {
         Placed(new Vector3(7.85f, KerbHeight, 9.2f), 0f, 1f),
@@ -1723,19 +1712,15 @@ public static class NeonScene
         Placed(new Vector3(-7.72f, KerbHeight, 66.5f), -MathF.PI * 0.5f, 1f)
     };
 
+    /// <summary>Bolsas de basura SIEMPRE junto a un tacho (ver <see cref="TrashCanPlacements"/>):
+    /// una o dos al lado de cada fila, apoyadas contra la fachada, nunca sueltas en medio de la vereda.</summary>
     private static IReadOnlyList<SceneInstance> TrashBagPlacements() => new[]
     {
         Placed(new Vector3(7.45f, KerbHeight, 16.1f), 0.3f, 1f),
         Placed(new Vector3(7.35f, KerbHeight, 16.6f), 1.4f, 0.9f),
         Placed(new Vector3(-7.48f, KerbHeight, 49.7f), -0.5f, 1f),
-        Placed(new Vector3(7.40f, KerbHeight, 86.0f), 0.9f, 0.95f)
-    };
-
-    private static IReadOnlyList<SceneInstance> CratePlacements() => new[]
-    {
-        Placed(new Vector3(7.98f, KerbHeight, 12.4f), 0.15f, 1f),
-        Placed(new Vector3(-7.98f, KerbHeight, 44.3f), -0.1f, 1f),
-        Placed(new Vector3(7.98f, KerbHeight, 62.8f), 0.35f, 1f)
+        Placed(new Vector3(7.40f, KerbHeight, 86.0f), 0.9f, 0.95f),
+        Placed(new Vector3(-7.40f, KerbHeight, 122.5f), 0.4f, 1f)
     };
 
     /// <summary>Apliques industriales en la pared, por encima de las vidrieras y lejos de carteles.</summary>
@@ -1792,24 +1777,6 @@ public static class NeonScene
     /// <summary>Hidrantes junto al cordón (los mismos que arma <see cref="BuildUrbanDetails"/>).</summary>
     private static readonly (float Side, float Z)[] HydrantPoints =
         { (-1f, HeroCarZ + 2f), (1f, HeroCarZ + 39f) };
-
-    /// <summary>Cajas de cartón: un envío recién bajado y unas cajas sueltas contra el cordón.</summary>
-    private static IReadOnlyList<SceneInstance> CardboardPlacements() => new[]
-    {
-        Placed(new Vector3(6.15f, KerbHeight, 6.30f), 0.25f, 1.05f),
-        Placed(new Vector3(6.38f, KerbHeight, 6.62f), -0.55f, 0.92f),
-        Placed(new Vector3(6.20f, KerbHeight + 0.31f, 6.44f), 0.85f, 0.78f),
-        Placed(new Vector3(-6.45f, KerbHeight, 24.10f), 1.35f, 1.00f),
-        Placed(new Vector3(-6.20f, KerbHeight, 37.55f), 0.35f, 0.88f),
-        Placed(new Vector3(6.55f, KerbHeight, 56.05f), -0.70f, 1.10f)
-    };
-
-    /// <summary>Neumáticos viejos de canto contra la pared, en los huecos entre dos frentes.</summary>
-    private static IReadOnlyList<SceneInstance> TyrePlacements() => new[]
-    {
-        Placed(new Vector3(8.12f, KerbHeight, 31.45f), MathF.PI * 0.5f, 1.0f),
-        Placed(new Vector3(-8.10f, KerbHeight, 60.35f), -MathF.PI * 0.5f, 0.95f)
-    };
 
     // ---- Faroles: poste sobre la vereda y lámpara de pared sobre la fachada ----
     //
@@ -1902,7 +1869,7 @@ public static class NeonScene
             float lampZ = z + (side > 0 ? 6f : 0f);
             lights.Add(new ScenePointLight(
                 new Vector3(side * (RoadHalfWidth + PostLampInset), PostLampLanternHeight, lampZ),
-                new Vector3(1.0f, 0.80f, 0.58f), 19f, 25f));
+                new Vector3(1.0f, 0.80f, 0.58f), 27f, 27f));
         }
 
         // Los carteles tiran su color sobre el frente: son la mitad de la identidad de la calle.
@@ -1939,12 +1906,6 @@ public static class NeonScene
             Add(new Vector3(car.PositionScale.X, 1.0f, car.PositionScale.Z), 2.6f);
         foreach (var car in CarModels)
             Add(car.Position + new Vector3(0f, 1.0f, 0f), car.Slug == "car_van" ? 2.8f : 2.5f);
-
-        // Cajas de cartón y neumáticos apoyados contra las paredes y el cordón, uno por uno.
-        foreach (var box in CardboardPlacements())
-            Add(new Vector3(box.PositionScale.X, 0.75f, box.PositionScale.Z), 0.95f);
-        foreach (var tyre in TyrePlacements())
-            Add(new Vector3(tyre.PositionScale.X, 0.65f, tyre.PositionScale.Z), 0.75f);
 
         // Faroles de poste: la base y el fuste tapan cielo contra la vereda y la pared de atrás.
         foreach (var lamp in PostLampPlacements())
