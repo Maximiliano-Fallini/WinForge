@@ -113,7 +113,7 @@ PawnIO (sensor monitor and fans) and hidusbf (USB overclocking) are shared depen
 
 ## ⚙️ Requirements
 
-- **Windows 10/11 x64** (tested on Windows 11 25H2).
+- **Windows 10/11 x64** (Recomended to use in Windows 11).
 - **Administrator permissions**: the app elevates on launch because it modifies the system.
 
 ## 📦 Installation
