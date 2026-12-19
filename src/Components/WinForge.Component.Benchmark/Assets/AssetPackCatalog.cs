@@ -33,7 +33,7 @@ internal static class AssetPackCatalog
     // BEGIN packs (lo reescribe tools/benchmark-assets/pack-assets.ps1 -Update)
     internal static readonly AssetPack[] Packs =
     {
-        new AssetPack("neon", "1.0.0", "284906e18fde72602973131282b5f2971424d2b2299ec4decead21f475205635", 16642291),
+        new AssetPack("neon", "1.1.0", "71c30af95c47bf7c3861f77eda6642a7dd369304846f160ca1eec08a7d3d350a", 80627033),
     };
     // END packs
 
