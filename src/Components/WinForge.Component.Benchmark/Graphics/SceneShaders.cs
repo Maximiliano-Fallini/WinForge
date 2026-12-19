@@ -1956,12 +1956,12 @@ internal static class SceneShaders
             return float3(1.0, 1.0, 0.96) * (cross0 + core) * twinkle * 0.85;
         }
 
-        /// <summary>
-        /// Calzada MOJADA de la calle nocturna (kind 19): el mismo material de asfalto que el camino
-        /// texturado, más el agua de la lluvia. El charco no es una mancha pintada: es una zona donde
-        /// el relieve del asfalto desaparece, la rugosidad cae a casi espejo y el albedo se va a
-        /// negro, así que lo que se ve en él es el REFLEJO de las luces y del cielo. Sin reflexión
-        /// un charco es una mancha gris; con ella es lo que hace que una calle de noche se lea mojada.
+                /// <summary>
+        /// Calzada y vereda MOJADAS (kind 19): el material real (asfalto u hormigón) con el agua de
+        /// la lluvia encima. La vereda (|x| > 5) se trata distinto de la calzada: hormigón húmedo con
+        /// brillo parejo y charcos chicos y poco profundos donde todavía se ve el paño; la calzada
+        /// tiene charcos más marcados en la cuneta. El agua no es una mancha pintada: cambia
+        /// rugosidad, normal y albedo, y devuelve el reflejo de las luces y del cielo.
         /// </summary>
         float3 ShadeWetRoad(VSOutput input, float3 nRaw, float3 view, float3 light)
         {
@@ -1969,7 +1969,7 @@ internal static class SceneShaders
             float slot = input.Params.w;
             float2 uv = input.Uv;
 
-            // Mismo muestreo y mismo marco tangente que ShadeTextured: el asfalto conserva su textura
+            // Mismo muestreo y mismo marco tangente que ShadeTextured: el material conserva su textura
             // y su grano debajo del agua.
             float3 albedo = pow(saturate(MaterialMaps.Sample(MaterialSampler, float3(uv, slot)).rgb), 2.2)
                           * input.MaterialTint.rgb;
@@ -1986,81 +1986,101 @@ internal static class SceneShaders
 
             float3 mapped = packed * 2.0 - 1.0;
             mapped.xy *= input.MaterialParams.x;
-            float3 asphaltNormal = normalize(mul(float3x3(tangent * inverse, bitangent * inverse, n), mapped));
+            float3 surfaceNormal = normalize(mul(float3x3(tangent * inverse, bitangent * inverse, n), mapped));
 
             float3 world = input.WorldPosition;
             float2 p = world.xz;
             float time = TimeAndParams.x;
+            float distanceToCamera = distance(world, CameraPositionWS.xyz);
+            float sidewalk = smoothstep(5.02, 5.12, abs(p.x));
 
-            // ---- Charcos ----
-            // Dos escalas de ruido en el mundo: la mancha grande (varios metros, alargada a lo largo
-            // de la calle) y el borde irregular. La cuneta, junto al cordón, junta agua; el centro de
-            // la calzada corona y escurre hacia los costados.
-            float broad = Fbm2(p * float2(0.16, 0.085) + float2(4.1, 2.3), 3);
-            float fine = Fbm2(p * float2(0.75, 0.42) + float2(9.7, 1.3), 2);
-            // La cuneta es SOLO la franja del borde de la calzada (antes llegaba hasta x = 8,4 y
-            // metía charco extra en toda la vereda).
+            // ---- Charcos: DOS recetas según la superficie ----
+            // Calzada: dos escalas de ruido (mancha grande alargada + borde) y la cuneta junto al
+            // cordón. Vereda: menos cobertura, umbral más alto y charcos chicos; el agua se junta
+            // apenas contra el cordón. Un campo de ruido suave con transición ancha producía manchas
+            // gigantes de espejo oscuro que parecían baba; acá la transición es corta (línea de agua)
+            // y el hormigón sigue vivo debajo.
+            float broad = Fbm2(p * float2(0.16, 0.085) + float2(4.1, 2.3), 2);
+            float fine = Fbm2(p * float2(0.75, 0.42) + float2(9.7, 1.3), 1);
             float gutter = smoothstep(2.9, 4.9, abs(p.x)) * (1.0 - smoothstep(5.0, 5.6, abs(p.x)));
             float crown = 1.0 - smoothstep(0.0, 3.2, abs(p.x));
-            float field = broad * 0.70 + fine * 0.30 + gutter * 0.16 - crown * 0.03;
-            float puddle = smoothstep(0.525, 0.590, field);
+            float roadField = broad * 0.66 + fine * 0.34 + gutter * 0.16 - crown * 0.03;
+            float roadPuddle = smoothstep(0.535, 0.575, roadField);
 
-            // ---- Agua quieta: normal plana y ondas de la lluvia ----
-            // En el charco el relieve del asfalto desaparece; encima, una ondulación lenta y los
-            // ANILLOS de las gotas que caen rompen el reflejo (un espejo perfecto se ve como un
-            // calco pegado, y un ruido fuerte lo convierte en nieve).
-            float2 rippleUv = p * 1.9 + float2(time * 0.45, -time * 0.30);
-            float rippleX = Fbm2(rippleUv + float2(0.40, 0.0), 2) - Fbm2(rippleUv - float2(0.40, 0.0), 2);
-            float rippleZ = Fbm2(rippleUv + float2(0.0, 0.40), 2) - Fbm2(rippleUv - float2(0.0, 0.40), 2);
-            float3 ripple = float3(rippleX, 0.0, rippleZ) * 0.55;
+            float walkBroad = Fbm2(p * float2(0.26, 0.15) + float2(1.7, 5.9), 2);
+            float walkFine = Fbm2(p * float2(1.15, 0.72) + float2(8.3, 2.7), 1);
+            float curbEdge = 1.0 - smoothstep(5.05, 6.1, abs(p.x));
+            float walkField = walkBroad * 0.72 + walkFine * 0.28 + curbEdge * 0.07;
+            float walkPuddle = smoothstep(0.585, 0.625, walkField);
 
-            // Ondas de gota: cada celda de ~0.7 m tiene una gota en un punto al azar que abre un
-            // anillo y se apaga. Lejos de la cámara se apaga para no parpadear entre píxeles.
-            float2 cellUv = p * 1.45;
-            float2 cell = floor(cellUv);
-            float2 cellLocal = frac(cellUv) - 0.5;
-            float dropSeed = Hash13(float3(cell, 3.7));
-            float2 dropCenter = (float2(Hash13(float3(cell, 17.3)), Hash13(float3(cell, 41.1))) - 0.5) * 0.55;
-            float2 dropDelta = cellLocal - dropCenter;
-            float dropDist = length(dropDelta);
-            float dropPhase = frac(time * 0.85 + dropSeed);
-            float ringSign = dropDist - dropPhase * 0.42;
-            float ringWidth = 0.045;
-            float ringFade = (1.0 - dropPhase) * (1.0 - dropPhase)
-                           * saturate(1.0 - distance(world, CameraPositionWS.xyz) / 45.0);
-            float ringWave = ringSign * exp(-(ringSign * ringSign) / (ringWidth * ringWidth)) * ringFade;
-            ripple += (float3(dropDelta.x, 0.0, dropDelta.y) / max(0.05, dropDist)) * (ringWave * 3.5);
+            float puddle = lerp(roadPuddle, walkPuddle, sidewalk);
 
-            float3 wetNormal = normalize(lerp(asphaltNormal, n, puddle) + ripple * puddle);
+            // ---- Agua quieta: normal plana y ondulación suave ----
+            // Las ondas de viento son analíticas (dos senos por eje) en vez de un gradiente de ruido
+            // de 8 octavas: mismo movimiento, una fracción del costo por píxel. Los anillos de gota
+            // solo se calculan EN charco y cerca de la cámara.
+            float3 ripple = float3(0.0, 0.0, 0.0);
+            if (puddle > 0.02)
+            {
+                float2 ruv = p * 1.9 + float2(time * 0.42, -time * 0.28);
+                float rx = sin(ruv.x * 2.1 + sin(ruv.y * 1.4) * 1.6) + 0.5 * sin(ruv.x * 4.3 - ruv.y * 2.9);
+                float rz = sin(ruv.y * 2.4 + sin(ruv.x * 1.7) * 1.5) + 0.5 * sin(ruv.y * 4.7 + ruv.x * 2.3);
+                ripple = float3(rx, 0.0, rz) * 0.045;
 
-            // ---- Rugosidad: asfalto mojado (brillo ancho) → charco (casi espejo) ----
+                if (distanceToCamera < 26.0)
+                {
+                    float2 cellUv = p * 1.45;
+                    float2 cell = floor(cellUv);
+                    float2 cellLocal = frac(cellUv) - 0.5;
+                    float dropSeed = Hash13(float3(cell, 3.7));
+                    float2 dropCenter = (float2(Hash13(float3(cell, 17.3)), Hash13(float3(cell, 41.1))) - 0.5) * 0.55;
+                    float2 dropDelta = cellLocal - dropCenter;
+                    float dropDist = length(dropDelta);
+                    float dropPhase = frac(time * 0.85 + dropSeed);
+                    float ringSign = dropDist - dropPhase * 0.42;
+                    float ringWidth = 0.040;
+                    float ringFade = (1.0 - dropPhase) * (1.0 - dropPhase)
+                                   * saturate(1.0 - distanceToCamera / 26.0);
+                    float ringWave = ringSign * exp(-(ringSign * ringSign) / (ringWidth * ringWidth)) * ringFade;
+                    ripple += (float3(dropDelta.x, 0.0, dropDelta.y) / max(0.05, dropDist)) * (ringWave * 2.2);
+                }
+            }
+
+            // La vereda tiene relieve de hormigón más fino: el charco lo aplana casi del todo, pero
+            // conserva algo de textura para no leerse como una lámina pegada.
+            float flatten = puddle * lerp(1.0, 0.82, sidewalk);
+            float3 wetNormal = normalize(lerp(surfaceNormal, n, flatten) + ripple * puddle);
+
+            // ---- Rugosidad ----
+            // Vereda: película de agua pareja (brillo ancho y suave) incluso fuera del charco, para
+            // que los faroles dejen un reflejo alargado sobre el hormigón. Calzada: asfalto mojado.
             float texRough = saturate(arm.g * input.MaterialParams.y);
-            float wetRough = clamp(texRough * 0.85, 0.38, 1.0);
-            float specRough = lerp(wetRough, 0.095, puddle);
+            float roadRough = clamp(texRough * 0.85, 0.38, 1.0);
+            float walkRough = clamp(texRough * 0.72, 0.32, 1.0);
+            float wetRough = lerp(roadRough, walkRough, sidewalk);
+            float specRough = lerp(wetRough, 0.10, puddle);
 
-            // ---- Albedo: lo mojado es más OSCURO; el charco casi no tiene color propio ----
-            // El color del charco lo pone el reflejo, no el asfalto: si el albedo siguiera claro, el
-            // agua se vería como una mancha de cemento brillante en vez de un espejo.
-            float3 wetAlbedo = albedo * lerp(0.52, 0.22, puddle);
-            wetAlbedo = lerp(wetAlbedo, float3(0.006, 0.008, 0.012), puddle * 0.94);
+            // ---- Albedo: lo mojado se oscurece, el charco deja ver el paño ----
+            // Antes el charco iba a un casi-negro verdoso opaco: sobre el hormigón claro eso se veía
+            // como una mancha de baba. Ahora el agua es una capa fina: oscurece el material, no lo
+            // borra, y el color lo termina de poner el reflejo.
+            float3 roadAlbedo = albedo * lerp(0.52, 0.24, puddle);
+            roadAlbedo = lerp(roadAlbedo, float3(0.010, 0.010, 0.011), puddle * 0.90);
+            float3 walkAlbedo = albedo * lerp(0.64, 0.34, puddle);
+            walkAlbedo = lerp(walkAlbedo, float3(0.030, 0.030, 0.032), puddle * 0.55);
+            float3 wetAlbedo = lerp(roadAlbedo, walkAlbedo, sidewalk);
 
             // ---- Sombreado propio (y NO ShadePbr) ----
-            // ShadePbr devuelve el reflejo del entorno SIEMPRE con todo su peso. En una calle de noche
-            // el HDRI es un promedio cálido (sodio) y a los ángulos rasantes de una calzada —la cámara
-            // mira casi a ras del piso— eso pinta TODA la calle de marrón claro, como una plancha de
-            // bronce, por más oscura que sea la tinta. Acá el reflejo del entorno se atenúa en el
-            // asfalto mojado y se deja entero en el charco, que es lo único que debe devolver la ciudad.
             float nDotV = saturate(dot(wetNormal, view)) + 1e-4;
             float ao = arm.r;
             float ambientAo = ao * AmbientOcclusion(world, wetNormal);
             float fresnelWater = 0.02 + 0.98 * pow(1.0 - nDotV, 5.0);
             float3 reflected = reflect(-view, wetNormal);
 
-            // Ambiente difuso del cielo (la oclusión ambiental apaga el cielo bajo los autos y
-            // junto a las paredes: es lo que apoya las ruedas en la calzada).
+            // Ambiente difuso del cielo.
             float3 color = wetAlbedo * SkyIrradiance(wetNormal) * lerp(0.35, 1.0, ambientAo);
 
-            // Luna / luz directa (fría y débil, pero proyecta la sombra de los autos en la calzada).
+            // Luna / luz directa (muy débil; solo deja una silueta suave).
             float3 lightDir = normalize(light);
             float nDotL = saturate(dot(wetNormal, lightDir));
             float ndlSafe = max(nDotL, 1e-3);
@@ -2069,22 +2089,22 @@ internal static class SceneShaders
             float vDotH = saturate(dot(view, halfway));
             float3 fresnelSun = FresnelSchlick(vDotH, float3(0.02, 0.02, 0.02));
             float specShape = DistributionGgx(nDotH, specRough) * GeometrySmith(nDotV, ndlSafe, specRough);
-            // El brillo de la luna sobre el asfalto mojado se deja al 60 %: con la luna baja por
-            // delante del recorrido el camino especular cae sobre TODA la calzada y, entero, lavaba
-            // el asfalto de azul y tapaba los reflejos cálidos de los faroles. Al 60 % se sigue
-            // viendo el camino de luz y la sombra de los autos lo corta, sin comerse la calle.
             color += (wetAlbedo * (1.0 / 3.14159265)
                     + specShape * fresnelSun / max(1e-4, 4.0 * nDotV * ndlSafe) * 0.60)
                    * SunColor() * StyleSunLight.w * nDotL * ShadowFactor(world) * ao;
 
-            // Faroles y carteles: el reflejo directo, los brillos sobre el agua.
+            // Faroles y carteles: reflejo directo y brillo sobre el agua.
             color += PointLightSum(wetAlbedo, 0.0, specRough, wetNormal, view, world) * ao;
 
-            // Reflejo del entorno y del cielo: en el asfalto mojado pesa poco (si no, el promedio
-            // cálido del HDRI lo tiñe de marrón); en el charco pesa casi entero y, como es liso,
-            // SkyReflection le devuelve la luna y las nubes además del promedio del entorno.
-            float envWeight = lerp(0.22, 0.72, puddle);
-            float envRough = lerp(0.82, 0.07, puddle);
+            // Reflejo del entorno y del cielo. En el asfalto mojado pesa poco; en el charco de la
+            // calzada casi entero. En la vereda se deja más apagado y más difuso: un espejo perfecto
+            // sobre hormigón claro es justo lo que hacía ver el agua como una mancha pegada.
+            float roadEnvWeight = lerp(0.22, 0.72, puddle);
+            float walkEnvWeight = lerp(0.28, 0.50, puddle);
+            float envWeight = lerp(roadEnvWeight, walkEnvWeight, sidewalk);
+            float roadEnvRough = lerp(0.82, 0.07, puddle);
+            float walkEnvRough = lerp(0.70, 0.20, puddle);
+            float envRough = lerp(roadEnvRough, walkEnvRough, sidewalk);
             float3 envReflection = SkyReflection(reflected, envRough);
             color += envReflection * fresnelWater * envWeight * lerp(0.55, 1.0, ambientAo);
 

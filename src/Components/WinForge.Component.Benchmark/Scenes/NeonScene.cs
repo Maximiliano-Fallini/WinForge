@@ -266,7 +266,7 @@ public static class NeonScene
         AddModel(meshes, root, "covered_car", "auto", CarPlacements(), groundOnRoad: true);
         // Autos estacionados: modelos PBR reales, uno por silueta y color (nada de cajas armadas a mano).
         foreach (var car in CarModels)
-            AddModel(meshes, root, car.Slug, car.Label, new[] { Placed(car.Position, car.Yaw, 1f) }, groundOnRoad: true);
+            AddModel(meshes, root, car.Slug, car.Label, new[] { Placed(car.Position, car.Yaw, 1f) }, groundOnRoad: true, skipInterior: true);
         // Props del set con un lugar CONCRETO en la cuadra (nada de cajas ni neumáticos sueltos):
         // tachos contra la fachada con sus bolsas de basura al lado, cajas de servicios de pared,
         // jardineras y bancos en el tramo de vidrieras, apliques y faroles.
@@ -1600,7 +1600,7 @@ public static class NeonScene
     /// </summary>
     private static void AddModel(
         List<SceneMesh> meshes, string root, string slug, string label, IReadOnlyList<SceneInstance> instances,
-        bool groundOnRoad = false)
+        bool groundOnRoad = false, bool skipInterior = false)
     {
         if (instances.Count == 0) return;
 
@@ -1617,7 +1617,7 @@ public static class NeonScene
 
         try
         {
-            var model = GltfModel.Load(path);
+            var model = GltfModel.Load(path, 1f, skipInterior ? KeepCarExterior : null);
             // El glTF ya tiene horneadas las transformaciones de sus nodos. Ajustar cada
             // instancia por su mínimo real y su escala, no por una altura supuesta del eje.
             var placements = groundOnRoad
@@ -1671,6 +1671,24 @@ public static class NeonScene
         ("car_taxi", "taxi", new Vector3(3.20f, 0f, HeroCarZ + 93f), MathF.PI),
         ("car_fastback", "fastback", new Vector3(-3.10f, 0f, HeroCarZ + 113f), 0f)
     };
+
+    // ---- Optimización de los autos: el interior no se ve ----
+
+    /// <summary>Materiales del interior de los autos de vinish.dev (asientos, tablero, alfombras,
+    /// fundas, volante). El vidrio del motor es opaco (no usa el alfa del glTF), así que nada de eso
+    /// se ve: dibujarlo costaba ~15-20 % de los triángulos de cada auto y una docena de dibujos
+    /// extra por auto en la pasada principal y en la de sombras.</summary>
+    private static readonly HashSet<string> CarInteriorMaterials = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Skin", "Carpet", "Headliner", "Headliner_Dark", "Seat", "Seat_Insert", "Seat_Cloth", "Seat_Cream",
+        "Seat_Insert_Cream", "Wood", "Screens", "Screen_Edge", "Speaker", "Belt", "Belt_Red", "Pedal",
+        "Floor", "Ply", "Carton", "Crate", "Tape", "Labels", "Lining", "Lining_Grey", "Lining_Dark",
+        "Grab"
+    };
+
+    private static bool KeepCarExterior(string nodeName, string materialName) =>
+        !nodeName.StartsWith("Steering", StringComparison.OrdinalIgnoreCase) &&
+        !CarInteriorMaterials.Contains(materialName);
 
     // ---- Props del set (Poly Haven, CC0): detalles reales sobre la vereda y la calzada ----
 

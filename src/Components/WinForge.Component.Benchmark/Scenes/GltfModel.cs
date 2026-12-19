@@ -60,7 +60,7 @@ public sealed class GltfModel
     /// el modelo trae la UV 0..1 y el que repite es el material.
     /// </summary>
     /// <exception cref="FileNotFoundException">Si el archivo no está (el set de assets no se bajó).</exception>
-    public static GltfModel Load(string path, float uvScale = 1f)
+    public static GltfModel Load(string path, float uvScale = 1f, Func<string, string, bool>? partFilter = null)
     {
         if (!File.Exists(path))
         {
@@ -84,10 +84,17 @@ public sealed class GltfModel
             // eso hay que hornearlo en los vértices.
             var world = node.WorldMatrix;
 
+            string nodeName = node.Name ?? node.Mesh.Name ?? "malla";
+
             foreach (var primitive in node.Mesh.Primitives)
             {
                 var positions = primitive.GetVertexAccessor("POSITION");
                 if (positions == null) continue;
+
+                // El filtro corre ANTES de convertir vértices y decodificar texturas: una primitiva
+                // descartada no cuesta memoria ni trabajo de arranque.
+                string materialName = primitive.Material?.Name ?? "sin-material";
+                if (partFilter != null && !partFilter(nodeName, materialName)) continue;
 
                 var positionArray = positions.AsVector3Array();
                 var normalArray = primitive.GetVertexAccessor("NORMAL")?.AsVector3Array();
