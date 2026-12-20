@@ -1323,7 +1323,7 @@ public static class NeonScene
         // Hoja: madera oscura con un paño de vidrio en la mitad de arriba. El vidrio de la puerta va
         // del mismo lado que el de la vidriera para que la fachada se lea de una sola pieza.
         AddSpan(street.ShopWood, xGlass - side * 0.03f, xGlass + side * 0.05f,
-            KerbHeight, ShopGlassTop - 0.10f, zDoorA + 0.04f, zDoorB - 0.04f, FittingRepeat);
+            KerbHeight, ShopGlassTop - 0.07f, zDoorA + 0.04f, zDoorB - 0.04f, FittingRepeat);
         var doorGlass = (style & 1) == 0 ? street.ShopGlassWarm : street.ShopGlassCool;
         AddSpan(doorGlass, xGlass - side * 0.06f, xGlass - side * 0.02f,
             1.18f, 2.32f, zDoorA + 0.14f, zDoorB - 0.14f);
@@ -1356,6 +1356,12 @@ public static class NeonScene
         // Dintel de ladrillo sobre el portal (lo común con el local son las pilastras laterales).
         AddSpan(street.ShopBrick, xOut, xBack, 2.80f, ShopCellTop, z0, z1, BrickRepeat);
 
+        // Paños de ladrillo a los lados de la puerta, del piso al dintel: la puerta va metida 0,26 m y
+        // entre la jamba y la pilastra quedaba una franja abierta por la que se veía el interior
+        // vacío de la manzana. Cierran el frente de lado a lado, en el mismo plano de obra.
+        AddSpan(street.ShopBrick, xOut, xBack, KerbHeight, 2.80f, z0, zDoorA - 0.17f, BrickRepeat);
+        AddSpan(street.ShopBrick, xOut, xBack, KerbHeight, 2.80f, zDoorB + 0.17f, z1, BrickRepeat);
+
         // Jambas y dintel de ladrillo alrededor del hueco: el mismo ladrillo del edificio le da el
         // marco de obra al portal y evita que un material claro devuelva el cielo y se vea verde.
         AddSpan(street.ShopBrick, xOut, xDoor + side * 0.02f, KerbHeight, 2.62f, zDoorA - 0.17f, zDoorA, BrickRepeat);
@@ -1382,8 +1388,9 @@ public static class NeonScene
         AddSpan(street.ShopFrame, xDoor - side * 0.03f, xDoor + side * 0.05f, 1.10f, 1.16f,
             leafA, leafB, FittingRepeat);
 
-        // Vidrio de abanico sobre la puerta, debajo del dintel de ladrillo.
-        AddSpan(street.ShopGlassWarm, xDoor, xDoor + side * 0.02f, 2.42f, 2.62f, zDoorA + 0.08f, zDoorB - 0.08f);
+        // Vidrio de abanico sobre la puerta, debajo del dintel de ladrillo. Cubre TODO el ancho entre
+        // jambas y arranca en el dintel del marco: antes quedaban rendijas por los costados y abajo.
+        AddSpan(street.ShopGlassWarm, xDoor, xDoor + side * 0.02f, 2.40f, 2.62f, zDoorA, zDoorB);
 
         // Escalones: dos, anchos, con el umbral por encima de la vereda.
         AddSpan(street.Walk, xOut - side * 0.55f, xDoor, KerbHeight, 0.19f, zDoorA - 0.22f, zDoorB + 0.22f, ConcreteRepeat);
@@ -1435,15 +1442,15 @@ public static class NeonScene
         {
             float y = bottom + slat * pitch;
             AddSpan(street.ShopFrame, xOut - side * 0.02f, xOut + side * 0.02f,
-                y, y + pitch - 0.025f, z0 + 0.10f, z1 - 0.10f, FittingRepeat);
+                y, y + pitch - 0.025f, z0 + 0.06f, z1 - 0.06f, FittingRepeat);
         }
         // Remate superior: cierra la luz entre la última duela y el dintel de ladrillo.
         AddSpan(street.ShopFrame, xOut - side * 0.02f, xOut + side * 0.03f, top, 2.50f,
-            z0 + 0.08f, z1 - 0.08f, FittingRepeat);
+            z0 + 0.06f, z1 - 0.06f, FittingRepeat);
 
         // Remate inferior, umbral y una franja de hormigón que hace de rampa sobre la vereda.
         AddSpan(street.ShopFrame, xOut - side * 0.04f, xOut + side * 0.02f, bottom - 0.06f, bottom,
-            z0 + 0.09f, z1 - 0.09f, FittingRepeat);
+            z0 + 0.06f, z1 - 0.06f, FittingRepeat);
         AddSpan(street.Walk, xOut - side * 0.55f, xOut, KerbHeight, KerbHeight + 0.02f,
             z0 + 0.08f, z1 - 0.08f, ConcreteRepeat);
 

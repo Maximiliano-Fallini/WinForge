@@ -72,6 +72,8 @@ public sealed class BenchmarkPage : Page
 
     private readonly ComboBox _apiCombo = new() { MinWidth = 220 };
     private readonly ComboBox _sceneCombo = new() { MinWidth = 220 };
+    private readonly ComboBox _styleCombo = new() { MinWidth = 220 };
+    private readonly TextBlock _styleText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _sceneText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _adapterCombo = new() { MinWidth = 320 };
     private readonly ComboBox _presentationCombo = new() { MinWidth = 240 };
@@ -79,11 +81,21 @@ public sealed class BenchmarkPage : Page
     private readonly ComboBox _qualityCombo = new() { MinWidth = 300 };
     private readonly ComboBox _shadowsCombo = new() { MinWidth = 240 };
     private readonly ComboBox _environmentCombo = new() { MinWidth = 240 };
+    private readonly ComboBox _ambientOcclusionCombo = new() { MinWidth = 240 };
     private readonly ComboBox _resolutionCombo = new() { MinWidth = 240 };
     private readonly TextBlock _qualityText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _shadowsText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _environmentText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _ambientOcclusionText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _resolutionText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    // ---- Diseño visual de la página (ver BenchmarkStyles.cs) ----
+    private BenchmarkUiStyle _style = BenchmarkUiStyles.Default;
+    private readonly List<(StylePart Part, FrameworkElement Element)> _styled = new();
+    private enum StylePart
+    {
+        PagePanel, HeaderIcon, Title, Subtitle, Card, SectionTitle, Row, RowLabel,
+        RowLabelCell, RowControl, Indented, Hint, LiveLabel, LiveValue, Button, Combo
+    }
     private bool _applyingQuality;
     // True mientras se RESTAURA la configuración guardada de una escena: los combos cambian de valor
     // pero no es una decisión del usuario, así que no se marca "Personalizado" ni se guarda por esos
@@ -119,6 +131,7 @@ public sealed class BenchmarkPage : Page
     public BenchmarkPage()
     {
         _dispatcher = DispatcherQueue.GetForCurrentThread() ?? throw new InvalidOperationException("La página necesita un DispatcherQueue.");
+        _style = BenchmarkUiStyleStore.Load();
         Content = BuildLayout();
 
         // El muestreo de sensores de la página es solo de lectura y de 1 Hz: no compite con la
@@ -128,7 +141,9 @@ public sealed class BenchmarkPage : Page
         _sensorTimer.Tick += (_, _) => RefreshMachinePanel();
 
         _sceneCombo.SelectionChanged += (_, _) => SelectScene();
+        _styleCombo.SelectionChanged += (_, _) => SelectStyle();
         _retranslate.Add(TranslateSceneOptions);
+        _retranslate.Add(TranslateStyleOptions);
 
         Loaded += (_, _) =>
         {
@@ -140,6 +155,8 @@ public sealed class BenchmarkPage : Page
             LoadPresentationOptions();
             LoadDurationOptions();
             LoadGraphicsOptions();
+            LoadStyleOptions();
+            ApplyStyle();
             _sensorTimer.Start();
             RefreshMachinePanel();
             RefreshHistory();
@@ -172,11 +189,15 @@ public sealed class BenchmarkPage : Page
     private UIElement BuildLayout()
     {
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        header.Children.Add(new FontIcon { Glyph = "\uE9D9", FontSize = 20 });
+        var headerIcon = new FontIcon { Glyph = "\uE9D9", FontSize = 20 };
+        header.Children.Add(headerIcon);
+        _styled.Add((StylePart.HeaderIcon, headerIcon));
         var headerTexts = new StackPanel { Spacing = 2 };
         var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold };
         var subtitle = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         subtitle.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Title, title));
+        _styled.Add((StylePart.Subtitle, subtitle));
         headerTexts.Children.Add(title);
         headerTexts.Children.Add(subtitle);
         header.Children.Add(headerTexts);
@@ -188,7 +209,9 @@ public sealed class BenchmarkPage : Page
         });
 
         var mainPanel = new StackPanel { Spacing = 14, Margin = new Thickness(24) };
+        _styled.Add((StylePart.PagePanel, mainPanel));
         mainPanel.Children.Add(header);
+        mainPanel.Children.Add(BuildStyleRow());
         mainPanel.Children.Add(BuildConfigurationCard());
         mainPanel.Children.Add(BuildGraphicsCard());
         mainPanel.Children.Add(BuildLiveCard());
@@ -206,6 +229,22 @@ public sealed class BenchmarkPage : Page
         };
     }
 
+    /// <summary>
+    /// La fila del selector de DISEÑO: elige entre los 10 estilos visuales de la página (ver
+    /// <see cref="BenchmarkUiStyles"/>). No es una opción de la corrida: no se guarda en el informe
+    /// ni cambia lo que se mide, solo cómo se ve la página.
+    /// </summary>
+    private StackPanel BuildStyleRow()
+    {
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(Row("Diseño", _styleCombo, "Diseño",
+            "Cómo se ve la página del benchmark: tarjetas, tipografía y acomodo de las etiquetas. Cambia al instante y no afecta lo que se mide."));
+        _styleText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, _styleText));
+        panel.Children.Add(Indented(_styleText));
+        return panel;
+    }
+
     private Border BuildConfigurationCard()
     {
         var panel = new StackPanel { Spacing = 10 };
@@ -213,11 +252,13 @@ public sealed class BenchmarkPage : Page
         var apiRow = Row("API gráfica", _apiCombo, "API gráfica",
             "Con qué API de Windows se dibuja la escena: Direct3D 11, Direct3D 12, Vulkan u OpenGL. Las que no estén disponibles en este equipo aparecen deshabilitadas.");
         panel.Children.Add(apiRow);
+        _styled.Add((StylePart.Hint, _apiAvailabilityText));
         panel.Children.Add(Indented(_apiAvailabilityText));
 
         panel.Children.Add(Row("Escena", _sceneCombo, "Escena",
             "El diorama que se dibuja mientras se mide. Cada escena tiene su propio peso (geometría, sombras, reflejos): dos corridas de escenas distintas no se comparan."));
         _sceneText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, _sceneText));
         panel.Children.Add(Indented(_sceneText));
 
         panel.Children.Add(Row("Placa de video", _adapterCombo, "Placa de video",
@@ -230,6 +271,7 @@ public sealed class BenchmarkPage : Page
 
         var hint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         hint.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, hint));
         _retranslate.Add(() => hint.Text = AppBridge.T("Durante la corrida, Esc corta la medición y cierra la escena. El informe guarda lo medido hasta ahí."));
         panel.Children.Add(hint);
 
@@ -239,16 +281,15 @@ public sealed class BenchmarkPage : Page
         panel.Children.Add(buttons);
 
         _statusText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, _statusText));
         panel.Children.Add(_statusText);
         _retranslate.Add(() => { _startButton.Content = AppBridge.T("Iniciar corrida"); _stopButton.Content = AppBridge.T("Detener"); });
         _statusText.Text = AppBridge.T("Listo para correr.");
 
         _startButton.Background = AppBridge.Brush("AccentBrush");
         _startButton.Foreground = AppBridge.Brush("AccentForegroundBrush");
-        _startButton.CornerRadius = new CornerRadius(6);
-        _startButton.Padding = new Thickness(16, 8, 16, 8);
-        _stopButton.CornerRadius = new CornerRadius(6);
-        _stopButton.Padding = new Thickness(16, 8, 16, 8);
+        _styled.Add((StylePart.Button, _startButton));
+        _styled.Add((StylePart.Button, _stopButton));
 
         return Card(panel);
     }
@@ -262,9 +303,7 @@ public sealed class BenchmarkPage : Page
     {
         var panel = new StackPanel { Spacing = 10 };
 
-        var title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
-        _retranslate.Add(() => title.Text = AppBridge.T("Gráficos de la escena"));
-        panel.Children.Add(title);
+        panel.Children.Add(SectionTitle("Gráficos de la escena"));
 
         // Cada opción tiene la misma forma que en el menú de videojuego: el título —con el "?" que la
         // explica—, el desplegable con los nombres de las opciones y, abajo, la línea que describe lo
@@ -284,13 +323,22 @@ public sealed class BenchmarkPage : Page
         _environmentText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         panel.Children.Add(Indented(_environmentText));
 
+        panel.Children.Add(Row("Oclusión ambiental", _ambientOcclusionCombo, "Oclusión ambiental",
+            "Oscurece la luz ambiente y los reflejos en los rincones y donde cada objeto se apoya contra el piso (autos, cajas, faroles, escaleras, carteles). Es la oclusión analítica con los ocultadores de la escena. Desactivada, la escena no se oscurece en los contactos y se ahorra ese costo por píxel."));
+        _ambientOcclusionText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        panel.Children.Add(Indented(_ambientOcclusionText));
+
         panel.Children.Add(Row("Resolución", _resolutionCombo, "Resolución",
             "Resolución de la ventana de la escena; solo se aplica en modo ventana, porque en pantalla completa manda el monitor. Automática usa el tamaño que entra en el monitor y Nativa el área útil. Si lo pedido no entra, la corrida sale en la que entre y queda un aviso en el informe."));
         _resolutionText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         panel.Children.Add(Indented(_resolutionText));
 
+        foreach (var description in new[] { _qualityText, _shadowsText, _environmentText, _ambientOcclusionText, _resolutionText })
+            _styled.Add((StylePart.Hint, description));
+
         var hint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         hint.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, hint));
         _retranslate.Add(() => hint.Text = AppBridge.T("Cada escena guarda su propia configuración y lo elegido queda anotado en el informe de la corrida."));
         panel.Children.Add(hint);
         _retranslate.Add(RefreshGraphicsTexts);
@@ -302,9 +350,7 @@ public sealed class BenchmarkPage : Page
     {
         var panel = new StackPanel { Spacing = 12 };
 
-        var title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
-        _retranslate.Add(() => title.Text = AppBridge.T("En vivo"));
-        panel.Children.Add(title);
+        panel.Children.Add(SectionTitle("En vivo"));
 
         var values = new Grid { ColumnSpacing = 24 };
         for (int i = 0; i < 3; i++) values.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -314,12 +360,13 @@ public sealed class BenchmarkPage : Page
         panel.Children.Add(values);
 
         panel.Children.Add(_progress);
+        _styled.Add((StylePart.Hint, _liveProgressText));
         panel.Children.Add(Indented(_liveProgressText));
 
-        var machineTitle = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
-        _retranslate.Add(() => machineTitle.Text = AppBridge.T("Estado del equipo"));
-        panel.Children.Add(machineTitle);
+        panel.Children.Add(SectionTitle("Estado del equipo", topMargin: 8));
         panel.Children.Add(_machinePanel);
+        foreach (var value in new[] { _liveFpsText, _liveFrameText, _liveGpuText })
+            _styled.Add((StylePart.LiveValue, value));
 
         return Card(panel);
     }
@@ -327,12 +374,11 @@ public sealed class BenchmarkPage : Page
     private Border BuildReportCard()
     {
         var panel = new StackPanel { Spacing = 10 };
-        var title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
-        _retranslate.Add(() => title.Text = AppBridge.T("Resultado de la última corrida"));
-        panel.Children.Add(title);
+        panel.Children.Add(SectionTitle("Resultado de la última corrida"));
 
         var empty = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         empty.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, empty));
         _retranslate.Add(() => empty.Text = AppBridge.T("Todavía no corriste ninguna escena en esta sesión."));
         panel.Children.Add(empty);
         _reportPanel.Tag = empty;   // se oculta cuando hay informe
@@ -341,9 +387,9 @@ public sealed class BenchmarkPage : Page
         panel.Children.Add(_warningsPanel);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        _copyButton.CornerRadius = new CornerRadius(6);
-        _openFolderButton.CornerRadius = new CornerRadius(6);
-        _deleteButton.CornerRadius = new CornerRadius(6);
+        _styled.Add((StylePart.Button, _copyButton));
+        _styled.Add((StylePart.Button, _openFolderButton));
+        _styled.Add((StylePart.Button, _deleteButton));
         _retranslate.Add(() =>
         {
             _copyButton.Content = AppBridge.T("Copiar informe");
@@ -361,16 +407,15 @@ public sealed class BenchmarkPage : Page
     private Border BuildHistoryCard()
     {
         var panel = new StackPanel { Spacing = 8 };
-        var title = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
-        _retranslate.Add(() => title.Text = AppBridge.T("Corridas guardadas"));
         var hint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         hint.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, hint));
         _retranslate.Add(() => hint.Text = AppBridge.T("Cada corrida se guarda como un informe con la huella del equipo: dos informes solo se comparan si describen la misma máquina y la misma configuración."));
-        panel.Children.Add(title);
+        panel.Children.Add(SectionTitle("Corridas guardadas"));
         panel.Children.Add(hint);
         panel.Children.Add(_historyPanel);
 
-        _clearHistoryButton.CornerRadius = new CornerRadius(6);
+        _styled.Add((StylePart.Button, _clearHistoryButton));
         _retranslate.Add(() => _clearHistoryButton.Content = AppBridge.T("Borrar todos los informes"));
         panel.Children.Add(_clearHistoryButton);
         return Card(panel);
@@ -382,15 +427,40 @@ public sealed class BenchmarkPage : Page
     /// es lo que le da al motor algo que desenfocar, as\u00ed que una card transparente se ver\u00eda con el
     /// borde pero sin vidrio.
     /// </summary>
-    private static Border Card(UIElement child) => new()
+    private Border Card(UIElement child)
     {
-        CornerRadius = new CornerRadius(10),
-        Padding = new Thickness(16),
-        BorderThickness = new Thickness(1),
-        BorderBrush = AppBridge.Brush("CardBorderBrush"),
-        Background = AppBridge.Brush("CardBackgroundBrush"),
-        Child = child
-    };
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(_style.CardRadius),
+            Padding = new Thickness(_style.CardPadding),
+            BorderThickness = new Thickness(_style.CardBorder),
+            BorderBrush = AppBridge.Brush("CardBorderBrush"),
+            Background = AppBridge.Brush("CardBackgroundBrush"),
+            Child = child
+        };
+        _styled.Add((StylePart.Card, card));
+        // El espaciado interno de la tarjeta lo fija el diseño (el panel hijo es un StackPanel).
+        if (child is StackPanel panel) panel.Spacing = _style.CardSpacing;
+        return card;
+    }
+
+    /// <summary>
+    /// Título de una sección ("Gráficos de la escena", "En vivo"…). Lo registra para que los 10 diseños
+    /// cambien su tamaño y su tipografía juntos.
+    /// </summary>
+    private TextBlock SectionTitle(string key, double topMargin = 0)
+    {
+        var title = new TextBlock
+        {
+            FontSize = _style.SectionTitleSize,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, topMargin, 0, 0)
+        };
+        _styled.Add((StylePart.SectionTitle, title));
+        _retranslate.Add(() => title.Text = AppBridge.T(key));
+        ApplyFont(title, _style.FontFamily);
+        return title;
+    }
 
     /// <summary>
     /// Una fila de opción: el título en la columna fija de la izquierda y el control a la derecha. Si se
@@ -400,38 +470,39 @@ public sealed class BenchmarkPage : Page
     /// </summary>
     private Grid Row(string labelKey, FrameworkElement control, string? helpTitle = null, string? helpText = null)
     {
-        var grid = new Grid { ColumnSpacing = 12 };
+        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 4 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(220) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         _retranslate.Add(() => label.Text = AppBridge.T(labelKey));
 
-        if (helpText == null)
+        // El rótulo y el "?" van en una grilla propia —rótulo elástico, botón fijo— y no en un
+        // StackPanel horizontal: ahí el rótulo se mediría con ancho infinito, no envolvería y se
+        // saldría de la columna encima del control. Si no hay ayuda queda igual, con la celda sola.
+        var labelCell = new Grid();
+        labelCell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        labelCell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        labelCell.Children.Add(label);
+        if (helpText != null)
         {
-            Grid.SetColumn(label, 0);
-            grid.Children.Add(label);
-        }
-        else
-        {
-            // El rótulo y el "?" van en una grilla propia —rótulo elástico, botón fijo— y no en un
-            // StackPanel horizontal: ahí el rótulo se mediría con ancho infinito, no envolvería y se
-            // saldría de la columna encima del control.
-            var labelCell = new Grid();
-            labelCell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            labelCell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            labelCell.Children.Add(label);
-
             var info = InfoButton(helpTitle ?? labelKey, helpText);
             Grid.SetColumn(info, 1);
             labelCell.Children.Add(info);
-
-            Grid.SetColumn(labelCell, 0);
-            grid.Children.Add(labelCell);
         }
 
+        Grid.SetColumn(labelCell, 0);
+        grid.Children.Add(labelCell);
         Grid.SetColumn(control, 1);
         grid.Children.Add(control);
+
+        _styled.Add((StylePart.Row, grid));
+        _styled.Add((StylePart.RowLabelCell, labelCell));
+        _styled.Add((StylePart.RowLabel, label));
+        _styled.Add((StylePart.RowControl, control));
+        if (control is ComboBox combo) _styled.Add((StylePart.Combo, combo));
         return grid;
     }
 
@@ -498,10 +569,11 @@ public sealed class BenchmarkPage : Page
         return button;
     }
 
-    private static StackPanel Indented(FrameworkElement child)
+    private StackPanel Indented(FrameworkElement child)
     {
-        var panel = new StackPanel { Margin = new Thickness(232, 0, 0, 0) };
+        var panel = new StackPanel { Margin = new Thickness(_style.LabelColumnWidth + 12, 0, 0, 0) };
         panel.Children.Add(child);
+        _styled.Add((StylePart.Indented, panel));
         return panel;
     }
 
@@ -514,7 +586,177 @@ public sealed class BenchmarkPage : Page
         panel.Children.Add(label);
         panel.Children.Add(value);
         Grid.SetColumn(panel, column);
+        _styled.Add((StylePart.LiveLabel, label));
         return panel;
+    }
+
+    // =====================================================================
+    // Diseño visual (ver BenchmarkStyles.cs)
+    // =====================================================================
+
+    private void LoadStyleOptions()
+    {
+        _styleCombo.Items.Clear();
+        foreach (var style in BenchmarkUiStyles.All)
+            _styleCombo.Items.Add(new ComboBoxItem { Content = AppBridge.T(style.LabelKey), Tag = style });
+        TranslateStyleOptions();
+        SelectStyleItem(_style);
+        ApplyStyle();
+    }
+
+    private void TranslateStyleOptions()
+    {
+        foreach (var item in _styleCombo.Items.OfType<ComboBoxItem>())
+            if (item.Tag is BenchmarkUiStyle style) item.Content = AppBridge.T(style.LabelKey);
+        _styleText.Text = AppBridge.T(_style.DescriptionKey);
+    }
+
+    private void SelectStyleItem(BenchmarkUiStyle style)
+    {
+        foreach (var item in _styleCombo.Items.OfType<ComboBoxItem>())
+        {
+            if (item.Tag is BenchmarkUiStyle tag &&
+                string.Equals(tag.Id, style.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                _styleCombo.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
+    private void SelectStyle()
+    {
+        if (_styleCombo.SelectedItem is not ComboBoxItem { Tag: BenchmarkUiStyle next } ||
+            string.Equals(next.Id, _style.Id, StringComparison.OrdinalIgnoreCase)) return;
+
+        _style = next;
+        ApplyStyle();
+        BenchmarkUiStyleStore.Save(next);
+        _styleText.Text = AppBridge.T(_style.DescriptionKey);
+
+        // Los paneles que se arman en cada refresco (sensores, historial e informe) se rehacen con el
+        // diseño nuevo: no están creados en BuildLayout y por eso no están en la lista de estilados.
+        RefreshMachinePanel();
+        RefreshHistory();
+        if (_lastReport != null) BuildReport(_lastReport);
+    }
+
+    /// <summary>
+    /// Aplica el diseño elegido sobre los controles ya creados: no reconstruye la página, así que no
+    /// toca lo elegido en los combos ni pierde el foco. El color no se toca nunca: sigue saliendo de
+    /// <see cref="AppBridge.Brush"/> y por lo tanto del tema de la app.
+    /// </summary>
+    private void ApplyStyle()
+    {
+        foreach (var (part, element) in _styled)
+        {
+            switch (part)
+            {
+                case StylePart.PagePanel when element is StackPanel pagePanel:
+                    pagePanel.Spacing = _style.PageSpacing;
+                    pagePanel.Margin = new Thickness(_style.PageMargin);
+                    break;
+                case StylePart.HeaderIcon when element is FontIcon icon:
+                    icon.FontSize = _style.TitleSize + 2;
+                    break;
+                case StylePart.Title when element is TextBlock title:
+                    title.FontSize = _style.TitleSize;
+                    ApplyFont(title, _style.FontFamily);
+                    break;
+                case StylePart.Subtitle when element is TextBlock subtitle:
+                    subtitle.FontSize = _style.SubtitleSize;
+                    ApplyFont(subtitle, _style.FontFamily);
+                    break;
+                case StylePart.Card when element is Border card:
+                    card.CornerRadius = new CornerRadius(_style.CardRadius);
+                    card.Padding = new Thickness(_style.CardPadding);
+                    card.BorderThickness = new Thickness(_style.CardBorder);
+                    if (card.Child is StackPanel child) child.Spacing = _style.CardSpacing;
+                    break;
+                case StylePart.SectionTitle when element is TextBlock sectionTitle:
+                    sectionTitle.FontSize = _style.SectionTitleSize;
+                    ApplyFont(sectionTitle, _style.FontFamily);
+                    break;
+                case StylePart.Row when element is Grid row && row.Children.Count >= 2:
+                    var labelCell = (FrameworkElement)row.Children[0];
+                    var control = (FrameworkElement)row.Children[1];
+                    if (_style.StackLabels)
+                    {
+                        // Etiqueta arriba, control abajo ocupando todo el ancho.
+                        row.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+                        Grid.SetColumn(labelCell, 0);
+                        Grid.SetColumnSpan(labelCell, 2);
+                        Grid.SetRow(labelCell, 0);
+                        Grid.SetColumn(control, 0);
+                        Grid.SetColumnSpan(control, 2);
+                        Grid.SetRow(control, 1);
+                    }
+                    else
+                    {
+                        row.ColumnDefinitions[0].Width = new GridLength(_style.LabelColumnWidth);
+                        Grid.SetColumn(labelCell, 0);
+                        Grid.SetColumnSpan(labelCell, 1);
+                        Grid.SetRow(labelCell, 0);
+                        Grid.SetColumn(control, 1);
+                        Grid.SetColumnSpan(control, 1);
+                        Grid.SetRow(control, 0);
+                    }
+                    break;
+                case StylePart.RowLabel when element is TextBlock rowLabel:
+                    rowLabel.FontSize = _style.RowLabelSize;
+                    ApplyFont(rowLabel, _style.FontFamily);
+                    break;
+                case StylePart.Indented when element is StackPanel indented:
+                    indented.Margin = _style.StackLabels
+                        ? new Thickness(0)
+                        : new Thickness(_style.LabelColumnWidth + 12, 0, 0, 0);
+                    break;
+                case StylePart.Hint when element is TextBlock hint:
+                    hint.FontSize = _style.HintSize;
+                    ApplyFont(hint, _style.FontFamily);
+                    break;
+                case StylePart.LiveLabel when element is TextBlock liveLabel:
+                    liveLabel.FontSize = _style.LiveLabelSize;
+                    ApplyFont(liveLabel, _style.FontFamily);
+                    break;
+                case StylePart.LiveValue when element is TextBlock liveValue:
+                    liveValue.FontSize = _style.LiveValueSize;
+                    ApplyFont(liveValue, _style.FontFamily);
+                    break;
+                case StylePart.Button when element is Button button:
+                    button.CornerRadius = new CornerRadius(_style.ControlRadius);
+                    button.Padding = new Thickness(_style.ButtonPaddingX, _style.ButtonPaddingY, _style.ButtonPaddingX, _style.ButtonPaddingY);
+                    button.FontSize = _style.BodySize + 1;
+                    ApplyFont(button, _style.FontFamily);
+                    break;
+                case StylePart.Combo when element is ComboBox combo:
+                    combo.CornerRadius = new CornerRadius(_style.ControlRadius);
+                    combo.FontSize = _style.BodySize + 1;
+                    ApplyFont(combo, _style.FontFamily);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Aplica la tipografía del diseño. Vacía = la del sistema (se limpia el valor local).</summary>
+    private static void ApplyFont(FrameworkElement element, string family)
+    {
+        bool useDefault = string.IsNullOrEmpty(family);
+        switch (element)
+        {
+            case TextBlock block when useDefault:
+                block.ClearValue(TextBlock.FontFamilyProperty);
+                break;
+            case TextBlock block:
+                block.FontFamily = new FontFamily(family);
+                break;
+            case Control control when useDefault:
+                control.ClearValue(Control.FontFamilyProperty);
+                break;
+            case Control control:
+                control.FontFamily = new FontFamily(family);
+                break;
+        }
     }
 
     // =====================================================================
@@ -711,6 +953,11 @@ public sealed class BenchmarkPage : Page
         _environmentCombo.Items.Add(new ComboBoxItem { Content = AppBridge.T("Desactivada"), Tag = false });
         _environmentCombo.SelectedIndex = 0;
 
+        _ambientOcclusionCombo.Items.Clear();
+        _ambientOcclusionCombo.Items.Add(new ComboBoxItem { Content = AppBridge.T("Activada"), Tag = true });
+        _ambientOcclusionCombo.Items.Add(new ComboBoxItem { Content = AppBridge.T("Desactivada"), Tag = false });
+        _ambientOcclusionCombo.SelectedIndex = 0;
+
         _resolutionCombo.Items.Clear();
         foreach (var (labelKey, width, height) in ResolutionPresets)
         {
@@ -725,6 +972,7 @@ public sealed class BenchmarkPage : Page
         _qualityCombo.SelectionChanged += (_, _) => ApplyQualityPreset();
         _shadowsCombo.SelectionChanged += (_, _) => { RefreshShadowsText(); OnGraphicsChanged(); };
         _environmentCombo.SelectionChanged += (_, _) => { RefreshEnvironmentText(); OnGraphicsChanged(); };
+        _ambientOcclusionCombo.SelectionChanged += (_, _) => { RefreshAmbientOcclusionText(); OnGraphicsChanged(); };
         _resolutionCombo.SelectionChanged += (_, _) => { RefreshResolutionAvailability(); OnGraphicsChanged(); };
         _presentationCombo.SelectionChanged += (_, _) => RefreshResolutionAvailability();
 
@@ -745,6 +993,7 @@ public sealed class BenchmarkPage : Page
         RefreshQualityText();
         RefreshShadowsText();
         RefreshEnvironmentText();
+        RefreshAmbientOcclusionText();
         RefreshResolutionAvailability();
     }
 
@@ -762,6 +1011,12 @@ public sealed class BenchmarkPage : Page
             ? AppBridge.T("La luz ambiente y los reflejos salen del cielo real de la escena (HDRI). Es la iluminación de siempre.")
             : AppBridge.T("La escena se ilumina solo con las luces de su estilo y el fondo pasa a ser un cielo procedural: además de cambiar la luz y los reflejos, se saltea la lectura del .hdr al arrancar.");
 
+    /// <summary>Qué hace la oclusión ambiental encendida y apagada.</summary>
+    private void RefreshAmbientOcclusionText() =>
+        _ambientOcclusionText.Text = SelectedAmbientOcclusion()
+            ? AppBridge.T("La luz del cielo y los reflejos se oscurecen en los rincones y donde cada objeto se apoya contra el piso. Es el ajuste de siempre.")
+            : AppBridge.T("Sin oclusión ambiental: los rincones y las bases de los objetos reciben toda la luz del cielo y no se apoyan contra el piso. Se ahorra el costo por píxel.");
+
     /// <summary>
     /// Aplica el preset elegido a las perillas sueltas. Se hace a través de los COMBOS y no escribiendo
     /// el modelo: los combos son la única fuente de lo que se corre, así que un preset que tocara otra
@@ -778,6 +1033,7 @@ public sealed class BenchmarkPage : Page
             // raro, el combo tiene que quedar mostrando el que se corre (el mismo que arma la textura).
             SelectShadowQuality(preset.Shadows, preset.ShadowMapSize);
             SelectByTag(_environmentCombo, preset.Environment);
+            SelectByTag(_ambientOcclusionCombo, preset.AmbientOcclusion);
             SelectByTag(_resolutionCombo, preset.Resolution);
             RefreshGraphicsTexts();
         }
@@ -836,7 +1092,8 @@ public sealed class BenchmarkPage : Page
     {
         Shadows = SelectedShadows(),
         ShadowMapSize = SelectedShadowMapSize(),
-        Environment = SelectedEnvironment()
+        Environment = SelectedEnvironment(),
+        AmbientOcclusion = SelectedAmbientOcclusion()
     };
 
     /// <summary>
@@ -854,7 +1111,7 @@ public sealed class BenchmarkPage : Page
         return new SceneGraphicsConfig(
             SelectedPreset()?.Id ?? SceneGraphicsPresets.CustomId,
             SelectedShadows(), SelectedShadowMapSize(), SelectedEnvironment(),
-            resolution.Width, resolution.Height);
+            resolution.Width, resolution.Height, SelectedAmbientOcclusion());
     }
 
     /// <summary>
@@ -903,6 +1160,7 @@ public sealed class BenchmarkPage : Page
                 // un primer arranque y el que hace comparables los informes que ya están en disco.
                 SelectShadowQuality(SceneGraphicsPresets.Default.Shadows, SceneGraphicsPresets.Default.ShadowMapSize);
                 SelectByTag(_environmentCombo, SceneGraphicsPresets.Default.Environment);
+                SelectByTag(_ambientOcclusionCombo, SceneGraphicsPresets.Default.AmbientOcclusion);
                 SelectByTag(_resolutionCombo, SceneGraphicsPresets.Default.Resolution);
                 SelectPresetItem(SceneGraphicsPresets.Default.Id);
             }
@@ -913,6 +1171,7 @@ public sealed class BenchmarkPage : Page
                 // en una opción que exista, y tiene que ser la MISMA que se va a crear en la placa.
                 SelectShadowQuality(config.Shadows, config.ShadowMapSize);
                 SelectByTag(_environmentCombo, config.Environment);
+                SelectByTag(_ambientOcclusionCombo, config.AmbientOcclusionEnabled);
                 SelectByTag(_resolutionCombo, (config.Width, config.Height));
                 SelectPresetItem(config.ResolvedPresetId());
             }
@@ -1119,6 +1378,9 @@ public sealed class BenchmarkPage : Page
     private bool SelectedEnvironment() =>
         _environmentCombo.SelectedItem is ComboBoxItem { Tag: bool environment } && environment;
 
+    private bool SelectedAmbientOcclusion() =>
+        _ambientOcclusionCombo.SelectedItem is ComboBoxItem { Tag: bool ambientOcclusion } && ambientOcclusion;
+
     /// <summary>
     /// Tamaño pedido para la ventana: "automática" viaja como 0 (el host elige el que entra en el
     /// monitor) y "nativa" se resuelve acá con el área útil del monitor donde está el cursor, que es
@@ -1144,6 +1406,7 @@ public sealed class BenchmarkPage : Page
         _shadowsCombo.IsEnabled = !running;
         _qualityCombo.IsEnabled = !running;
         _environmentCombo.IsEnabled = !running;
+        _ambientOcclusionCombo.IsEnabled = !running;
         RefreshGraphicsTexts();
     }
 
@@ -1204,9 +1467,10 @@ public sealed class BenchmarkPage : Page
         // La sincronización vertical se nombra SOLO si se usó: la página no la ofrece —un benchmark se
         // corre sin vsync— y un renglón que dijera siempre "sin sincronización vertical" sería ruido. La
         // enciende únicamente el probador headless, y ahí sí importa que el informe lo deje anotado.
-        AddReportRow("Gráficos", AppBridge.T("{0} · {1}{2}",
+        AddReportRow("Gráficos", AppBridge.T("{0} · {1} · {2}{3}",
             report.Shadows ? AppBridge.T("sombras {0}²", report.ShadowMapSize) : AppBridge.T("sin sombras"),
             report.Environment ? AppBridge.T("entorno HDRI") : AppBridge.T("cielo procedural"),
+            report.AmbientOcclusion ? AppBridge.T("oclusión ambiental") : AppBridge.T("sin oclusión ambiental"),
             report.VSync ? AppBridge.T(" · con sincronización vertical") : ""));
         // El preset va en su propio renglón, cuando existe: es lo que deja ver de un vistazo si dos
         // corridas se configuraron igual. Un informe guardado antes de que existiera el dato no inventa
@@ -1305,7 +1569,7 @@ public sealed class BenchmarkPage : Page
     private void AddReportRow(string labelKey, string value)
     {
         var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(240) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_style.LabelColumnWidth) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var label = Text(AppBridge.T(labelKey));
         label.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
@@ -1318,7 +1582,12 @@ public sealed class BenchmarkPage : Page
         _reportPanel.Children.Add(grid);
     }
 
-    private static TextBlock Text(string text) => new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Text = text };
+    private TextBlock Text(string text)
+    {
+        var block = new TextBlock { FontSize = _style.BodySize, TextWrapping = TextWrapping.Wrap, Text = text };
+        ApplyFont(block, _style.FontFamily);
+        return block;
+    }
 
     private void CopyReport()
     {
