@@ -71,9 +71,7 @@ public sealed class BenchmarkPage : Page
     private SceneDefinition _scene = SceneCatalog.Default;
 
     private readonly ComboBox _apiCombo = new() { MinWidth = 220 };
-    // Estado de la escena elegida: las pestañas de escena lo manejan (no se muestra como combo).
     private readonly ComboBox _sceneCombo = new() { MinWidth = 220 };
-    private readonly List<(SceneDefinition Scene, Button Button, TextBlock Label)> _sceneTabs = new();
     private readonly TextBlock _sceneText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _adapterCombo = new() { MinWidth = 320 };
     private readonly ComboBox _presentationCombo = new() { MinWidth = 240 };
@@ -280,72 +278,79 @@ public sealed class BenchmarkPage : Page
     }
 
     /// <summary>
-    /// Pestañas de ESCENA: una pestaña por escena del catálogo. La elegida es la que se corre; el
-    /// contenido (configuración, gráficos, resultado e historial) va debajo, en una sola columna.
-    /// Las escenas en desarrollo quedan deshabilitadas salvo en una build de desarrollo.
+    /// Pestañas del contenido: Corrida, Gráficos y Resultados; se ve solo la sección elegida. Arriba
+    /// va la escena que se corre (selector y descripción), en el lugar que antes ocupaba el diseño.
     /// </summary>
     private void BuildPestanas(StackPanel panel)
     {
         panel.Children.Add(BuildHeader());
+        panel.Children.Add(Card(BuildSceneRow()));
 
-        _sceneTabs.Clear();
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        foreach (var scene in SceneCatalog.All)
+        var contents = new FrameworkElement[]
         {
-            var tabScene = scene;
-            var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-            var button = new Button { Content = label };
-            button.Click += (_, _) => SelectByTag(_sceneCombo, tabScene.Id);
-            _styled.Add((StylePart.Button, button));
-            _sceneTabs.Add((tabScene, button, label));
-            tabs.Children.Add(button);
-        }
-        _retranslate.Add(TranslateSceneTabs);
-        panel.Children.Add(tabs);
+            Card(BuildConfigurationContent()),
+            Card(BuildGraphicsContent()),
+            StackSections(Card(BuildReportContent()), Card(BuildHistoryContent()))
+        };
+        var keys = new[] { "Corrida", "Gráficos", "Resultados" };
+        var buttons = new List<Button>();
 
+        void Select(int index)
+        {
+            for (int i = 0; i < contents.Length; i++)
+                contents[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                if (i == index)
+                {
+                    buttons[i].Background = AppBridge.Brush("AccentBrush");
+                    buttons[i].Foreground = AppBridge.Brush("AccentForegroundBrush");
+                }
+                else
+                {
+                    buttons[i].ClearValue(Control.BackgroundProperty);
+                    buttons[i].ClearValue(Control.ForegroundProperty);
+                }
+            }
+        }
+
+        for (int i = 0; i < keys.Length; i++)
+        {
+            int index = i;
+            var button = new Button();
+            button.Click += (_, _) => Select(index);
+            buttons.Add(button);
+            tabs.Children.Add(button);
+            _styled.Add((StylePart.Button, button));
+        }
+        _retranslate.Add(() =>
+        {
+            for (int i = 0; i < keys.Length; i++) buttons[i].Content = AppBridge.T(keys[i]);
+        });
+
+        panel.Children.Add(tabs);
+        foreach (var content in contents) panel.Children.Add(content);
+        Select(0);
+    }
+
+    /// <summary>Selector de escena de arriba: el combo y, debajo, la descripción de la escena elegida.</summary>
+    private StackPanel BuildSceneRow()
+    {
+        var panel = new StackPanel { Spacing = 10 };
+        panel.Children.Add(Row("Escena", _sceneCombo, "Escena",
+            "El diorama que se dibuja mientras se mide. Cada escena tiene su propio peso (geometría, sombras, reflejos): dos corridas de escenas distintas no se comparan."));
         _sceneText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         _styled.Add((StylePart.Hint, _sceneText));
-        panel.Children.Add(_sceneText);
-
-        panel.Children.Add(Card(BuildConfigurationContent()));
-        panel.Children.Add(Card(BuildGraphicsContent()));
-        panel.Children.Add(Card(BuildReportContent()));
-        panel.Children.Add(Card(BuildHistoryContent()));
-
-        ApplyStyle();
-        TranslateSceneTabs();
+        panel.Children.Add(Indented(_sceneText));
+        return panel;
     }
 
-    /// <summary>Traduce y actualiza las pestañas de escena (estado activo/deshabilitado).</summary>
-    private void TranslateSceneTabs()
+    private StackPanel StackSections(params UIElement[] children)
     {
-        foreach (var (scene, _, label) in _sceneTabs)
-        {
-            label.Text = CanRunScene(scene)
-                ? AppBridge.T(scene.Name)
-                : AppBridge.T("{0} (en desarrollo)", AppBridge.T(scene.Name));
-        }
-        RefreshSceneTabState();
-    }
-
-    /// <summary>Marca la pestaña de la escena elegida y deshabilita las que no se pueden correr.</summary>
-    private void RefreshSceneTabState()
-    {
-        foreach (var (scene, button, label) in _sceneTabs)
-        {
-            button.IsEnabled = CanRunScene(scene);
-            bool active = string.Equals(scene.Id, _scene.Id, StringComparison.OrdinalIgnoreCase);
-            if (active)
-            {
-                button.Background = AppBridge.Brush("AccentBrush");
-                label.Foreground = AppBridge.Brush("AccentForegroundBrush");
-            }
-            else
-            {
-                button.ClearValue(Control.BackgroundProperty);
-                label.ClearValue(TextBlock.ForegroundProperty);
-            }
-        }
+        var stack = new StackPanel { Spacing = _style.PageSpacing };
+        foreach (var child in children) stack.Children.Add(child);
+        return stack;
     }
 
     private StackPanel BuildConfigurationContent()
@@ -841,7 +846,6 @@ public sealed class BenchmarkPage : Page
             else
                 SelectByTag(_sceneCombo, SceneCatalog.Default.Id);
         }
-        RefreshSceneTabState();
     }
 
     private void SelectScene()
@@ -855,7 +859,6 @@ public sealed class BenchmarkPage : Page
                 SelectByTag(_sceneCombo, SceneCatalog.Default.Id);
                 if (!_running)
                     SetStatus(AppBridge.T("Esta escena todavía está en desarrollo: por ahora solo se puede correr {0}.", AppBridge.T(SceneCatalog.Default.Name)), warning: true);
-                RefreshSceneTabState();
                 return;
             }
             if (!string.Equals(next.Id, _scene.Id, StringComparison.OrdinalIgnoreCase))
@@ -872,7 +875,6 @@ public sealed class BenchmarkPage : Page
             }
         }
         _sceneText.Text = AppBridge.T(_scene.Description) + " " + AppBridge.T("El viaje es función del tiempo: dos corridas de la misma duración recorren exactamente el mismo escenario y se pueden comparar.");
-        RefreshSceneTabState();
     }
 
     private void LoadAdapterOptions()
