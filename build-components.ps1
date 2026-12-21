@@ -131,6 +131,9 @@ if ($previous) {
     if (-not $PSBoundParameters.ContainsKey('Category') -and $previous.PSObject.Properties['category']) {
         $entry.category = $previous.category
     }
+    if (-not $PSBoundParameters.ContainsKey('Icon') -and $previous.PSObject.Properties['icon']) {
+        $entry.icon = $previous.icon
+    }
     foreach ($field in 'name', 'description', 'i18n', 'inDevelopment') {
         if ($previous.PSObject.Properties[$field]) {
             $entry | Add-Member -NotePropertyName $field -NotePropertyValue $previous.$field -Force

@@ -177,7 +177,6 @@ public sealed partial class MainWindow : Window
             ns.RegisterPage("procesos", typeof(GestionarProcesosPage));
             ns.RegisterPage("procesosvivos", typeof(ProcesosPage));
             ns.RegisterPage("overclockusb", typeof(OverclockUsbPage));
-            ns.RegisterPage("teclado", typeof(TecladoPage));
             ns.RegisterPage("autoclicker", typeof(AutoclickerPage));
             ns.RegisterPage("estabilidad", typeof(EstabilidadPage));
             ns.RegisterPage("sensores", typeof(SensoresPage));

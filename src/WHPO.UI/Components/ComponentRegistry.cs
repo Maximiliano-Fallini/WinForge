@@ -225,12 +225,6 @@ public sealed class ComponentRegistry
         };
         yield return new BuiltinComponent
         {
-            Id = "teclado", Name = "Filtro de teclas", IconGlyph = "\uE765", Category = ComponentCategory.Latencia,
-            Description = "Repetición del teclado en milisegundos y filtro de pulsaciones (FilterKeys).",
-            PageType = typeof(TecladoPage)
-        };
-        yield return new BuiltinComponent
-        {
             Id = "memoria", Name = "Memoria", IconGlyph = "\uEEA0", Category = ComponentCategory.Rendimiento,
             Description = "Limpieza inteligente y automática de la caché en la memoria RAM.",
             PageType = typeof(MemoriaPage)
