@@ -292,7 +292,7 @@ public sealed class BenchmarkPage : Page
             Card(BuildGraphicsContent()),
             StackSections(Card(BuildReportContent()), Card(BuildHistoryContent()))
         };
-        var keys = new[] { "Corrida", "Gráficos", "Resultados" };
+        var keys = new[] { "Escenario", "Gráficos", "Resultados" };
         var buttons = new List<Button>();
 
         void Select(int index)
@@ -381,7 +381,7 @@ public sealed class BenchmarkPage : Page
         _statusText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         _styled.Add((StylePart.Hint, _statusText));
         panel.Children.Add(_statusText);
-        _retranslate.Add(() => { _startButton.Content = AppBridge.T("Iniciar corrida"); _stopButton.Content = AppBridge.T("Detener"); });
+        _retranslate.Add(() => { _startButton.Content = AppBridge.T("Iniciar escenario"); _stopButton.Content = AppBridge.T("Detener"); });
 
         _startButton.Background = AppBridge.Brush("AccentBrush");
         _startButton.Foreground = AppBridge.Brush("AccentForegroundBrush");
