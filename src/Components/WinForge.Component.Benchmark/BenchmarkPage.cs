@@ -71,9 +71,9 @@ public sealed class BenchmarkPage : Page
     private SceneDefinition _scene = SceneCatalog.Default;
 
     private readonly ComboBox _apiCombo = new() { MinWidth = 220 };
+    // Estado de la escena elegida: las pestañas de escena lo manejan (no se muestra como combo).
     private readonly ComboBox _sceneCombo = new() { MinWidth = 220 };
-    private readonly ComboBox _styleCombo = new() { MinWidth = 220 };
-    private readonly TextBlock _styleText = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly List<(SceneDefinition Scene, Button Button, TextBlock Label)> _sceneTabs = new();
     private readonly TextBlock _sceneText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _adapterCombo = new() { MinWidth = 320 };
     private readonly ComboBox _presentationCombo = new() { MinWidth = 240 };
@@ -89,7 +89,7 @@ public sealed class BenchmarkPage : Page
     private readonly TextBlock _ambientOcclusionText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _resolutionText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     // ---- Diseño visual de la página (ver BenchmarkStyles.cs) ----
-    private BenchmarkUiStyle _style = BenchmarkUiStyles.Default;
+    private readonly BenchmarkUiStyle _style = BenchmarkUiStyles.Default;
     private readonly List<(StylePart Part, FrameworkElement Element)> _styled = new();
     private ScrollViewer? _scroll;
     private bool _loaded;
@@ -130,13 +130,9 @@ public sealed class BenchmarkPage : Page
     public BenchmarkPage()
     {
         _dispatcher = DispatcherQueue.GetForCurrentThread() ?? throw new InvalidOperationException("La página necesita un DispatcherQueue.");
-        _style = BenchmarkUiStyleStore.Load();
         RebuildLayout();
 
         _sceneCombo.SelectionChanged += (_, _) => SelectScene();
-        _styleCombo.SelectionChanged += (_, _) => SelectStyle();
-        _retranslate.Add(TranslateSceneOptions);
-        _retranslate.Add(TranslateStyleOptions);
 
         Loaded += (_, _) =>
         {
@@ -149,7 +145,6 @@ public sealed class BenchmarkPage : Page
             LoadPresentationOptions();
             LoadDurationOptions();
             LoadGraphicsOptions();
-            LoadStyleOptions();
             ApplyStyle();
             RefreshHistory();
         };
@@ -178,10 +173,8 @@ public sealed class BenchmarkPage : Page
     // =====================================================================
 
     /// <summary>
-    /// Rearma la página con el layout del diseño elegido. Se reutilizan los mismos controles (los
-    /// combos, los botones y los paneles de sensores/informe/historial son campos), así que no se
-    /// pierde lo elegido; los elementos viejos se desenganchan antes para que un control no quede
-    /// con dos padres. El color no se toca: sale de AppBridge.Brush y del tema de la app.
+    /// Arma la página (una vez): encabezado, pestañas de escena y el contenido debajo. Los
+    /// controles son campos, así que se reutilizan sin perder lo elegido.
     /// </summary>
     private void RebuildLayout()
     {
@@ -194,8 +187,6 @@ public sealed class BenchmarkPage : Page
 
         _styled.Clear();
         _retranslate.Clear();
-        _retranslate.Add(TranslateSceneOptions);
-        _retranslate.Add(TranslateStyleOptions);
 
         _scroll = new ScrollViewer
         {
@@ -251,136 +242,15 @@ public sealed class BenchmarkPage : Page
     }
 
     /// <summary>
-    /// Arma la página según el tipo de layout del diseño (ver BenchmarkStyles.cs). El orden y la
-    /// agrupación de las secciones cambian de verdad: columnas, pestañas, barra de mando, pasos,
-    /// ficha, mosaico o consola. Los colores salen siempre de AppBridge.Brush.
+    /// Arma la página: encabezado, pestañas de escena (cada pestaña elige la escena que se corre) y
+    /// debajo la configuración, los gráficos, el resultado y las corridas guardadas. Los colores
+    /// salen siempre de AppBridge.Brush.
     /// </summary>
     private StackPanel BuildMainPanel()
     {
         var panel = new StackPanel { Spacing = _style.PageSpacing, Margin = new Thickness(_style.PageMargin) };
         _styled.Add((StylePart.PagePanel, panel));
-
-        switch (_style.Kind)
-        {
-            case BenchmarkPageLayout.PanelDoble:
-                panel.Children.Add(BuildHeader());
-                panel.Children.Add(Card(BuildStyleRow()));
-                var panelGrid = TwoColumns(1, 1, 12);
-                var panelLeft = ColumnStack();
-                panelLeft.Children.Add(Card(BuildConfigurationContent()));
-                panelLeft.Children.Add(Card(BuildGraphicsContent()));
-                var panelRight = ColumnStack();
-                panelRight.Children.Add(Card(BuildReportContent()));
-                panelRight.Children.Add(Card(BuildHistoryContent()));
-                Grid.SetColumn(panelRight, 1);
-                panelGrid.Children.Add(panelLeft);
-                panelGrid.Children.Add(panelRight);
-                panel.Children.Add(panelGrid);
-                break;
-
-            case BenchmarkPageLayout.Pestanas:
-                BuildPestanas(panel);
-                break;
-
-            case BenchmarkPageLayout.BarraMando:
-                BuildBarraMando(panel);
-                break;
-
-            case BenchmarkPageLayout.Pasos:
-                panel.Children.Add(BuildHeader());
-                panel.Children.Add(Card(BuildStyleRow()));
-                panel.Children.Add(Step("01", Card(BuildConfigurationContent())));
-                panel.Children.Add(Step("02", Card(BuildGraphicsContent())));
-                panel.Children.Add(Step("03", Card(BuildReportContent())));
-                panel.Children.Add(Step("04", Card(BuildHistoryContent())));
-                break;
-
-            case BenchmarkPageLayout.Instrumentos:
-                panel.Children.Add(BuildHeader());
-                panel.Children.Add(Card(BuildReportContent()));
-                panel.Children.Add(Card(BuildConfigurationContent()));
-                panel.Children.Add(Card(BuildGraphicsContent()));
-                panel.Children.Add(Card(BuildHistoryContent()));
-                panel.Children.Add(Card(BuildStyleRow()));
-                break;
-
-            case BenchmarkPageLayout.Revista:
-                panel.Children.Add(BuildHeader());
-                var revGrid = TwoColumns(2, 1, 20);
-                var revLeft = ColumnStack();
-                revLeft.Children.Add(Card(BuildGraphicsContent()));
-                revLeft.Children.Add(Card(BuildReportContent()));
-                revLeft.Children.Add(Card(BuildHistoryContent()));
-                var revRight = ColumnStack();
-                revRight.Children.Add(Card(BuildConfigurationContent()));
-                revRight.Children.Add(Card(BuildStyleRow()));
-                Grid.SetColumn(revRight, 1);
-                revGrid.Children.Add(revLeft);
-                revGrid.Children.Add(revRight);
-                panel.Children.Add(revGrid);
-                break;
-
-            case BenchmarkPageLayout.Ficha:
-                panel.Children.Add(BuildHeader());
-                var ficha = new StackPanel { Spacing = _style.CardSpacing };
-                ficha.Children.Add(SectionTitle("Configuración"));
-                ficha.Children.Add(BuildConfigurationContent());
-                ficha.Children.Add(new Border
-                {
-                    Height = 1,
-                    Background = AppBridge.Brush("CardBorderBrush"),
-                    Margin = new Thickness(0, 6, 0, 6)
-                });
-                ficha.Children.Add(BuildGraphicsContent());
-                panel.Children.Add(Card(ficha));
-                panel.Children.Add(Card(BuildReportContent()));
-                panel.Children.Add(Card(BuildHistoryContent()));
-                panel.Children.Add(Card(BuildStyleRow()));
-                break;
-
-            case BenchmarkPageLayout.Mosaico:
-                panel.Children.Add(BuildHeader());
-                var mosaic = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
-                mosaic.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                mosaic.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                for (int i = 0; i < 3; i++) mosaic.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var mConfig = Card(BuildConfigurationContent());
-                Grid.SetRow(mConfig, 0); Grid.SetColumn(mConfig, 0);
-                var mGraphics = Card(BuildGraphicsContent());
-                Grid.SetRow(mGraphics, 0); Grid.SetColumn(mGraphics, 1);
-                var mReport = Card(BuildReportContent());
-                Grid.SetRow(mReport, 1); Grid.SetColumnSpan(mReport, 2);
-                var mHistory = Card(BuildHistoryContent());
-                Grid.SetRow(mHistory, 2); Grid.SetColumn(mHistory, 0);
-                var mStyle = Card(BuildStyleRow());
-                Grid.SetRow(mStyle, 2); Grid.SetColumn(mStyle, 1);
-                mosaic.Children.Add(mConfig);
-                mosaic.Children.Add(mGraphics);
-                mosaic.Children.Add(mReport);
-                mosaic.Children.Add(mHistory);
-                mosaic.Children.Add(mStyle);
-                panel.Children.Add(mosaic);
-                break;
-
-            case BenchmarkPageLayout.Consola:
-                panel.Children.Add(BuildHeader());
-                panel.Children.Add(Card(BuildReportContent()));
-                panel.Children.Add(Card(BuildGraphicsContent()));
-                panel.Children.Add(Card(BuildHistoryContent()));
-                panel.Children.Add(Card(BuildStyleRow()));
-                panel.Children.Add(Card(BuildConfigurationContent()));
-                break;
-
-            default:
-                panel.Children.Add(BuildHeader());
-                panel.Children.Add(BuildStyleRow());
-                panel.Children.Add(Card(BuildConfigurationContent()));
-                panel.Children.Add(Card(BuildGraphicsContent()));
-                panel.Children.Add(Card(BuildReportContent()));
-                panel.Children.Add(Card(BuildHistoryContent()));
-                break;
-        }
-
+        BuildPestanas(panel);
         return panel;
     }
 
@@ -409,198 +279,73 @@ public sealed class BenchmarkPage : Page
         return header;
     }
 
-    private static Grid TwoColumns(double leftStar, double rightStar, double gap)
-    {
-        var grid = new Grid { ColumnSpacing = gap };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(leftStar, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(rightStar, GridUnitType.Star) });
-        return grid;
-    }
-
-    private StackPanel ColumnStack() => new() { Spacing = _style.PageSpacing };
-
-    private StackPanel StackSections(params UIElement[] children)
-    {
-        var stack = new StackPanel { Spacing = _style.PageSpacing };
-        foreach (var child in children) stack.Children.Add(child);
-        return stack;
-    }
-
-    /// <summary>Una sección con su número grande al costado (layout Pasos).</summary>
-    private Grid Step(string number, FrameworkElement content)
-    {
-        var grid = new Grid { ColumnSpacing = 14 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var num = new TextBlock
-        {
-            Text = number,
-            FontSize = _style.SectionTitleSize + 16,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = AppBridge.Brush("AccentBrush"),
-            MinWidth = 54,
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        Grid.SetColumn(content, 1);
-        grid.Children.Add(num);
-        grid.Children.Add(content);
-        return grid;
-    }
-
-    /// <summary>Pestañas (layout Pestanas): un botón por pestaña y solo se ve el contenido elegido.</summary>
+    /// <summary>
+    /// Pestañas de ESCENA: una pestaña por escena del catálogo. La elegida es la que se corre; el
+    /// contenido (configuración, gráficos, resultado e historial) va debajo, en una sola columna.
+    /// Las escenas en desarrollo quedan deshabilitadas salvo en una build de desarrollo.
+    /// </summary>
     private void BuildPestanas(StackPanel panel)
     {
         panel.Children.Add(BuildHeader());
-        panel.Children.Add(Card(BuildStyleRow()));
 
+        _sceneTabs.Clear();
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var contents = new FrameworkElement[]
+        foreach (var scene in SceneCatalog.All)
         {
-            Card(BuildConfigurationContent()),
-            Card(BuildGraphicsContent()),
-            StackSections(Card(BuildReportContent()), Card(BuildHistoryContent()))
-        };
-        var keys = new[] { "Corrida", "Gráficos", "Resultados" };
-        var buttons = new List<Button>();
+            var tabScene = scene;
+            var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+            var button = new Button { Content = label };
+            button.Click += (_, _) => SelectByTag(_sceneCombo, tabScene.Id);
+            _styled.Add((StylePart.Button, button));
+            _sceneTabs.Add((tabScene, button, label));
+            tabs.Children.Add(button);
+        }
+        _retranslate.Add(TranslateSceneTabs);
+        panel.Children.Add(tabs);
 
-        void Select(int index)
+        _sceneText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, _sceneText));
+        panel.Children.Add(_sceneText);
+
+        panel.Children.Add(Card(BuildConfigurationContent()));
+        panel.Children.Add(Card(BuildGraphicsContent()));
+        panel.Children.Add(Card(BuildReportContent()));
+        panel.Children.Add(Card(BuildHistoryContent()));
+
+        ApplyStyle();
+        TranslateSceneTabs();
+    }
+
+    /// <summary>Traduce y actualiza las pestañas de escena (estado activo/deshabilitado).</summary>
+    private void TranslateSceneTabs()
+    {
+        foreach (var (scene, _, label) in _sceneTabs)
         {
-            for (int i = 0; i < contents.Length; i++)
-                contents[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
-            for (int i = 0; i < buttons.Count; i++)
+            label.Text = CanRunScene(scene)
+                ? AppBridge.T(scene.Name)
+                : AppBridge.T("{0} (en desarrollo)", AppBridge.T(scene.Name));
+        }
+        RefreshSceneTabState();
+    }
+
+    /// <summary>Marca la pestaña de la escena elegida y deshabilita las que no se pueden correr.</summary>
+    private void RefreshSceneTabState()
+    {
+        foreach (var (scene, button, label) in _sceneTabs)
+        {
+            button.IsEnabled = CanRunScene(scene);
+            bool active = string.Equals(scene.Id, _scene.Id, StringComparison.OrdinalIgnoreCase);
+            if (active)
             {
-                if (i == index)
-                {
-                    buttons[i].Background = AppBridge.Brush("AccentBrush");
-                    buttons[i].Foreground = AppBridge.Brush("AccentForegroundBrush");
-                }
-                else
-                {
-                    buttons[i].ClearValue(Control.BackgroundProperty);
-                    buttons[i].ClearValue(Control.ForegroundProperty);
-                }
+                button.Background = AppBridge.Brush("AccentBrush");
+                label.Foreground = AppBridge.Brush("AccentForegroundBrush");
+            }
+            else
+            {
+                button.ClearValue(Control.BackgroundProperty);
+                label.ClearValue(TextBlock.ForegroundProperty);
             }
         }
-
-        for (int i = 0; i < keys.Length; i++)
-        {
-            int index = i;
-            var button = new Button();
-            button.Click += (_, _) => Select(index);
-            buttons.Add(button);
-            tabs.Children.Add(button);
-            _styled.Add((StylePart.Button, button));
-        }
-        _retranslate.Add(() =>
-        {
-            for (int i = 0; i < keys.Length; i++) buttons[i].Content = AppBridge.T(keys[i]);
-        });
-
-        panel.Children.Add(tabs);
-        foreach (var content in contents) panel.Children.Add(content);
-        Select(0);
-    }
-
-    /// <summary>Barra de mando (layout BarraMando): lo esencial arriba y el resto en dos columnas.</summary>
-    private void BuildBarraMando(StackPanel panel)
-    {
-        panel.Children.Add(BuildHeader());
-
-        var fields = new Grid { ColumnSpacing = 12, RowSpacing = 8 };
-        for (int i = 0; i < 3; i++) fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        fields.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var apiField = Field("API gráfica", _apiCombo, "API gráfica",
-            "Con qué API de Windows se dibuja la escena: Direct3D 11, Direct3D 12, Vulkan u OpenGL. Las que no estén disponibles en este equipo aparecen deshabilitadas.");
-        var sceneField = Field("Escena", _sceneCombo, "Escena",
-            "El diorama que se dibuja mientras se mide. Cada escena tiene su propio peso (geometría, sombras, reflejos): dos corridas de escenas distintas no se comparan.");
-        var durationField = Field("Duración", _durationCombo, "Duración",
-            "Cuánto dura la MEDICIÓN después del calentamiento. Esc corta la corrida y el informe guarda lo medido hasta ahí.");
-        var adapterField = Field("Placa de video", _adapterCombo, "Placa de video",
-            "El adaptador con el que se dibuja. Automática usa la de más memoria: en un equipo con dos GPU (una integrada y una dedicada), conviene elegir la dedicada.");
-        var presentationField = Field("Presentación", _presentationCombo, "Presentación",
-            "Cómo se abre la escena: en ventana, en pantalla completa sin bordes o en pantalla completa exclusiva.");
-
-        Grid.SetColumn(apiField, 0); Grid.SetRow(apiField, 0);
-        Grid.SetColumn(sceneField, 1); Grid.SetRow(sceneField, 0);
-        Grid.SetColumn(durationField, 2); Grid.SetRow(durationField, 0);
-        Grid.SetColumn(adapterField, 0); Grid.SetRow(adapterField, 1);
-        Grid.SetColumn(presentationField, 1); Grid.SetRow(presentationField, 1);
-        fields.Children.Add(apiField);
-        fields.Children.Add(sceneField);
-        fields.Children.Add(durationField);
-        fields.Children.Add(adapterField);
-        fields.Children.Add(presentationField);
-
-        _apiAvailabilityText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-        _sceneText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-        _statusText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-        foreach (var hint in new[] { _apiAvailabilityText, _sceneText, _statusText })
-            _styled.Add((StylePart.Hint, hint));
-        _statusText.VerticalAlignment = VerticalAlignment.Center;
-        _retranslate.Add(() => { _startButton.Content = AppBridge.T("Iniciar corrida"); _stopButton.Content = AppBridge.T("Detener"); });
-
-        _startButton.Background = AppBridge.Brush("AccentBrush");
-        _startButton.Foreground = AppBridge.Brush("AccentForegroundBrush");
-        _styled.Add((StylePart.Button, _startButton));
-        _styled.Add((StylePart.Button, _stopButton));
-
-        var toolbar = new StackPanel { Spacing = _style.CardSpacing };
-        toolbar.Children.Add(fields);
-        var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        actionRow.Children.Add(_startButton);
-        actionRow.Children.Add(_stopButton);
-        actionRow.Children.Add(_statusText);
-        toolbar.Children.Add(actionRow);
-        toolbar.Children.Add(_apiAvailabilityText);
-        toolbar.Children.Add(_sceneText);
-        panel.Children.Add(Card(toolbar));
-
-        var grid = TwoColumns(1, 1, 12);
-        var left = ColumnStack();
-        left.Children.Add(Card(BuildGraphicsContent()));
-        var right = ColumnStack();
-        right.Children.Add(Card(BuildReportContent()));
-        right.Children.Add(Card(BuildHistoryContent()));
-        Grid.SetColumn(right, 1);
-        grid.Children.Add(left);
-        grid.Children.Add(right);
-        panel.Children.Add(grid);
-        panel.Children.Add(Card(BuildStyleRow()));
-    }
-
-    /// <summary>Un campo de la barra de mando: etiqueta arriba, control abajo.</summary>
-    private StackPanel Field(string labelKey, FrameworkElement control, string? helpTitle = null, string? helpText = null)
-    {
-        var stack = new StackPanel { Spacing = 4 };
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-        _retranslate.Add(() => label.Text = AppBridge.T(labelKey));
-        head.Children.Add(label);
-        if (helpText != null) head.Children.Add(InfoButton(helpTitle ?? labelKey, helpText));
-        stack.Children.Add(head);
-        stack.Children.Add(control);
-        _styled.Add((StylePart.RowLabel, label));
-        _styled.Add((StylePart.RowControl, control));
-        if (control is ComboBox combo) _styled.Add((StylePart.Combo, combo));
-        return stack;
-    }
-
-    /// <summary>
-    /// La fila del selector de DISEÑO: elige entre los 10 estilos visuales de la página (ver
-    /// <see cref="BenchmarkUiStyles"/>). No es una opción de la corrida: no se guarda en el informe
-    /// ni cambia lo que se mide, solo cómo se ve la página.
-    /// </summary>
-    private StackPanel BuildStyleRow()
-    {
-        var panel = new StackPanel { Spacing = 10 };
-        panel.Children.Add(Row("Diseño", _styleCombo, "Diseño",
-            "Cómo se ve la página del benchmark: tarjetas, tipografía y acomodo de las etiquetas. Cambia al instante y no afecta lo que se mide."));
-        _styleText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-        _styled.Add((StylePart.Hint, _styleText));
-        panel.Children.Add(Indented(_styleText));
-        return panel;
     }
 
     private StackPanel BuildConfigurationContent()
@@ -612,12 +357,6 @@ public sealed class BenchmarkPage : Page
         panel.Children.Add(apiRow);
         _styled.Add((StylePart.Hint, _apiAvailabilityText));
         panel.Children.Add(Indented(_apiAvailabilityText));
-
-        panel.Children.Add(Row("Escena", _sceneCombo, "Escena",
-            "El diorama que se dibuja mientras se mide. Cada escena tiene su propio peso (geometría, sombras, reflejos): dos corridas de escenas distintas no se comparan."));
-        _sceneText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-        _styled.Add((StylePart.Hint, _sceneText));
-        panel.Children.Add(Indented(_sceneText));
 
         panel.Children.Add(Row("Placa de video", _adapterCombo, "Placa de video",
             "El adaptador con el que se dibuja. Automática usa la de más memoria: en un equipo con dos GPU (una integrada y una dedicada), conviene elegir la dedicada."));
@@ -807,7 +546,7 @@ public sealed class BenchmarkPage : Page
             Margin = new Thickness(0, topMargin, 0, 0)
         };
         _styled.Add((StylePart.SectionTitle, title));
-        _retranslate.Add(() => title.Text = _style.Kind == BenchmarkPageLayout.Consola ? "› " + AppBridge.T(key) : AppBridge.T(key));
+        _retranslate.Add(() => title.Text = AppBridge.T(key));
         return title;
     }
 
@@ -927,53 +666,12 @@ public sealed class BenchmarkPage : Page
     }
 
     // =====================================================================
-    // Diseño visual (ver BenchmarkStyles.cs)
+    // Estilo visual de la página (ver BenchmarkStyles.cs)
     // =====================================================================
 
-    private void LoadStyleOptions()
-    {
-        _styleCombo.Items.Clear();
-        foreach (var style in BenchmarkUiStyles.All)
-            _styleCombo.Items.Add(new ComboBoxItem { Content = AppBridge.T(style.LabelKey), Tag = style });
-        TranslateStyleOptions();
-        SelectStyleItem(_style);
-        ApplyStyle();
-    }
-
-    private void TranslateStyleOptions()
-    {
-        foreach (var item in _styleCombo.Items.OfType<ComboBoxItem>())
-            if (item.Tag is BenchmarkUiStyle style) item.Content = AppBridge.T(style.LabelKey);
-        _styleText.Text = AppBridge.T(_style.DescriptionKey);
-    }
-
-    private void SelectStyleItem(BenchmarkUiStyle style)
-    {
-        foreach (var item in _styleCombo.Items.OfType<ComboBoxItem>())
-        {
-            if (item.Tag is BenchmarkUiStyle tag &&
-                string.Equals(tag.Id, style.Id, StringComparison.OrdinalIgnoreCase))
-            {
-                _styleCombo.SelectedItem = item;
-                return;
-            }
-        }
-    }
-
-    private void SelectStyle()
-    {
-        if (_styleCombo.SelectedItem is not ComboBoxItem { Tag: BenchmarkUiStyle next } ||
-            string.Equals(next.Id, _style.Id, StringComparison.OrdinalIgnoreCase)) return;
-
-        _style = next;
-        BenchmarkUiStyleStore.Save(next);
-        // Cada diseño tiene su propia estructura: se rearma la página con los mismos controles.
-        RebuildLayout();
-    }
-
     /// <summary>
-    /// Aplica el diseño elegido sobre los controles ya creados: no reconstruye la página, así que no
-    /// toca lo elegido en los combos ni pierde el foco. El color no se toca nunca: sigue saliendo de
+    /// Aplica el estilo sobre los controles ya creados: no reconstruye la página, así que no toca lo
+    /// elegido en los combos ni pierde el foco. El color no se toca nunca: sigue saliendo de
     /// <see cref="AppBridge.Brush"/> y por lo tanto del tema de la app.
     /// </summary>
     private void ApplyStyle()
@@ -1143,6 +841,7 @@ public sealed class BenchmarkPage : Page
             else
                 SelectByTag(_sceneCombo, SceneCatalog.Default.Id);
         }
+        RefreshSceneTabState();
     }
 
     private void SelectScene()
@@ -1156,6 +855,7 @@ public sealed class BenchmarkPage : Page
                 SelectByTag(_sceneCombo, SceneCatalog.Default.Id);
                 if (!_running)
                     SetStatus(AppBridge.T("Esta escena todavía está en desarrollo: por ahora solo se puede correr {0}.", AppBridge.T(SceneCatalog.Default.Name)), warning: true);
+                RefreshSceneTabState();
                 return;
             }
             if (!string.Equals(next.Id, _scene.Id, StringComparison.OrdinalIgnoreCase))
@@ -1172,6 +872,7 @@ public sealed class BenchmarkPage : Page
             }
         }
         _sceneText.Text = AppBridge.T(_scene.Description) + " " + AppBridge.T("El viaje es función del tiempo: dos corridas de la misma duración recorren exactamente el mismo escenario y se pueden comparar.");
+        RefreshSceneTabState();
     }
 
     private void LoadAdapterOptions()
