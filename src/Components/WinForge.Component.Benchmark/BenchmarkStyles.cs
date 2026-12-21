@@ -6,17 +6,44 @@ using WHPO.Core.Services.Interfaces;
 namespace WinForge.Component.Benchmark;
 
 /// <summary>
-/// Tokens visuales de UN diseño de la página del componente: radios, rellenos, tipografía y cómo se
-/// acomodan las etiquetas de cada opción. NO hay colores acá: todos los pinceles siguen saliendo de
+/// Cómo se ORDENA y se AGRUPA el contenido de la página. No es cosmética: cada tipo arma la página
+/// con otra estructura (columnas, pestañas, barra de mando, pasos…) y cambia dónde queda cada
+/// sección, no solo cuánto aire hay entre ellas.
+/// </summary>
+internal enum BenchmarkPageLayout
+{
+    /// <summary>Una columna con todas las tarjetas en el orden de siempre.</summary>
+    Clasico,
+    /// <summary>Dos columnas: configuración a la izquierda, en vivo y resultado a la derecha.</summary>
+    PanelDoble,
+    /// <summary>Pestañas: Corrida, Gráficos, En vivo y Resultados; se ve solo la elegida.</summary>
+    Pestanas,
+    /// <summary>Barra arriba con lo esencial y el botón de iniciar; abajo el resto en dos columnas.</summary>
+    BarraMando,
+    /// <summary>Secciones numeradas como un asistente: 01 configuración, 02 gráficos…</summary>
+    Pasos,
+    /// <summary>Primero las métricas en vivo; la configuración y los gráficos van después.</summary>
+    Instrumentos,
+    /// <summary>Encabezado editorial y dos columnas tipo artículo con tipografía con remates.</summary>
+    Revista,
+    /// <summary>Hoja de datos: métricas arriba y todas las opciones en una sola tabla densa.</summary>
+    Ficha,
+    /// <summary>Bloques de distinto tamaño: en vivo a todo lo ancho, configuración y gráficos lado a lado.</summary>
+    Mosaico,
+    /// <summary>Monoespaciada y con títulos ›; empieza por el estado en vivo y deja la configuración al final.</summary>
+    Consola
+}
+
+/// <summary>
+/// Tokens visuales de UN diseño de la página del componente: qué layout usa, qué sección va dónde,
+/// radios, rellenos y tipografía. NO hay colores acá: todos los pinceles siguen saliendo de
 /// <see cref="AppBridge.Brush"/>, así que cualquier diseño respeta el tema claro/oscuro de la app.
 /// </summary>
-/// <param name="Id">Id estable (el que se guarda en los ajustes).</param>
-/// <param name="LabelKey">Nombre visible (texto fuente, lo traduce el motor i18n).</param>
-/// <param name="DescriptionKey">Explicación corta del diseño, para la línea de abajo del desplegable.</param>
 internal sealed record BenchmarkUiStyle(
     string Id,
     string LabelKey,
     string DescriptionKey,
+    BenchmarkPageLayout Kind,
     double CardRadius,
     double ControlRadius,
     double CardPadding,
@@ -39,9 +66,9 @@ internal sealed record BenchmarkUiStyle(
     double ButtonPaddingY);
 
 /// <summary>
-/// Los 10 diseños de la página del benchmark. Son datos: la página los aplica sobre los mismos
-/// controles (no se reconstruye nada), así que cambiar de diseño no toca la configuración elegida,
-/// ni el idioma, ni una corrida en curso.
+/// Los 10 diseños de la página del benchmark. Cada uno tiene una ESTRUCTURA distinta: cambia el
+/// orden de las secciones, cómo se agrupan y cómo se acomodan las etiquetas. La página se rearma
+/// al cambiar de diseño con los mismos controles, así que no se pierde lo elegido ni el idioma.
 /// </summary>
 internal static class BenchmarkUiStyles
 {
@@ -51,74 +78,84 @@ internal static class BenchmarkUiStyles
     public static IReadOnlyList<BenchmarkUiStyle> All { get; } = new BenchmarkUiStyle[]
     {
         new("clasico", "Clásico",
-            "El diseño de siempre: tarjetas redondeadas, etiquetas a la izquierda y tipografía del sistema.",
+            "Una columna con todas las secciones en orden: configuración, gráficos, en vivo, resultado e historial. Etiquetas a la izquierda.",
+            BenchmarkPageLayout.Clasico,
             CardRadius: 10, ControlRadius: 6, CardPadding: 16, PageMargin: 24, PageSpacing: 14, CardSpacing: 10,
             LabelColumnWidth: 220, TitleSize: 18, SubtitleSize: 12, SectionTitleSize: 14, LiveValueSize: 26,
             LiveLabelSize: 12, BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 1,
             StackLabels: false, FontFamily: "", ButtonPaddingX: 16, ButtonPaddingY: 8),
 
-        new("compacto", "Compacto",
-            "Mismo orden que el clásico pero con menos aire: ideal para ventanas chicas. Todo entra de un vistazo.",
-            CardRadius: 6, ControlRadius: 4, CardPadding: 10, PageMargin: 12, PageSpacing: 8, CardSpacing: 6,
-            LabelColumnWidth: 170, TitleSize: 15, SubtitleSize: 11, SectionTitleSize: 12, LiveValueSize: 20,
-            LiveLabelSize: 11, BodySize: 11, HintSize: 11, RowLabelSize: 12, CardBorder: 1,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 10, ButtonPaddingY: 5),
-
-        new("amplio", "Amplio",
-            "Tarjetas grandes, muy redondeadas y con aire: se lee cómodo en monitores grandes.",
-            CardRadius: 18, ControlRadius: 10, CardPadding: 26, PageMargin: 34, PageSpacing: 24, CardSpacing: 16,
-            LabelColumnWidth: 280, TitleSize: 26, SubtitleSize: 14, SectionTitleSize: 18, LiveValueSize: 34,
-            LiveLabelSize: 13, BodySize: 14, HintSize: 13, RowLabelSize: 14, CardBorder: 1,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 20, ButtonPaddingY: 12),
-
-        new("plano", "Plano",
-            "Sin bordes ni esquinas: secciones lisas separadas solo por el espacio, al estilo de un panel moderno.",
-            CardRadius: 0, ControlRadius: 0, CardPadding: 12, PageMargin: 18, PageSpacing: 10, CardSpacing: 8,
-            LabelColumnWidth: 200, TitleSize: 17, SubtitleSize: 12, SectionTitleSize: 13, LiveValueSize: 24,
-            LiveLabelSize: 12, BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 0,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 14, ButtonPaddingY: 7),
-
-        new("contorno", "Contorno",
-            "Tarjetas casi rectas con borde marcado (2 px): look técnico y firme, sin rellenos visuales extra.",
-            CardRadius: 4, ControlRadius: 2, CardPadding: 14, PageMargin: 20, PageSpacing: 12, CardSpacing: 8,
-            LabelColumnWidth: 230, TitleSize: 19, SubtitleSize: 12, SectionTitleSize: 14, LiveValueSize: 26,
-            LiveLabelSize: 12, BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 2,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 14, ButtonPaddingY: 7),
-
-        new("terminal", "Terminal",
-            "Tipografía monoespaciada y esquinas rectas: se lee como un panel de diagnóstico.",
-            CardRadius: 0, ControlRadius: 0, CardPadding: 12, PageMargin: 16, PageSpacing: 8, CardSpacing: 6,
-            LabelColumnWidth: 200, TitleSize: 15, SubtitleSize: 11, SectionTitleSize: 12, LiveValueSize: 22,
+        new("panel", "Panel doble",
+            "Dos columnas fijas: a la izquierda se configura la corrida y se eligen los gráficos; a la derecha se ve el estado en vivo, el resultado y el historial.",
+            BenchmarkPageLayout.PanelDoble,
+            CardRadius: 8, ControlRadius: 5, CardPadding: 14, PageMargin: 20, PageSpacing: 12, CardSpacing: 8,
+            LabelColumnWidth: 150, TitleSize: 17, SubtitleSize: 12, SectionTitleSize: 13, LiveValueSize: 24,
             LiveLabelSize: 11, BodySize: 12, HintSize: 11, RowLabelSize: 12, CardBorder: 1,
-            StackLabels: false, FontFamily: "Cascadia Mono, Consolas", ButtonPaddingX: 10, ButtonPaddingY: 5),
+            StackLabels: true, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 6),
+
+        new("pestanas", "Pestañas",
+            "Cuatro pestañas arriba (Corrida, Gráficos, En vivo, Resultados): se ve solo la sección elegida, sin bajar por toda la página.",
+            BenchmarkPageLayout.Pestanas,
+            CardRadius: 8, ControlRadius: 6, CardPadding: 16, PageMargin: 22, PageSpacing: 12, CardSpacing: 10,
+            LabelColumnWidth: 200, TitleSize: 18, SubtitleSize: 12, SectionTitleSize: 14, LiveValueSize: 26,
+            LiveLabelSize: 12, BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 1,
+            StackLabels: false, FontFamily: "", ButtonPaddingX: 14, ButtonPaddingY: 7),
+
+        new("barra", "Barra de mando",
+            "Arriba, una barra con API, escena, duración, presentación y el botón de iniciar. Abajo, gráficos a la izquierda y en vivo con el resultado a la derecha.",
+            BenchmarkPageLayout.BarraMando,
+            CardRadius: 6, ControlRadius: 4, CardPadding: 12, PageMargin: 16, PageSpacing: 10, CardSpacing: 8,
+            LabelColumnWidth: 170, TitleSize: 16, SubtitleSize: 11, SectionTitleSize: 13, LiveValueSize: 22,
+            LiveLabelSize: 11, BodySize: 11, HintSize: 11, RowLabelSize: 11, CardBorder: 1,
+            StackLabels: false, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 6),
+
+        new("pasos", "Pasos",
+            "Secciones numeradas de arriba hacia abajo como un asistente: 01 configuración, 02 gráficos, 03 en vivo, 04 resultado y 05 historial, con el número grande al costado.",
+            BenchmarkPageLayout.Pasos,
+            CardRadius: 10, ControlRadius: 6, CardPadding: 16, PageMargin: 24, PageSpacing: 12, CardSpacing: 8,
+            LabelColumnWidth: 210, TitleSize: 18, SubtitleSize: 12, SectionTitleSize: 15, LiveValueSize: 28,
+            LiveLabelSize: 12, BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 1,
+            StackLabels: false, FontFamily: "", ButtonPaddingX: 14, ButtonPaddingY: 7),
+
+        new("instrumentos", "Instrumentos",
+            "Primero el tablero en vivo con los números grandes; después la configuración y los gráficos con las etiquetas arriba de cada control, y al final el resultado y el historial.",
+            BenchmarkPageLayout.Instrumentos,
+            CardRadius: 4, ControlRadius: 4, CardPadding: 16, PageMargin: 20, PageSpacing: 12, CardSpacing: 10,
+            LabelColumnWidth: 200, TitleSize: 17, SubtitleSize: 12, SectionTitleSize: 13, LiveValueSize: 34,
+            LiveLabelSize: 11, BodySize: 12, HintSize: 12, RowLabelSize: 12, CardBorder: 1,
+            StackLabels: true, FontFamily: "", ButtonPaddingX: 14, ButtonPaddingY: 7),
 
         new("revista", "Revista",
-            "Título grande con tipografía con remates, etiquetas arriba de cada control y mucho aire: portada de revista.",
-            CardRadius: 16, ControlRadius: 8, CardPadding: 24, PageMargin: 40, PageSpacing: 28, CardSpacing: 18,
-            LabelColumnWidth: 260, TitleSize: 34, SubtitleSize: 15, SectionTitleSize: 20, LiveValueSize: 40,
-            LiveLabelSize: 13, BodySize: 13, HintSize: 13, RowLabelSize: 13, CardBorder: 1,
-            StackLabels: true, FontFamily: "Georgia", ButtonPaddingX: 20, ButtonPaddingY: 10),
-
-        new("minimal", "Minimal",
-            "Lo justo: sin bordes, rellenos chicos y texto chico. La configuración ocupa casi toda la pantalla.",
-            CardRadius: 0, ControlRadius: 0, CardPadding: 6, PageMargin: 14, PageSpacing: 8, CardSpacing: 4,
-            LabelColumnWidth: 190, TitleSize: 16, SubtitleSize: 11, SectionTitleSize: 12, LiveValueSize: 22,
-            LiveLabelSize: 11, BodySize: 11, HintSize: 11, RowLabelSize: 11, CardBorder: 0,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 6),
+            "Encabezado grande con tipografía con remates y dos columnas tipo artículo: gráficos, resultado e historial a la izquierda; en vivo y configuración a la derecha.",
+            BenchmarkPageLayout.Revista,
+            CardRadius: 14, ControlRadius: 8, CardPadding: 22, PageMargin: 36, PageSpacing: 22, CardSpacing: 14,
+            LabelColumnWidth: 200, TitleSize: 38, SubtitleSize: 15, SectionTitleSize: 19, LiveValueSize: 36,
+            LiveLabelSize: 12, BodySize: 13, HintSize: 12, RowLabelSize: 12, CardBorder: 0,
+            StackLabels: true, FontFamily: "Georgia", ButtonPaddingX: 18, ButtonPaddingY: 9),
 
         new("ficha", "Ficha técnica",
-            "Columna de etiquetas ancha y filas apretadas: cada número del informe y cada opción quedan alineados como una ficha.",
-            CardRadius: 8, ControlRadius: 4, CardPadding: 14, PageMargin: 18, PageSpacing: 10, CardSpacing: 6,
-            LabelColumnWidth: 300, TitleSize: 17, SubtitleSize: 11, SectionTitleSize: 13, LiveValueSize: 24,
-            LiveLabelSize: 11, BodySize: 11, HintSize: 11, RowLabelSize: 12, CardBorder: 1,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 6),
+            "Hoja de datos: métricas en una franja arriba, y configuración y gráficos juntos en una sola tabla con etiquetas anchas, filas apretadas y filetes finos.",
+            BenchmarkPageLayout.Ficha,
+            CardRadius: 2, ControlRadius: 2, CardPadding: 14, PageMargin: 18, PageSpacing: 8, CardSpacing: 6,
+            LabelColumnWidth: 260, TitleSize: 18, SubtitleSize: 11, SectionTitleSize: 13, LiveValueSize: 24,
+            LiveLabelSize: 11, BodySize: 11, HintSize: 11, RowLabelSize: 12, CardBorder: 0,
+            StackLabels: false, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 5),
 
-        new("apilado", "Apilado",
-            "Etiquetas arriba de cada control, tarjetas angostas y compactas: todo se lee de arriba hacia abajo.",
-            CardRadius: 4, ControlRadius: 3, CardPadding: 10, PageMargin: 16, PageSpacing: 8, CardSpacing: 6,
-            LabelColumnWidth: 200, TitleSize: 16, SubtitleSize: 11, SectionTitleSize: 12, LiveValueSize: 22,
-            LiveLabelSize: 11, BodySize: 11, HintSize: 11, RowLabelSize: 11, CardBorder: 1,
-            StackLabels: true, FontFamily: "", ButtonPaddingX: 10, ButtonPaddingY: 5)
+        new("mosaico", "Mosaico",
+            "Bloques de distinto tamaño: en vivo ocupa todo el ancho arriba, configuración y gráficos van lado a lado, el resultado ocupa otra vez todo el ancho y el historial comparte fila con el selector de diseño.",
+            BenchmarkPageLayout.Mosaico,
+            CardRadius: 10, ControlRadius: 5, CardPadding: 14, PageMargin: 18, PageSpacing: 10, CardSpacing: 8,
+            LabelColumnWidth: 160, TitleSize: 17, SubtitleSize: 12, SectionTitleSize: 13, LiveValueSize: 28,
+            LiveLabelSize: 11, BodySize: 12, HintSize: 11, RowLabelSize: 12, CardBorder: 1,
+            StackLabels: true, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 6),
+
+        new("consola", "Consola",
+            "Monoespaciada, sin esquinas y con los títulos precedidos por ›. Empieza por el estado en vivo y el resultado, sigue con gráficos e historial, y deja la configuración y el diseño al final.",
+            BenchmarkPageLayout.Consola,
+            CardRadius: 0, ControlRadius: 0, CardPadding: 12, PageMargin: 16, PageSpacing: 8, CardSpacing: 6,
+            LabelColumnWidth: 190, TitleSize: 15, SubtitleSize: 11, SectionTitleSize: 12, LiveValueSize: 22,
+            LiveLabelSize: 11, BodySize: 12, HintSize: 11, RowLabelSize: 12, CardBorder: 1,
+            StackLabels: false, FontFamily: "Cascadia Mono, Consolas", ButtonPaddingX: 10, ButtonPaddingY: 5)
     };
 
     public static BenchmarkUiStyle Default => Find(DefaultId) ?? All[0];
