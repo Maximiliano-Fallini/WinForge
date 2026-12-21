@@ -135,6 +135,11 @@ public sealed partial class WorkshopPage : Page
     {
         base.OnNavigatedTo(e);
         I18n.LanguageChanged += OnLanguageChanged;
+        // Instalar o desinstalar desde el navbar (menú ⋮) o desde otra pantalla cambia el
+        // registro de componentes sin navegar: sin esta suscripción las cards quedaban
+        // viejas hasta salir y volver a entrar al Workshop.
+        _registry.Changed -= OnRegistryChanged;
+        _registry.Changed += OnRegistryChanged;
         RefreshInstalledRecords();
         RebuildSections();
 
@@ -149,6 +154,7 @@ public sealed partial class WorkshopPage : Page
     {
         base.OnNavigatedFrom(e);
         I18n.LanguageChanged -= OnLanguageChanged;
+        _registry.Changed -= OnRegistryChanged;
         // El feedback temporal no sobrevive a la navegación: al volver a la página
         // la card ya muestra solo el botón "Instalar" (nada de "Desinstalado").
         _flashTimer?.Stop();
@@ -158,6 +164,26 @@ public sealed partial class WorkshopPage : Page
 
     private void OnLanguageChanged()
     {
+        RebuildSections();
+    }
+
+    /// <summary>
+    /// El registro de componentes cambió (instalación o desinstalación desde el navbar o desde
+    /// otra pantalla): se releen los instalados y se rehacen las cards sin salir de la página.
+    /// Se despacha al hilo de UI porque el evento puede llegar desde otro hilo.
+    /// </summary>
+    private void OnRegistryChanged()
+    {
+        if (DispatcherQueue.HasThreadAccess)
+            RefreshFromRegistry();
+        else
+            DispatcherQueue.TryEnqueue(RefreshFromRegistry);
+    }
+
+    private void RefreshFromRegistry()
+    {
+        if (!IsLoaded) return;
+        RefreshInstalledRecords();
         RebuildSections();
     }
 
