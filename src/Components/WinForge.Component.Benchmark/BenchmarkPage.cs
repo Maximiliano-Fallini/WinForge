@@ -115,6 +115,11 @@ public sealed class BenchmarkPage : Page
     private readonly Button _openFolderButton = new();
     private readonly Button _deleteButton = new() { IsEnabled = false };
     private readonly Button _clearHistoryButton = new() { IsEnabled = false };
+    private readonly StackPanel _comparePanel = new() { Spacing = 8 };
+    private readonly TextBlock _compareStatus = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    private readonly Button _compareButton = new() { IsEnabled = false };
+    private readonly Button _compareClearButton = new() { IsEnabled = false };
+    private readonly HashSet<string> _compareSelection = new(StringComparer.OrdinalIgnoreCase);
 
     private BenchmarkReport? _lastReport;
     private CancellationTokenSource? _cancellation;
@@ -436,7 +441,6 @@ public sealed class BenchmarkPage : Page
             MinWidth = 54,
             VerticalAlignment = VerticalAlignment.Top
         };
-        ApplyFont(num, _style.FontFamily);
         Grid.SetColumn(content, 1);
         grid.Children.Add(num);
         grid.Children.Add(content);
@@ -739,14 +743,31 @@ public sealed class BenchmarkPage : Page
         var hint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         hint.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         _styled.Add((StylePart.Hint, hint));
-        _retranslate.Add(() => hint.Text = AppBridge.T("Cada corrida se guarda como un informe con la huella del equipo: dos informes solo se comparan si describen la misma máquina y la misma configuración."));
+        _retranslate.Add(() => hint.Text = AppBridge.T("Cada corrida se guarda sola como un informe con la huella del equipo. Marcá dos o más corridas para comparar sus resultados."));
         panel.Children.Add(SectionTitle("Corridas guardadas"));
         panel.Children.Add(hint);
         panel.Children.Add(_historyPanel);
 
+        var compareRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        _styled.Add((StylePart.Button, _compareButton));
+        _styled.Add((StylePart.Button, _compareClearButton));
+        _compareButton.Click += (_, _) => BuildCompare();
+        _compareClearButton.Click += (_, _) => { _compareSelection.Clear(); RefreshHistory(); };
+        compareRow.Children.Add(_compareButton);
+        compareRow.Children.Add(_compareClearButton);
+        panel.Children.Add(compareRow);
+
+        _compareStatus.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        _styled.Add((StylePart.Hint, _compareStatus));
+        panel.Children.Add(_compareStatus);
+        panel.Children.Add(_comparePanel);
+
         _styled.Add((StylePart.Button, _clearHistoryButton));
         _retranslate.Add(() => _clearHistoryButton.Content = AppBridge.T("Borrar todos los informes"));
         panel.Children.Add(_clearHistoryButton);
+
+        // El historial se refresca también al cambiar de idioma y de diseño.
+        _retranslate.Add(RefreshHistory);
         return panel;
     }
 
@@ -787,7 +808,6 @@ public sealed class BenchmarkPage : Page
         };
         _styled.Add((StylePart.SectionTitle, title));
         _retranslate.Add(() => title.Text = _style.Kind == BenchmarkPageLayout.Consola ? "› " + AppBridge.T(key) : AppBridge.T(key));
-        ApplyFont(title, _style.FontFamily);
         return title;
     }
 
@@ -971,11 +991,9 @@ public sealed class BenchmarkPage : Page
                     break;
                 case StylePart.Title when element is TextBlock title:
                     title.FontSize = _style.TitleSize;
-                    ApplyFont(title, _style.FontFamily);
                     break;
                 case StylePart.Subtitle when element is TextBlock subtitle:
                     subtitle.FontSize = _style.SubtitleSize;
-                    ApplyFont(subtitle, _style.FontFamily);
                     break;
                 case StylePart.Card when element is Border card:
                     card.CornerRadius = new CornerRadius(_style.CardRadius);
@@ -985,7 +1003,6 @@ public sealed class BenchmarkPage : Page
                     break;
                 case StylePart.SectionTitle when element is TextBlock sectionTitle:
                     sectionTitle.FontSize = _style.SectionTitleSize;
-                    ApplyFont(sectionTitle, _style.FontFamily);
                     break;
                 case StylePart.Row when element is Grid row && row.Children.Count >= 2:
                     var labelCell = (FrameworkElement)row.Children[0];
@@ -1014,7 +1031,6 @@ public sealed class BenchmarkPage : Page
                     break;
                 case StylePart.RowLabel when element is TextBlock rowLabel:
                     rowLabel.FontSize = _style.RowLabelSize;
-                    ApplyFont(rowLabel, _style.FontFamily);
                     break;
                 case StylePart.Indented when element is StackPanel indented:
                     indented.Margin = _style.StackLabels
@@ -1023,41 +1039,17 @@ public sealed class BenchmarkPage : Page
                     break;
                 case StylePart.Hint when element is TextBlock hint:
                     hint.FontSize = _style.HintSize;
-                    ApplyFont(hint, _style.FontFamily);
                     break;
                 case StylePart.Button when element is Button button:
                     button.CornerRadius = new CornerRadius(_style.ControlRadius);
                     button.Padding = new Thickness(_style.ButtonPaddingX, _style.ButtonPaddingY, _style.ButtonPaddingX, _style.ButtonPaddingY);
                     button.FontSize = _style.BodySize + 1;
-                    ApplyFont(button, _style.FontFamily);
                     break;
                 case StylePart.Combo when element is ComboBox combo:
                     combo.CornerRadius = new CornerRadius(_style.ControlRadius);
                     combo.FontSize = _style.BodySize + 1;
-                    ApplyFont(combo, _style.FontFamily);
                     break;
             }
-        }
-    }
-
-    /// <summary>Aplica la tipografía del diseño. Vacía = la del sistema (se limpia el valor local).</summary>
-    private static void ApplyFont(FrameworkElement element, string family)
-    {
-        bool useDefault = string.IsNullOrEmpty(family);
-        switch (element)
-        {
-            case TextBlock block when useDefault:
-                block.ClearValue(TextBlock.FontFamilyProperty);
-                break;
-            case TextBlock block:
-                block.FontFamily = new FontFamily(family);
-                break;
-            case Control control when useDefault:
-                control.ClearValue(Control.FontFamilyProperty);
-                break;
-            case Control control:
-                control.FontFamily = new FontFamily(family);
-                break;
         }
     }
 
@@ -1587,6 +1579,7 @@ public sealed class BenchmarkPage : Page
             ComponentVersion = new BenchmarkComponent().Version,
             AppVersion = AppBridge.AppVersion,
             SensorProvider = AppBridge.ReadSensors,
+            ParkingProvider = AppBridge.ReadCoreParking,
             Fingerprint = fingerprint
         };
 
@@ -1624,6 +1617,9 @@ public sealed class BenchmarkPage : Page
 
             var result = await Task.Run(() => SceneHost.Run(request, null, token), token).ConfigureAwait(true);
             _lastReport = result;
+            // Autoguardado: el informe va al disco apenas termina la corrida (también si se cortó),
+            // sin esperar a que el usuario toque nada.
+            EnsureReportSaved(result);
             BuildReport(result);
             SetStatus(result.Completed
                     ? AppBridge.T("Corrida completa: el informe quedó guardado en la carpeta de informes.")
@@ -1718,15 +1714,7 @@ public sealed class BenchmarkPage : Page
         // Al terminar la corrida el informe queda en disco para poder compararlo después. Solo la
         // PRIMERA vez: esto también se llama al cambiar de idioma (para retraducir los rótulos) y
         // guardar de nuevo dejaba un informe duplicado por cada cambio de idioma.
-        if (string.IsNullOrEmpty(report.FileName))
-        {
-            try
-            {
-                report.Save();
-                BenchmarkStore.Trim();
-            }
-            catch { /* si no se pudo guardar, el informe igual está en pantalla */ }
-        }
+        EnsureReportSaved(report);
 
         _copyButton.IsEnabled = true;
         _deleteButton.IsEnabled = true;
@@ -1750,11 +1738,7 @@ public sealed class BenchmarkPage : Page
         // La sincronización vertical se nombra SOLO si se usó: la página no la ofrece —un benchmark se
         // corre sin vsync— y un renglón que dijera siempre "sin sincronización vertical" sería ruido. La
         // enciende únicamente el probador headless, y ahí sí importa que el informe lo deje anotado.
-        AddReportRow("Gráficos", AppBridge.T("{0} · {1} · {2}{3}",
-            report.Shadows ? AppBridge.T("sombras {0}²", report.ShadowMapSize) : AppBridge.T("sin sombras"),
-            report.Environment ? AppBridge.T("entorno HDRI") : AppBridge.T("cielo procedural"),
-            report.AmbientOcclusion ? AppBridge.T("oclusión ambiental") : AppBridge.T("sin oclusión ambiental"),
-            report.VSync ? AppBridge.T(" · con sincronización vertical") : ""));
+        AddReportRow("Gráficos", GraphicsText(report));
         // El preset va en su propio renglón, cuando existe: es lo que deja ver de un vistazo si dos
         // corridas se configuraron igual. Un informe guardado antes de que existiera el dato no inventa
         // un preset (el detalle de las perillas está igual en el renglón de arriba).
@@ -1807,6 +1791,12 @@ public sealed class BenchmarkPage : Page
             AddReportRow("Sensores", AppBridge.T("sin datos: no se pudieron leer los sensores del equipo en esta corrida"));
         }
 
+        // Core parking: solo se muestra si esta corrida lo buscó (los informes viejos no lo tienen).
+        if (report.CoreParking != null && report.CoreParking.Checked)
+        {
+            AddReportRow("Core parking", ParkingText(report), warning: report.CoreParking.Detected);
+        }
+
         _warningsPanel.Children.Clear();
         if (report.Warnings.Count > 0)
         {
@@ -1849,7 +1839,7 @@ public sealed class BenchmarkPage : Page
             : AppBridge.T("{0:F1} s fuera de los números (compilado de shaders, subida de geometría y caches del driver)", seconds);
     }
 
-    private void AddReportRow(string labelKey, string value)
+    private void AddReportRow(string labelKey, string value, bool warning = false)
     {
         var grid = new Grid { ColumnSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_style.LabelColumnWidth) });
@@ -1858,6 +1848,7 @@ public sealed class BenchmarkPage : Page
         label.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         var valueText = Text(value);
         valueText.IsTextSelectionEnabled = true;
+        if (warning) valueText.Foreground = AppBridge.Brush("WarningBrush");
         Grid.SetColumn(label, 0);
         Grid.SetColumn(valueText, 1);
         grid.Children.Add(label);
@@ -1865,12 +1856,40 @@ public sealed class BenchmarkPage : Page
         _reportPanel.Children.Add(grid);
     }
 
-    private TextBlock Text(string text)
+    /// <summary>Resumen de la configuración gráfica de un informe, igual en el resultado y en la comparación.</summary>
+    private static string GraphicsText(BenchmarkReport report) => AppBridge.T("{0} · {1} · {2}{3}",
+        report.Shadows ? AppBridge.T("sombras {0}²", report.ShadowMapSize) : AppBridge.T("sin sombras"),
+        report.Environment ? AppBridge.T("entorno HDRI") : AppBridge.T("cielo procedural"),
+        report.AmbientOcclusion ? AppBridge.T("oclusión ambiental") : AppBridge.T("sin oclusión ambiental"),
+        report.VSync ? AppBridge.T(" · con sincronización vertical") : "");
+
+    /// <summary>Guarda el informe una sola vez (si ya tiene archivo, no hace nada) y recorta el historial.</summary>
+    private static void EnsureReportSaved(BenchmarkReport report)
     {
-        var block = new TextBlock { FontSize = _style.BodySize, TextWrapping = TextWrapping.Wrap, Text = text };
-        ApplyFont(block, _style.FontFamily);
-        return block;
+        if (!string.IsNullOrEmpty(report.FileName)) return;
+        try
+        {
+            report.Save();
+            BenchmarkStore.Trim();
+        }
+        catch { /* si no se pudo guardar, el informe igual está en pantalla */ }
     }
+
+    /// <summary>Texto de core parking para el resultado y la comparación.</summary>
+    private static string ParkingText(BenchmarkReport report)
+    {
+        var parking = report.CoreParking;
+        if (parking == null || !parking.Checked)
+            return AppBridge.T("sin datos en este informe (corrida anterior a la detección)");
+        if (!parking.Available || parking.Samples == 0)
+            return AppBridge.T("sin datos: no se pudo leer el estado de parking de los núcleos");
+        if (parking.Detected)
+            return AppBridge.T("detectado: hasta {0} de {1} procesadores lógicos estacionados · promedio {2:F1} · en {3:F0} % de las muestras",
+                parking.MaxParked, parking.LogicalProcessors, parking.AverageParked, parking.ParkedSamplesPercent);
+        return AppBridge.T("no detectado: los {0} procesadores lógicos estuvieron activos", parking.LogicalProcessors);
+    }
+
+    private TextBlock Text(string text) => new() { FontSize = _style.BodySize, TextWrapping = TextWrapping.Wrap, Text = text };
 
     private void CopyReport()
     {
@@ -1977,8 +1996,21 @@ public sealed class BenchmarkPage : Page
     private void RefreshHistory()
     {
         _historyPanel.Children.Clear();
-        var files = BenchmarkStore.ListRecent(5);
+        _comparePanel.Children.Clear();
+        _comparePanel.Visibility = Visibility.Collapsed;
+        _compareStatus.Visibility = Visibility.Collapsed;
+        _compareStatus.Text = "";
+
+        var files = BenchmarkStore.ListRecent(20);
         _clearHistoryButton.IsEnabled = files.Count > 0;
+
+        // Lo que ya no está en disco no puede seguir marcado para comparar.
+        _compareSelection.RemoveWhere(path => !files.Contains(path, StringComparer.OrdinalIgnoreCase));
+        _compareButton.Content = AppBridge.T("Comparar seleccionadas ({0})", _compareSelection.Count);
+        _compareButton.IsEnabled = _compareSelection.Count >= 2;
+        _compareClearButton.Content = AppBridge.T("Quitar selección");
+        _compareClearButton.IsEnabled = _compareSelection.Count > 0;
+
         if (files.Count == 0)
         {
             var empty = Text(AppBridge.T("No hay informes guardados todavía."));
@@ -1991,17 +2023,235 @@ public sealed class BenchmarkPage : Page
         {
             var report = BenchmarkStore.Load(file);
             if (report == null) continue;
-            var stats = report.Stats;
-            var line = Text(AppBridge.T("{0} · {1} · {2} · {3:F0} FPS mediana · GPU {4:F2} ms · {5}",
-                report.Timestamp.ToString("dd/MM HH:mm"),
-                AppBridge.T(report.SceneName),
-                report.Backend,
-                stats.MedianFps,
-                stats.GpuMedianMs,
-                report.Completed ? AppBridge.T("completa") : AppBridge.T("cortada")));
-            line.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-            _historyPanel.Children.Add(line);
+            _historyPanel.Children.Add(BuildHistoryRow(file, report));
         }
+
+        // Si ya había corridas marcadas, la tabla se vuelve a armar con lo que sigue en disco.
+        if (_compareSelection.Count >= 2) BuildCompare();
+    }
+
+    /// <summary>
+    /// Una corrida guardada: casilla para comparar, resumen, y los botones para verla en el
+    /// resultado o borrarla del disco. Los botones no usan el pincel de acento: son acciones
+    /// secundarias y siguen el estilo del diseño actual.
+    /// </summary>
+    private Grid BuildHistoryRow(string path, BenchmarkReport report)
+    {
+        var stats = report.Stats;
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var check = new CheckBox
+        {
+            IsChecked = _compareSelection.Contains(path),
+            MinWidth = 0,
+            Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToolTipService.SetToolTip(check, AppBridge.T("Marcar para comparar"));
+        check.Checked += (_, _) => { _compareSelection.Add(path); UpdateCompareUi(); };
+        check.Unchecked += (_, _) => { _compareSelection.Remove(path); UpdateCompareUi(); };
+
+        string summary = AppBridge.T("{0} · {1} · {2} · {3:F0} FPS mediana · GPU {4:F2} ms · {5}",
+            report.Timestamp.ToString("dd/MM HH:mm"),
+            AppBridge.T(report.SceneName),
+            report.Backend,
+            stats.MedianFps,
+            stats.GpuMedianMs,
+            report.Completed ? AppBridge.T("completa") : AppBridge.T("cortada"));
+        if (report.CoreParking != null && report.CoreParking.Detected)
+            summary += " · " + AppBridge.T("core parking detectado ({0}/{1})", report.CoreParking.MaxParked, report.CoreParking.LogicalProcessors);
+        var line = Text(summary);
+        line.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        line.VerticalAlignment = VerticalAlignment.Center;
+
+        var view = HistoryButton("Ver");
+        view.Click += (_, _) => ViewSavedReport(path);
+        var delete = HistoryButton("Borrar");
+        delete.Click += (_, _) => DeleteSavedReport(path);
+
+        Grid.SetColumn(check, 0);
+        Grid.SetColumn(line, 1);
+        Grid.SetColumn(view, 2);
+        Grid.SetColumn(delete, 3);
+        grid.Children.Add(check);
+        grid.Children.Add(line);
+        grid.Children.Add(view);
+        grid.Children.Add(delete);
+        return grid;
+    }
+
+    private Button HistoryButton(string labelKey)
+    {
+        var button = new Button
+        {
+            Content = AppBridge.T(labelKey),
+            CornerRadius = new CornerRadius(_style.ControlRadius),
+            Padding = new Thickness(_style.ButtonPaddingX, _style.ButtonPaddingY, _style.ButtonPaddingX, _style.ButtonPaddingY),
+            FontSize = _style.BodySize,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        return button;
+    }
+
+    /// <summary>Muestra en el resultado una corrida guardada (sin volver a guardarla).</summary>
+    private void ViewSavedReport(string path)
+    {
+        var report = BenchmarkStore.Load(path);
+        if (report == null)
+        {
+            SetStatus(AppBridge.T("No se pudo leer el informe guardado."), warning: true);
+            return;
+        }
+        _lastReport = report;
+        BuildReport(report);
+        SetStatus(AppBridge.T("Mostrando un informe guardado del {0}.", report.Timestamp.ToString("dd/MM/yyyy HH:mm")), warning: false);
+    }
+
+    /// <summary>Borra una corrida guardada del disco y refresca el historial.</summary>
+    private void DeleteSavedReport(string path)
+    {
+        bool ok = BenchmarkStore.Delete(path);
+        if (ok)
+        {
+            _compareSelection.Remove(path);
+            if (_lastReport != null && string.Equals(_lastReport.FileName, System.IO.Path.GetFileName(path), StringComparison.OrdinalIgnoreCase))
+                ClearReport();
+        }
+        RefreshHistory();
+        SetStatus(ok ? AppBridge.T("Informe borrado.") : AppBridge.T("No se pudo borrar el informe."), warning: !ok);
+    }
+
+    private void UpdateCompareUi()
+    {
+        _compareButton.Content = AppBridge.T("Comparar seleccionadas ({0})", _compareSelection.Count);
+        _compareButton.IsEnabled = _compareSelection.Count >= 2;
+        _compareClearButton.IsEnabled = _compareSelection.Count > 0;
+        if (_compareSelection.Count >= 2)
+        {
+            BuildCompare();
+        }
+        else
+        {
+            _comparePanel.Children.Clear();
+            _comparePanel.Visibility = Visibility.Collapsed;
+            _compareStatus.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    /// Compara las corridas marcadas en una tabla: una columna por corrida y un renglón por
+    /// métrica. Si difieren en escena, API o configuración, lo dice arriba en vez de esconderlo:
+    /// dos corridas con distinta configuración no describen la misma escena.
+    /// </summary>
+    private void BuildCompare()
+    {
+        var reports = new List<BenchmarkReport>();
+        foreach (var file in BenchmarkStore.ListRecent(20))
+        {
+            if (!_compareSelection.Contains(file)) continue;
+            var report = BenchmarkStore.Load(file);
+            if (report != null) reports.Add(report);
+        }
+
+        _comparePanel.Children.Clear();
+        if (reports.Count < 2)
+        {
+            _comparePanel.Visibility = Visibility.Collapsed;
+            _compareStatus.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        string? mismatch = ComparableMismatch(reports);
+        _compareStatus.Text = mismatch == null
+            ? AppBridge.T("Las corridas describen la misma escena, API y configuración: se pueden comparar.")
+            : AppBridge.T("No son comparables del todo: difieren en {0}.", mismatch);
+        _compareStatus.Foreground = AppBridge.Brush(mismatch == null ? "TextFillColorSecondaryBrush" : "WarningBrush");
+        _compareStatus.Visibility = Visibility.Visible;
+        _comparePanel.Visibility = Visibility.Visible;
+
+        var title = Text(AppBridge.T("Comparación de corridas"));
+        title.FontWeight = FontWeights.SemiBold;
+        _comparePanel.Children.Add(title);
+
+        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 2 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_style.LabelColumnWidth) });
+        for (int i = 0; i < reports.Count; i++)
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        int row = 0;
+
+        void AddRow(string labelKey, Func<BenchmarkReport, string> value, Func<BenchmarkReport, double>? metric = null)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = Text(AppBridge.T(labelKey));
+            label.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+            Grid.SetRow(label, row);
+            Grid.SetColumn(label, 0);
+            grid.Children.Add(label);
+            for (int i = 0; i < reports.Count; i++)
+            {
+                string text = value(reports[i]);
+                // La diferencia numérica se mide contra la primera corrida marcada: dice de un
+                // vistazo cuánto mejor o peor quedó cada una.
+                if (metric != null && i > 0) text += " " + AppBridge.T("({0:+0.0;-0.0;0.0})", metric(reports[i]) - metric(reports[0]));
+                var cell = Text(text);
+                cell.IsTextSelectionEnabled = true;
+                Grid.SetRow(cell, row);
+                Grid.SetColumn(cell, i + 1);
+                grid.Children.Add(cell);
+            }
+            row++;
+        }
+
+        AddRow("Fecha", r => r.Timestamp.ToString("dd/MM/yyyy HH:mm"));
+        AddRow("Estado", r => r.Completed ? AppBridge.T("completa") : AppBridge.T("cortada"));
+        AddRow("Escena", r => AppBridge.T(r.SceneName));
+        AddRow("API gráfica", r => r.Backend);
+        AddRow("Resolución", r => $"{r.Width}×{r.Height}");
+        AddRow("Presentación", r => AppBridge.T(r.Presentation));
+        AddRow("Gráficos", GraphicsText);
+        AddRow("Preset gráfico", r => string.IsNullOrWhiteSpace(r.GraphicsPreset) ? "—" : AppBridge.T(r.GraphicsPreset));
+        AddRow("FPS promedio", r => $"{r.Stats.AverageFps:F1}", r => r.Stats.AverageFps);
+        AddRow("FPS mediana", r => $"{r.Stats.MedianFps:F1}", r => r.Stats.MedianFps);
+        AddRow("1% low / 0.1% low", r => $"{r.Stats.Low1Fps:F1} / {r.Stats.Low01Fps:F1}", r => r.Stats.Low1Fps);
+        AddRow("Frame mediana (ms)", r => $"{r.Stats.MedianFrameMs:F3}");
+        AddRow("Frame p99 (ms)", r => $"{r.Stats.P99FrameMs:F3}");
+        AddRow("Frame peor (ms)", r => $"{r.Stats.WorstFrameMs:F3}");
+        AddRow("Hitches", r => r.Stats.Hitches.ToString());
+        AddRow("GPU por frame (ms)", r => r.Stats.GpuSamples > 0 ? $"{r.Stats.GpuMedianMs:F3}" : AppBridge.T("sin datos"));
+        AddRow("CPU por frame (ms)", r => $"{r.Stats.CpuMedianMs:F3}");
+        AddRow("Límite detectado", r => AppBridge.T(r.Stats.LimitingFactor));
+        AddRow("GPU temp media (°C)", r => r.Sensors.HasData ? $"{r.Sensors.GpuTemperatureAverageCelsius:F0}" : "—");
+        AddRow("CPU temp media (°C)", r => r.Sensors.HasData ? $"{r.Sensors.CpuTemperatureAverageCelsius:F0}" : "—");
+        AddRow("Core parking", ParkingText);
+
+        _comparePanel.Children.Add(grid);
+    }
+
+    /// <summary>Qué difiere entre las corridas marcadas (null si se pueden comparar de verdad).</summary>
+    private static string? ComparableMismatch(IReadOnlyList<BenchmarkReport> reports)
+    {
+        var first = reports[0];
+        var parts = new List<string>();
+        bool Any(Func<BenchmarkReport, BenchmarkReport, bool> different)
+        {
+            for (int i = 1; i < reports.Count; i++)
+                if (different(first, reports[i])) return true;
+            return false;
+        }
+
+        if (Any((a, b) => !string.Equals(a.SceneId, b.SceneId, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("escena"));
+        if (Any((a, b) => !string.Equals(a.Backend, b.Backend, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("API gráfica"));
+        if (Any((a, b) => a.Width != b.Width || a.Height != b.Height)) parts.Add(AppBridge.T("resolución"));
+        if (Any((a, b) => !string.Equals(a.Presentation, b.Presentation, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("presentación"));
+        if (Any((a, b) => a.Shadows != b.Shadows || a.ShadowMapSize != b.ShadowMapSize)) parts.Add(AppBridge.T("sombras"));
+        if (Any((a, b) => a.Environment != b.Environment)) parts.Add(AppBridge.T("iluminación global"));
+        if (Any((a, b) => a.AmbientOcclusion != b.AmbientOcclusion)) parts.Add(AppBridge.T("oclusión ambiental"));
+        if (Any((a, b) => a.VSync != b.VSync)) parts.Add(AppBridge.T("sincronización vertical"));
+        return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 
 }

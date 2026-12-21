@@ -265,6 +265,18 @@ internal static class AppBridge
         catch { return false; }
     }
 
+    /// <summary>
+    /// Estado real de core parking por procesador lógico (true = estacionado), o null si el
+    /// contador del sistema no está disponible. Es la misma fuente que usa la pestaña Núcleos.
+    /// </summary>
+    public static bool[]? ReadCoreParking()
+    {
+        var systemInfo = GetService<ISystemInfoService>();
+        if (systemInfo == null) return null;
+        try { return systemInfo.GetCpuCoreParkedStatus(); }
+        catch { return null; }
+    }
+
     /// <summary>Apaga el muestreo solo si lo arrancamos nosotros.</summary>
     public static void StopMetricsIfWeStarted()
     {

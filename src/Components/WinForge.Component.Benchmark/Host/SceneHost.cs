@@ -78,6 +78,9 @@ internal static class SceneHost
         /// <summary>Lee una muestra de sensores de la app (null si no hay fuente disponible).</summary>
         public Func<SensorSample?>? SensorProvider { get; init; }
 
+        /// <summary>Lee el estado de core parking por procesador lógico (null si no hay fuente).</summary>
+        public Func<bool[]?>? ParkingProvider { get; init; }
+
         /// <summary>Huella del equipo (CPU, GPU, RAM, SO…).</summary>
         public Dictionary<string, string> Fingerprint { get; init; } = new();
     }
@@ -197,6 +200,7 @@ internal static class SceneHost
             Shadows = request.Graphics.Shadows,
             ShadowMapSize = request.Graphics.ShadowMapSize,
             Environment = request.Graphics.Environment,
+            AmbientOcclusion = request.Graphics.AmbientOcclusion,
             GraphicsPreset = request.GraphicsPreset,
             DurationSeconds = request.DurationSeconds,
             WarmupSeconds = request.WarmupSeconds
@@ -401,7 +405,9 @@ internal static class SceneHost
             // la corrida (si arranca más tarde, la corrida se estira).
             var clock = Stopwatch.StartNew();
             double lastPresent = 0;
-            double progressTimer = -0.25, hudTimer = -0.25, sensorTimer = -0.25, titleTimer = -0.25;
+            double progressTimer = -0.25, hudTimer = -0.25, sensorTimer = -0.25, titleTimer = -0.25, parkingTimer = -0.25;
+            var parkingSamples = new List<bool[]>();
+            bool parkingChecked = request.ParkingProvider != null;
             int frame = 0;
             int presentedFrames = 0;    // frames presentados desde que arrancó el bucle (calentamiento incluido)
             int warmupFrames = 0;       // frames descartados antes de medir
@@ -499,6 +505,17 @@ internal static class SceneHost
                     }
                 }
 
+                if (request.ParkingProvider != null && presentTime - parkingTimer >= 0.25)
+                {
+                    parkingTimer = presentTime;
+                    try
+                    {
+                        var parked = request.ParkingProvider();
+                        if (parked != null) parkingSamples.Add(parked);
+                    }
+                    catch { }
+                }
+
                 if (hud != null && presentTime - hudTimer >= 0.25)
                 {
                     hudTimer = presentTime;
@@ -567,6 +584,21 @@ internal static class SceneHost
             // la verificación estadística, que sí prueba el recorte explícito).
             report.Stats = FrameStats.Compute(samples, request.Scene.FrameBudgetMs, 0);
             report.Sensors = SensorSummary.Compute(sensorSamples);
+            report.CoreParking = CoreParkingSummary.Compute(parkingSamples, parkingChecked);
+
+            if (parkingChecked)
+            {
+                if (!report.CoreParking.Available)
+                {
+                    report.Warnings.Add(BenchmarkNote.Of("No se pudo leer el estado de core parking del sistema: el informe no puede decir si había núcleos estacionados."));
+                }
+                else if (report.CoreParking.Detected)
+                {
+                    report.Warnings.Add(BenchmarkNote.Of(
+                        "Se detectó core parking durante la corrida: hasta {0} de {1} procesadores lógicos estacionados. Windows apagó núcleos que la escena podría usar.",
+                        report.CoreParking.MaxParked.ToString(), report.CoreParking.LogicalProcessors.ToString()));
+                }
+            }
 
             if (request.SensorProvider == null)
             {

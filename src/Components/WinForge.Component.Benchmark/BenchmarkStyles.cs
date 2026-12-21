@@ -60,7 +60,6 @@ internal sealed record BenchmarkUiStyle(
     double RowLabelSize,
     double CardBorder,
     bool StackLabels,
-    string FontFamily,
     double ButtonPaddingX,
     double ButtonPaddingY);
 
@@ -82,7 +81,7 @@ internal static class BenchmarkUiStyles
             CardRadius: 10, ControlRadius: 6, CardPadding: 16, PageMargin: 24, PageSpacing: 14, CardSpacing: 10,
             LabelColumnWidth: 220, TitleSize: 18, SubtitleSize: 12, SectionTitleSize: 14,
             BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 1,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 16, ButtonPaddingY: 8),
+            StackLabels: false, ButtonPaddingX: 16, ButtonPaddingY: 8),
 
         new("panel", "Panel doble",
             "Dos columnas fijas: a la izquierda se configura la corrida y se eligen los gráficos; a la derecha se ve el resultado y el historial.",
@@ -90,7 +89,7 @@ internal static class BenchmarkUiStyles
             CardRadius: 8, ControlRadius: 5, CardPadding: 14, PageMargin: 20, PageSpacing: 12, CardSpacing: 8,
             LabelColumnWidth: 150, TitleSize: 17, SubtitleSize: 12, SectionTitleSize: 13,
             BodySize: 12, HintSize: 11, RowLabelSize: 12, CardBorder: 1,
-            StackLabels: true, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 6),
+            StackLabels: true, ButtonPaddingX: 12, ButtonPaddingY: 6),
 
         new("pestanas", "Pestañas",
             "Tres pestañas arriba (Corrida, Gráficos, Resultados): se ve solo la sección elegida, sin bajar por toda la página.",
@@ -98,7 +97,7 @@ internal static class BenchmarkUiStyles
             CardRadius: 8, ControlRadius: 6, CardPadding: 16, PageMargin: 22, PageSpacing: 12, CardSpacing: 10,
             LabelColumnWidth: 200, TitleSize: 18, SubtitleSize: 12, SectionTitleSize: 14,
             BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 1,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 14, ButtonPaddingY: 7),
+            StackLabels: false, ButtonPaddingX: 14, ButtonPaddingY: 7),
 
         new("barra", "Barra de mando",
             "Arriba, una barra con API, escena, duración, presentación y el botón de iniciar. Abajo, gráficos a la izquierda y resultado con historial a la derecha.",
@@ -106,7 +105,7 @@ internal static class BenchmarkUiStyles
             CardRadius: 6, ControlRadius: 4, CardPadding: 12, PageMargin: 16, PageSpacing: 10, CardSpacing: 8,
             LabelColumnWidth: 170, TitleSize: 16, SubtitleSize: 11, SectionTitleSize: 13,
             BodySize: 11, HintSize: 11, RowLabelSize: 11, CardBorder: 1,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 6),
+            StackLabels: false, ButtonPaddingX: 12, ButtonPaddingY: 6),
 
         new("pasos", "Pasos",
             "Secciones numeradas de arriba hacia abajo como un asistente: 01 configuración, 02 gráficos, 03 resultado y 04 historial, con el número grande al costado.",
@@ -114,7 +113,7 @@ internal static class BenchmarkUiStyles
             CardRadius: 10, ControlRadius: 6, CardPadding: 16, PageMargin: 24, PageSpacing: 12, CardSpacing: 8,
             LabelColumnWidth: 210, TitleSize: 18, SubtitleSize: 12, SectionTitleSize: 15,
             BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 1,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 14, ButtonPaddingY: 7),
+            StackLabels: false, ButtonPaddingX: 14, ButtonPaddingY: 7),
 
         new("instrumentos", "Instrumentos",
             "Empieza por el resultado de la última corrida; después la configuración y los gráficos con las etiquetas arriba de cada control, y el historial al final.",
@@ -122,15 +121,15 @@ internal static class BenchmarkUiStyles
             CardRadius: 4, ControlRadius: 4, CardPadding: 16, PageMargin: 20, PageSpacing: 12, CardSpacing: 10,
             LabelColumnWidth: 200, TitleSize: 17, SubtitleSize: 12, SectionTitleSize: 13,
             BodySize: 12, HintSize: 12, RowLabelSize: 12, CardBorder: 1,
-            StackLabels: true, FontFamily: "", ButtonPaddingX: 14, ButtonPaddingY: 7),
+            StackLabels: true, ButtonPaddingX: 14, ButtonPaddingY: 7),
 
         new("revista", "Revista",
-            "Encabezado grande con tipografía con remates y dos columnas tipo artículo: gráficos, resultado e historial a la izquierda; configuración y selector de diseño a la derecha.",
+            "Encabezado grande y dos columnas tipo artículo: gráficos, resultado e historial a la izquierda; configuración y selector de diseño a la derecha.",
             BenchmarkPageLayout.Revista,
             CardRadius: 14, ControlRadius: 8, CardPadding: 22, PageMargin: 36, PageSpacing: 22, CardSpacing: 14,
             LabelColumnWidth: 200, TitleSize: 38, SubtitleSize: 15, SectionTitleSize: 19,
             BodySize: 13, HintSize: 12, RowLabelSize: 12, CardBorder: 0,
-            StackLabels: true, FontFamily: "Georgia", ButtonPaddingX: 18, ButtonPaddingY: 9),
+            StackLabels: true, ButtonPaddingX: 18, ButtonPaddingY: 9),
 
         new("ficha", "Ficha técnica",
             "Hoja de datos: configuración y gráficos juntos en una sola tabla con etiquetas anchas, filas apretadas y filetes finos; el resultado y el historial van debajo.",
@@ -138,7 +137,7 @@ internal static class BenchmarkUiStyles
             CardRadius: 2, ControlRadius: 2, CardPadding: 14, PageMargin: 18, PageSpacing: 8, CardSpacing: 6,
             LabelColumnWidth: 260, TitleSize: 18, SubtitleSize: 11, SectionTitleSize: 13,
             BodySize: 11, HintSize: 11, RowLabelSize: 12, CardBorder: 0,
-            StackLabels: false, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 5),
+            StackLabels: false, ButtonPaddingX: 12, ButtonPaddingY: 5),
 
         new("mosaico", "Mosaico",
             "Bloques de distinto tamaño: configuración y gráficos van lado a lado arriba, el resultado ocupa todo el ancho y el historial comparte fila con el selector de diseño.",
@@ -146,15 +145,15 @@ internal static class BenchmarkUiStyles
             CardRadius: 10, ControlRadius: 5, CardPadding: 14, PageMargin: 18, PageSpacing: 10, CardSpacing: 8,
             LabelColumnWidth: 160, TitleSize: 17, SubtitleSize: 12, SectionTitleSize: 13,
             BodySize: 12, HintSize: 11, RowLabelSize: 12, CardBorder: 1,
-            StackLabels: true, FontFamily: "", ButtonPaddingX: 12, ButtonPaddingY: 6),
+            StackLabels: true, ButtonPaddingX: 12, ButtonPaddingY: 6),
 
         new("consola", "Consola",
-            "Monoespaciada, sin esquinas y con los títulos precedidos por ›. Empieza por el resultado, sigue con gráficos e historial, y deja la configuración y el diseño al final.",
+            "Sin esquinas y con los títulos precedidos por ›. Empieza por el resultado, sigue con gráficos e historial, y deja la configuración y el diseño al final.",
             BenchmarkPageLayout.Consola,
             CardRadius: 0, ControlRadius: 0, CardPadding: 12, PageMargin: 16, PageSpacing: 8, CardSpacing: 6,
             LabelColumnWidth: 190, TitleSize: 15, SubtitleSize: 11, SectionTitleSize: 12,
             BodySize: 12, HintSize: 11, RowLabelSize: 12, CardBorder: 1,
-            StackLabels: false, FontFamily: "Cascadia Mono, Consolas", ButtonPaddingX: 10, ButtonPaddingY: 5)
+            StackLabels: false, ButtonPaddingX: 10, ButtonPaddingY: 5)
     };
 
     public static BenchmarkUiStyle Default => Find(DefaultId) ?? All[0];

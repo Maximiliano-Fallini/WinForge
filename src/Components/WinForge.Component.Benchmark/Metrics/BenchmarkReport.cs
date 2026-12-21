@@ -56,6 +56,13 @@ public sealed class BenchmarkReport
     public bool Environment { get; set; } = true;
 
     /// <summary>
+    /// Oclusión ambiental encendida en esta corrida: oscurece la luz ambiente y los reflejos en los
+    /// rincones y en los contactos con el piso. Es parte de la CONFIGURACIÓN, igual que las sombras y
+    /// el entorno: dos corridas con distinto valor no describen la misma escena.
+    /// </summary>
+    public bool AmbientOcclusion { get; set; } = true;
+
+    /// <summary>
     /// Nivel de calidad gráfica con el que se corrió, como texto fuente en español ("Bajo", "Alto",
     /// "Ultra",
     /// "Personalizado"…): el NOMBRE del nivel, sin el detalle de lo que fija, que es el mismo rótulo que
@@ -88,6 +95,9 @@ public sealed class BenchmarkReport
 
     /// <summary>Estado de la máquina durante la corrida (uso, temperaturas, frecuencias, potencias).</summary>
     public SensorSummary Sensors { get; set; } = new();
+
+    /// <summary>Core parking detectado durante la corrida (núcleos estacionados por Windows).</summary>
+    public CoreParkingSummary CoreParking { get; set; } = new();
 
     /// <summary>Huella del equipo y del contexto (CPU, GPU, RAM, SO, energía…).</summary>
     public Dictionary<string, string> System { get; set; } = new();
@@ -171,7 +181,14 @@ public static class BenchmarkStore
 
     public static BenchmarkReport? Load(string path)
     {
-        try { return JsonSerializer.Deserialize<BenchmarkReport>(File.ReadAllText(path), BenchmarkReportJson.Options); }
+        try
+        {
+            var report = JsonSerializer.Deserialize<BenchmarkReport>(File.ReadAllText(path), BenchmarkReportJson.Options);
+            // El nombre del archivo es lo que dice si el informe ya está en disco: sin esto, ver un
+            // informe guardado y redibujarlo lo volvía a guardar como una corrida nueva.
+            if (report != null) report.FileName = Path.GetFileName(path);
+            return report;
+        }
         catch { return null; }
     }
 
