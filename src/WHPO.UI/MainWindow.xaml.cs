@@ -371,6 +371,12 @@ public sealed partial class MainWindow : Window
             };
 
             _notifyIcon.DoubleClick += (s, e) => ShowWindow();
+            // Un clic izquierdo solo en el icono de la bandeja también abre la ventana
+            // (antes solo respondía el doble clic). El derecho sigue abriendo el menú.
+            _notifyIcon.MouseClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left) ShowWindow();
+            };
 
             // Tooltip estático: con métricas apagadas el ícono no sondea hardware.
             UpdateTrayStatus();
@@ -1171,6 +1177,17 @@ public sealed partial class MainWindow : Window
     internal void HideToTrayAtStartup()
     {
         HideWindow();
+    }
+
+    /// <summary>
+    /// Muestra la ventana desde la bandeja y la trae al frente. Lo llama App cuando una
+    /// segunda instancia pide abrir la app (clic en el icono fijado de la barra de tareas
+    /// o en un acceso directo con la ventana oculta en la bandeja).
+    /// </summary>
+    internal void ShowFromTray()
+    {
+        ShowWindow();
+        try { Activate(); } catch { }
     }
 
     private void ShowWindow()
@@ -2141,6 +2158,13 @@ public sealed partial class MainWindow : Window
                     ns.RegisterPage(comp.Id, typeof(ComponentHostPage));
             }
 
+            // Las pestañas recién insertadas nacen con Content de texto plano: hay que
+            // pasarles el mismo armado del arranque (nombre + botón ⋮ y traducción); si
+            // no, recién instalado el componente queda sin ⋮ hasta reiniciar la app.
+            // AttachNavItemMenus salta las que ya tienen el Grid, así que es seguro
+            // llamarlo en cada reconciliación.
+            AttachNavItemMenus();
+            TranslateNavbar();
             ApplyNavigationVisibility();
             AttachNavItemDrag();
             ApplySavedNavOrder();
