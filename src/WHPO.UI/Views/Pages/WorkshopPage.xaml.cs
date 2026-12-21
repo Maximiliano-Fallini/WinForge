@@ -560,6 +560,16 @@ public sealed partial class WorkshopPage : Page
         _ => "CategorySistemaBrush"
     }];
 
+    /// <summary>Degradado del recuadro del ícono de la categoría.</summary>
+    private Brush CategoryTileBrush(ComponentCategory category) => (Brush)Resources[category switch
+    {
+        ComponentCategory.Juego => "CategoryJuegoTileBrush",
+        ComponentCategory.Rendimiento => "CategoryRendimientoTileBrush",
+        ComponentCategory.Latencia => "CategoryLatenciaTileBrush",
+        ComponentCategory.Monitoreo => "CategoryMonitoreoTileBrush",
+        _ => "CategorySistemaTileBrush"
+    }];
+
     /// <summary>
     /// Mismo cálculo que la Biblioteca de juegos: 3 columnas exactas y cada card
     /// con el ancho que sale de repartir el ancho disponible en 3. El WrapPanel
@@ -822,30 +832,24 @@ public sealed partial class WorkshopPage : Page
         var accent = ThemeBrushes.Get("AccentBrush");
         var transparentBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
-        // Reborde verde permanente en lo instalado: feedback de un vistazo, con el
-        // mismo pincel del estado "Instalado" del pie. El hover sigue con acento.
-        bool installed = IsInstalledCard(card);
-        var successBrush = Feedback.SuccessBrush;
-
         var root = new Border
         {
             Width = _cardWidth,
             // Sin reborde en reposo (mismo estilo que la Biblioteca), pero con
             // BorderThickness 1 y pincel transparente para que al pasar el mouse
-            // aparezca el borde de acento sin mover el layout. Lo instalado arranca
-            // con el reborde verde en lugar de transparente.
+            // aparezca el borde de acento sin mover el layout. Lo instalado ya no
+            // lleva reborde verde: el estado va en el pie de la card.
             Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
-            BorderBrush = installed ? successBrush : transparentBrush,
+            BorderBrush = transparentBrush,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(0)
         };
         _cardRoots.Add(root);
 
-        // Hover: solo lo no instalado toma el borde de acento; lo instalado
-        // conserva su reborde verde permanente como señal de estado.
-        root.PointerEntered += (s, e) => { if (!installed) root.BorderBrush = accent; };
-        root.PointerExited += (s, e) => { if (!installed) root.BorderBrush = transparentBrush; };
+        // Hover: borde de acento en todas las cards, instaladas o no.
+        root.PointerEntered += (s, e) => root.BorderBrush = accent;
+        root.PointerExited += (s, e) => root.BorderBrush = transparentBrush;
 
         var catBrush = CategoryColor(card.Category);
 
@@ -866,19 +870,21 @@ public sealed partial class WorkshopPage : Page
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
+        var glyphBrush = (SolidColorBrush)Resources["CategoryGlyphBrush"];
         var tile = new Border
         {
             Width = 36,
             Height = 36,
             CornerRadius = new CornerRadius(9),
-            Background = new SolidColorBrush(catBrush.Color) { Opacity = 0.16 },
+            Background = CategoryTileBrush(card.Category),
             VerticalAlignment = VerticalAlignment.Top
         };
-        // El fan va con el color de la categoría, como los demás íconos de las cards.
-        // El PathIcon del ventilador necesita alineación explícita: sin ella se estira.
+        // Recuadro con el degradado de la categoría y el glifo en blanco, como en
+        // la vista previa. El PathIcon del ventilador necesita alineación explícita:
+        // sin ella se estira y queda centrado fuera de lugar.
         if (string.Equals(card.Id, "ventiladores", StringComparison.OrdinalIgnoreCase))
         {
-            var fanIcon = FanIcon.CreatePathIcon(19, catBrush);
+            var fanIcon = FanIcon.CreatePathIcon(20, glyphBrush);
             fanIcon.HorizontalAlignment = HorizontalAlignment.Center;
             fanIcon.VerticalAlignment = VerticalAlignment.Center;
             tile.Child = fanIcon;
@@ -888,8 +894,8 @@ public sealed partial class WorkshopPage : Page
             tile.Child = new FontIcon
             {
                 Glyph = card.IconGlyph,
-                FontSize = 19,
-                Foreground = catBrush,
+                FontSize = 20,
+                Foreground = glyphBrush,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -1227,10 +1233,14 @@ public sealed partial class WorkshopPage : Page
     /// </summary>
     private static void AddWeight(Panel right, CardModel card)
     {
-        if (card.Entry == null || card.Entry.SizeBytes <= 0) return;
+        // Descargable: peso real del paquete del catálogo. Integrado: su código vive
+        // dentro de WinForge.exe, así que no tiene paquete propio y se rotula "Integrado".
+        string text = card.Entry != null && card.Entry.SizeBytes > 0
+            ? I18n.T("{0} KB", Math.Max(1, (int)Math.Round(card.Entry.SizeBytes / 1024.0)))
+            : I18n.T("Integrado");
         right.Children.Add(new TextBlock
         {
-            Text = I18n.T("{0} KB", Math.Max(1, (int)Math.Round(card.Entry.SizeBytes / 1024.0))),
+            Text = text,
             FontSize = FooterFontSize - 1,
             Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
             VerticalAlignment = VerticalAlignment.Center

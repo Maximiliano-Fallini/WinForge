@@ -12,6 +12,28 @@
         <SolidColorBrush x:Key="CategoryLatenciaBrush" Color="#FFA855F7"/>
         <SolidColorBrush x:Key="CategoryMonitoreoBrush" Color="#FF10B981"/>
         <SolidColorBrush x:Key="CategorySistemaBrush" Color="#FFD97706"/>
+        <!-- Recuadro del ícono: degradado por categoría con el glifo en blanco (como en la vista previa). -->
+        <LinearGradientBrush x:Key="CategoryJuegoTileBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FF8B5CF6" Offset="0"/>
+            <GradientStop Color="#FFEC4899" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="CategoryRendimientoTileBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FF3B82F6" Offset="0"/>
+            <GradientStop Color="#FF22D3EE" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="CategoryLatenciaTileBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FFA855F7" Offset="0"/>
+            <GradientStop Color="#FF6366F1" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="CategoryMonitoreoTileBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FF10B981" Offset="0"/>
+            <GradientStop Color="#FF84CC16" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="CategorySistemaTileBrush" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FFF59E0B" Offset="0"/>
+            <GradientStop Color="#FFEF4444" Offset="1"/>
+        </LinearGradientBrush>
+        <SolidColorBrush x:Key="CategoryGlyphBrush" Color="#FFFFFFFF"/>
     </Page.Resources>
 
     <Grid Background="{ThemeResource AppBackgroundBrush}" RowDefinitions="Auto,*">
