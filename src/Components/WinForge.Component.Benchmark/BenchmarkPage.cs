@@ -72,7 +72,6 @@ public sealed class BenchmarkPage : Page
 
     private readonly ComboBox _apiCombo = new() { MinWidth = 220 };
     private readonly ComboBox _sceneCombo = new() { MinWidth = 220 };
-    private readonly TextBlock _sceneText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _adapterCombo = new() { MinWidth = 320 };
     private readonly ComboBox _presentationCombo = new() { MinWidth = 240 };
     private readonly ComboBox _durationCombo = new() { MinWidth = 240 };
@@ -279,7 +278,7 @@ public sealed class BenchmarkPage : Page
 
     /// <summary>
     /// Pestañas del contenido: Corrida, Gráficos y Resultados; se ve solo la sección elegida. Arriba
-    /// va la escena que se corre (selector y descripción), en el lugar que antes ocupaba el diseño.
+    /// va la escena que se corre (selector), en el lugar que antes ocupaba el diseño.
     /// </summary>
     private void BuildPestanas(StackPanel panel)
     {
@@ -334,15 +333,12 @@ public sealed class BenchmarkPage : Page
         Select(0);
     }
 
-    /// <summary>Selector de escena de arriba: el combo y, debajo, la descripción de la escena elegida.</summary>
+    /// <summary>Selector de escena de arriba: solo el combo de la escena que se corre.</summary>
     private StackPanel BuildSceneRow()
     {
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.Add(Row("Escena", _sceneCombo, "Escena",
             "El diorama que se dibuja mientras se mide. Cada escena tiene su propio peso (geometría, sombras, reflejos): dos corridas de escenas distintas no se comparan."));
-        _sceneText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-        _styled.Add((StylePart.Hint, _sceneText));
-        panel.Children.Add(Indented(_sceneText));
         return panel;
     }
 
@@ -386,7 +382,6 @@ public sealed class BenchmarkPage : Page
         _styled.Add((StylePart.Hint, _statusText));
         panel.Children.Add(_statusText);
         _retranslate.Add(() => { _startButton.Content = AppBridge.T("Iniciar corrida"); _stopButton.Content = AppBridge.T("Detener"); });
-        if (string.IsNullOrEmpty(_statusText.Text)) _statusText.Text = AppBridge.T("Listo para correr.");
 
         _startButton.Background = AppBridge.Brush("AccentBrush");
         _startButton.Foreground = AppBridge.Brush("AccentForegroundBrush");
@@ -826,7 +821,6 @@ public sealed class BenchmarkPage : Page
             if (scene.InDevelopment && content.Children[1] is Border { Child: TextBlock badge })
                 badge.Text = AppBridge.T("En desarrollo");
         }
-        _sceneText.Text = AppBridge.T(_scene.Description) + " " + AppBridge.T("El viaje es función del tiempo: dos corridas de la misma duración recorren exactamente el mismo escenario y se pueden comparar.");
     }
 
     private static bool CanRunScene(SceneDefinition scene) => !scene.InDevelopment || AppBridge.IsDevelopmentBuild;
@@ -874,7 +868,6 @@ public sealed class BenchmarkPage : Page
                 _scene = next;
             }
         }
-        _sceneText.Text = AppBridge.T(_scene.Description) + " " + AppBridge.T("El viaje es función del tiempo: dos corridas de la misma duración recorren exactamente el mismo escenario y se pueden comparar.");
     }
 
     private void LoadAdapterOptions()
@@ -1793,7 +1786,7 @@ public sealed class BenchmarkPage : Page
         {
             Content = AppBridge.T(labelKey),
             CornerRadius = new CornerRadius(_style.ControlRadius),
-            Padding = new Thickness(_style.ButtonPaddingX, _style.ButtonPaddingY, _style.ButtonPaddingX, _style.ButtonPaddingY),
+            Padding = new Thickness(8, 4, 8, 4),
             FontSize = _style.BodySize,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -1876,8 +1869,13 @@ public sealed class BenchmarkPage : Page
         _compareStatus.Visibility = Visibility.Visible;
         _comparePanel.Visibility = Visibility.Visible;
 
-        var title = Text(AppBridge.T("Comparación de corridas"));
-        title.FontWeight = FontWeights.SemiBold;
+        var title = new TextBlock
+        {
+            Text = AppBridge.T("Comparación de corridas"),
+            FontSize = _style.SectionTitleSize,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        };
         _comparePanel.Children.Add(title);
 
         var grid = new Grid { ColumnSpacing = 12, RowSpacing = 2 };
