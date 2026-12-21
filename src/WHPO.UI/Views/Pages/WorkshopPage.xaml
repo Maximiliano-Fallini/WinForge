@@ -5,6 +5,15 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:WHPO_UI.Controls">
 
+    <Page.Resources>
+        <!-- Un color por categoría: badge de filtro, punto del encabezado de sección y borde de la card. -->
+        <SolidColorBrush x:Key="CategoryJuegoBrush" Color="#FF8B5CF6"/>
+        <SolidColorBrush x:Key="CategoryRendimientoBrush" Color="#FF3B82F6"/>
+        <SolidColorBrush x:Key="CategoryLatenciaBrush" Color="#FFA855F7"/>
+        <SolidColorBrush x:Key="CategoryMonitoreoBrush" Color="#FF10B981"/>
+        <SolidColorBrush x:Key="CategorySistemaBrush" Color="#FFD97706"/>
+    </Page.Resources>
+
     <Grid Background="{ThemeResource AppBackgroundBrush}" RowDefinitions="Auto,*">
 
 <!-- ====== CABECERA ====== -->
