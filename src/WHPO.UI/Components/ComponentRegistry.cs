@@ -260,7 +260,7 @@ public sealed class ComponentRegistry
         };
         yield return new BuiltinComponent
         {
-            Id = "procesosvivos", Name = "Gestión de procesos", IconGlyph = "\uE21D", Category = ComponentCategory.Monitoreo,
+            Id = "procesosvivos", Name = "Gestión de procesos", IconGlyph = "\uE9F5", Category = ComponentCategory.Monitoreo,
             Description = "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
             PageType = typeof(ProcesosPage)
         };

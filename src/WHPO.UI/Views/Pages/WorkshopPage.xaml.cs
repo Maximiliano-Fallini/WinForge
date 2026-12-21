@@ -763,8 +763,23 @@ public sealed partial class WorkshopPage : Page
         return models.Values.ToList();
     }
 
-    private static string Glyph(string glyph) =>
-        string.IsNullOrWhiteSpace(glyph) ? "\uE7C3" : glyph;
+    /// <summary>
+    /// Convierte el ícono del catálogo en un glifo real: components.json guarda el
+    /// código como texto escapado ("\\uE9D9") y FontIcon necesita el carácter. También
+    /// acepta "U+E9D9", "E9D9" o el carácter ya listo.
+    /// </summary>
+    private static string Glyph(string glyph)
+    {
+        if (string.IsNullOrWhiteSpace(glyph)) return "\uE7C3";
+        var g = glyph.Trim();
+        if (g.StartsWith("\\u", StringComparison.OrdinalIgnoreCase)) g = g.Substring(2);
+        else if (g.StartsWith("U+", StringComparison.OrdinalIgnoreCase)) g = g.Substring(2);
+        if (g.Length is >= 4 and <= 6
+            && int.TryParse(g, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out int code)
+            && code >= 0xE000 && code <= 0xF8FF)
+            return char.ConvertFromUtf32(code);
+        return glyph;
+    }
 
     private static ComponentCategory ParseCategory(string category) => category?.ToLowerInvariant() switch
     {
