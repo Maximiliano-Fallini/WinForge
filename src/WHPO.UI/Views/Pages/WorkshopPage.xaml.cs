@@ -70,6 +70,10 @@ public sealed partial class WorkshopPage : Page
     private bool _catalogFromCache;
     private DateTime? _catalogCachedAt;
     private bool _loaded;
+    // El catálogo no se pudo traer por falta de internet: la página muestra el
+    // placeholder de "sin conexión" en vez de las cards (ver BuildOfflinePlaceholder).
+    private bool _offline;
+    private bool _fetching;
     private CancellationTokenSource? _installCts;
 
     // Instalados actuales (id → record), refrescado en cada render.
@@ -143,7 +147,8 @@ public sealed partial class WorkshopPage : Page
         RefreshInstalledRecords();
         RebuildSections();
 
-        if (!_loaded)
+        // Se reintenta al volver a la página si la última carga quedó sin conexión.
+        if (!_loaded || _offline)
         {
             _loaded = true;
             _ = FetchCatalogAsync();
@@ -200,48 +205,58 @@ public sealed partial class WorkshopPage : Page
 
     private async Task FetchCatalogAsync()
     {
-        SetStatus(I18n.T("Cargando catálogo..."), false);
-        var result = await _catalogService.FetchCatalogAsync();
-        _catalog = result.Catalog;
-        _catalogFromCache = result.FromCache;
-        _catalogCachedAt = result.CachedAt;
-
-        // Los textos que trae el propio catálogo (bloque "i18n" de cada componente) se
-        // registran ANTES de armar las cards: así el nombre y la descripción salen en el
-        // idioma activo sin que el componente tenga que ser una clave de la tabla de la
-        // app. Ver reglas_de_desarollo_.
-        if (result.Catalog != null)
-            Translations.SetComponentStrings(result.Catalog.Components.SelectMany(c => c.Translations()));
-
-        if (result.Catalog == null)
+        if (_fetching) return;
+        _fetching = true;
+        try
         {
-            // Tres motivos distintos, tres mensajes: el 404 es un catálogo que todavía
-            // no se publicó, la falta de conexión es un problema del equipo del usuario
-            // y el resto es un fallo del servidor o del archivo. Antes todo lo que no
-            // era 404 se mostraba como "sin conexión", incluso un 500 de GitHub.
-            if (result.Error?.Contains("404") == true)
-                SetStatus(I18n.T("El catálogo de componentes todavía no fue publicado en el repo. Se muestran los componentes instalados."), true);
-            else if (result.NoConnection)
-                SetStatus(I18n.T("No se pudo cargar el catálogo de componentes (sin conexión). Se muestran los componentes instalados."), true);
+            SetStatus(I18n.T("Cargando catálogo..."), false);
+            var result = await _catalogService.FetchCatalogAsync();
+            _catalog = result.Catalog;
+            _catalogFromCache = result.FromCache;
+            _catalogCachedAt = result.CachedAt;
+
+            // Los textos que trae el propio catálogo (bloque "i18n" de cada componente) se
+            // registran ANTES de armar las cards: así el nombre y la descripción salen en el
+            // idioma activo sin que el componente tenga que ser una clave de la tabla de la
+            // app. Ver reglas_de_desarollo_.
+            if (result.Catalog != null)
+                Translations.SetComponentStrings(result.Catalog.Components.SelectMany(c => c.Translations()));
+
+            // Sin internet no se muestran componentes (tampoco los de la copia guardada):
+            // la página muestra el placeholder de "sin conexión" con un botón Reintentar.
+            _offline = result.NoConnection;
+
+            if (_offline)
+            {
+                // El placeholder ya explica el motivo; el aviso de la cabecera sobra.
+                SetStatus(null, false);
+            }
+            else if (result.Catalog == null)
+            {
+                // Dos motivos distintos, dos mensajes: el 404 es un catálogo que todavía
+                // no se publicó y el resto es un fallo del servidor o del archivo.
+                if (result.Error?.Contains("404") == true)
+                    SetStatus(I18n.T("El catálogo de componentes todavía no fue publicado en el repo. Se muestran los componentes instalados."), true);
+                else
+                    SetStatus(I18n.T("No se pudo cargar el catálogo de componentes. Se muestran los componentes instalados."), true);
+            }
+            else if (result.FromCache)
+            {
+                SetStatus(I18n.T("No se pudo actualizar el catálogo: se muestra la copia guardada."), true);
+            }
             else
-                SetStatus(I18n.T("No se pudo cargar el catálogo de componentes. Se muestran los componentes instalados."), true);
+                SetStatus(null, false);
+
+            RebuildSections();
+
+            // El navbar se armó al arrancar, cuando el catálogo todavía no existía: con los
+            // textos ya registrados, una re-aplicación lo traduce sin reiniciar la app.
+            if (result.Catalog != null) I18n.Reapply();
         }
-        else if (result.FromCache)
+        finally
         {
-            // La copia local se usa tanto sin internet como cuando el repo falla: el
-            // aviso tiene que decir cuál de las dos pasó.
-            SetStatus(result.NoConnection
-                ? I18n.T("Sin conexión: se muestra la copia guardada del catálogo.")
-                : I18n.T("No se pudo actualizar el catálogo: se muestra la copia guardada."), true);
+            _fetching = false;
         }
-        else
-            SetStatus(null, false);
-
-        RebuildSections();
-
-        // El navbar se armó al arrancar, cuando el catálogo todavía no existía: con los
-        // textos ya registrados, una re-aplicación lo traduce sin reiniciar la app.
-        if (result.Catalog != null) I18n.Reapply();
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RebuildSections();
@@ -268,6 +283,17 @@ public sealed partial class WorkshopPage : Page
         _cardRoots.Clear();
         _cardStatus.Clear();   // los rótulos viejos dejan de ser los vivos
         BuildFilterBadges();
+
+        // Sin conexión no hay catálogo que buscar o filtrar: la cabecera queda solo con el
+        // título y el contenido muestra el placeholder (ver BuildOfflinePlaceholder).
+        var headerVisibility = _offline ? Visibility.Collapsed : Visibility.Visible;
+        SearchHost.Visibility = headerVisibility;
+        FilterBar.Visibility = headerVisibility;
+        if (_offline)
+        {
+            SectionsHost.Children.Add(BuildOfflinePlaceholder());
+            return;
+        }
 
         var search = (SearchBox.Text ?? "").Trim();
         var cards = BuildCardModels();
@@ -327,6 +353,96 @@ public sealed partial class WorkshopPage : Page
 
         // Ajusta el ancho de las cards al contenedor (3 columnas como la Biblioteca).
         UpdateCardWidth();
+    }
+
+    /// <summary>
+    /// Placeholder de la página cuando no hay conexión a internet: en vez de cards (que sin
+    /// catálogo quedarían incompletas) se muestra un aviso centrado con el motivo y un botón
+    /// para volver a intentar la descarga del catálogo.
+    /// </summary>
+    private UIElement BuildOfflinePlaceholder()
+    {
+        var accent = ThemeBrushes.Get("AccentBrush");
+        var secondary = ThemeBrushes.Get("SecondaryTextBrush");
+
+        var retryBtn = new Button
+        {
+            Content = I18n.T("Reintentar"),
+            FontSize = ActionFontSize,
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(16, 8, 16, 8),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        if (Application.Current.Resources["AccentButtonStyle"] is Style accentStyle)
+            retryBtn.Style = accentStyle;
+        retryBtn.Click += async (s, e) =>
+        {
+            retryBtn.IsEnabled = false;
+            await FetchCatalogAsync();
+            retryBtn.IsEnabled = true;
+        };
+
+        var title = new TextBlock
+        {
+            Text = I18n.T("Sin conexión a internet"),
+            FontSize = 20,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
+        var hint = new TextBlock
+        {
+            Text = I18n.T("El Workshop necesita conexión a internet para mostrar los componentes. Revisá tu conexión y volvé a intentar."),
+            FontSize = 13.5,
+            Foreground = secondary,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 400,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
+        var content = new StackPanel
+        {
+            Spacing = 14,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children =
+            {
+                new Border
+                {
+                    Width = 64,
+                    Height = 64,
+                    CornerRadius = new CornerRadius(32),
+                    Background = new SolidColorBrush(accent.Color) { Opacity = 0.12 },
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Child = new FontIcon
+                    {
+                        Glyph = "\uE753", // nube
+                        FontSize = 28,
+                        Foreground = accent,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                },
+                title,
+                hint,
+                retryBtn
+            }
+        };
+
+        return new Border
+        {
+            Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
+            BorderBrush = ThemeBrushes.Get("CardBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(36, 32, 36, 34),
+            MaxWidth = 520,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, 36, 0, 0),
+            Child = content
+        };
     }
 
     // =====================================================================

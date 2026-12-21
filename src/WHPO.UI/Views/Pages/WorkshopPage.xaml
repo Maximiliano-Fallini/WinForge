@@ -40,7 +40,7 @@
                 </StackPanel>
                 <!-- Buscador centrado, mismo estilo que el de la Biblioteca de juegos:
                      lupa adentro, esquinas redondeadas y 480px de ancho. -->
-                <Grid Width="480" HorizontalAlignment="Center">
+                <Grid x:Name="SearchHost" Width="480" HorizontalAlignment="Center">
                     <TextBox x:Name="SearchBox"
                              PlaceholderText="Buscar componente..."
                              TextChanged="SearchBox_TextChanged"
