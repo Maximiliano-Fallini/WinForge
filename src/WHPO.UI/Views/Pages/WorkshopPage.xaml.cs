@@ -1248,14 +1248,12 @@ public sealed partial class WorkshopPage : Page
     /// </summary>
     private static void AddWeight(Panel right, CardModel card)
     {
-        // Descargable: peso real del paquete del catálogo. Integrado: su código vive
-        // dentro de WinForge.exe, así que no tiene paquete propio y se rotula "Integrado".
-        string text = card.Entry != null && card.Entry.SizeBytes > 0
-            ? I18n.T("{0} KB", Math.Max(1, (int)Math.Round(card.Entry.SizeBytes / 1024.0)))
-            : I18n.T("Integrado");
+        // Peso real del paquete del catálogo. Los integrados viven dentro de
+        // WinForge.exe y no tienen paquete propio: no muestran peso.
+        if (card.Entry == null || card.Entry.SizeBytes <= 0) return;
         right.Children.Add(new TextBlock
         {
-            Text = text,
+            Text = I18n.T("{0} KB", Math.Max(1, (int)Math.Round(card.Entry.SizeBytes / 1024.0))),
             FontSize = FooterFontSize - 1,
             Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
             VerticalAlignment = VerticalAlignment.Center
