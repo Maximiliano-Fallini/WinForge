@@ -96,7 +96,7 @@ public sealed class BenchmarkPage : Page
     private enum StylePart
     {
         PagePanel, HeaderIcon, Title, Subtitle, Card, SectionTitle, Row, RowLabel,
-        RowLabelCell, RowControl, Indented, Hint, LiveLabel, LiveValue, Button, Combo
+        RowLabelCell, RowControl, Indented, Hint, Button, Combo
     }
     private bool _applyingQuality;
     // True mientras se RESTAURA la configuración guardada de una escena: los combos cambian de valor
@@ -108,13 +108,6 @@ public sealed class BenchmarkPage : Page
 
     private readonly TextBlock _apiAvailabilityText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _statusText = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock _liveFpsText = new() { FontSize = 26, FontWeight = FontWeights.SemiBold };
-    private readonly TextBlock _liveFrameText = new() { FontSize = 26, FontWeight = FontWeights.SemiBold };
-    private readonly TextBlock _liveGpuText = new() { FontSize = 26, FontWeight = FontWeights.SemiBold };
-    private readonly TextBlock _liveProgressText = new() { FontSize = 12 };
-    private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1 };
-
-    private readonly StackPanel _machinePanel = new() { Spacing = 6 };
     private readonly StackPanel _reportPanel = new() { Spacing = 4 };
     private readonly StackPanel _warningsPanel = new() { Spacing = 4 };
     private readonly StackPanel _historyPanel = new() { Spacing = 6 };
@@ -123,7 +116,6 @@ public sealed class BenchmarkPage : Page
     private readonly Button _deleteButton = new() { IsEnabled = false };
     private readonly Button _clearHistoryButton = new() { IsEnabled = false };
 
-    private readonly DispatcherQueueTimer _sensorTimer;
     private BenchmarkReport? _lastReport;
     private CancellationTokenSource? _cancellation;
     private bool _running;
@@ -135,12 +127,6 @@ public sealed class BenchmarkPage : Page
         _dispatcher = DispatcherQueue.GetForCurrentThread() ?? throw new InvalidOperationException("La página necesita un DispatcherQueue.");
         _style = BenchmarkUiStyleStore.Load();
         RebuildLayout();
-
-        // El muestreo de sensores de la página es solo de lectura y de 1 Hz: no compite con la
-        // corrida (que muestrea aparte, dentro de su propio hilo).
-        _sensorTimer = _dispatcher.CreateTimer();
-        _sensorTimer.Interval = TimeSpan.FromSeconds(1);
-        _sensorTimer.Tick += (_, _) => RefreshMachinePanel();
 
         _sceneCombo.SelectionChanged += (_, _) => SelectScene();
         _styleCombo.SelectionChanged += (_, _) => SelectStyle();
@@ -160,13 +146,10 @@ public sealed class BenchmarkPage : Page
             LoadGraphicsOptions();
             LoadStyleOptions();
             ApplyStyle();
-            _sensorTimer.Start();
-            RefreshMachinePanel();
             RefreshHistory();
         };
         Unloaded += (_, _) =>
         {
-            _sensorTimer.Stop();
             _unsubscribeUpdateState?.Invoke();
             _unsubscribeUpdateState = null;
         };
@@ -224,7 +207,6 @@ public sealed class BenchmarkPage : Page
 
         if (_loaded)
         {
-            RefreshMachinePanel();
             RefreshHistory();
             if (_lastReport != null) BuildReport(_lastReport);
             if (offset > 0)
@@ -283,7 +265,6 @@ public sealed class BenchmarkPage : Page
                 panelLeft.Children.Add(Card(BuildConfigurationContent()));
                 panelLeft.Children.Add(Card(BuildGraphicsContent()));
                 var panelRight = ColumnStack();
-                panelRight.Children.Add(Card(BuildLiveContent()));
                 panelRight.Children.Add(Card(BuildReportContent()));
                 panelRight.Children.Add(Card(BuildHistoryContent()));
                 Grid.SetColumn(panelRight, 1);
@@ -305,17 +286,15 @@ public sealed class BenchmarkPage : Page
                 panel.Children.Add(Card(BuildStyleRow()));
                 panel.Children.Add(Step("01", Card(BuildConfigurationContent())));
                 panel.Children.Add(Step("02", Card(BuildGraphicsContent())));
-                panel.Children.Add(Step("03", Card(BuildLiveContent())));
-                panel.Children.Add(Step("04", Card(BuildReportContent())));
-                panel.Children.Add(Step("05", Card(BuildHistoryContent())));
+                panel.Children.Add(Step("03", Card(BuildReportContent())));
+                panel.Children.Add(Step("04", Card(BuildHistoryContent())));
                 break;
 
             case BenchmarkPageLayout.Instrumentos:
                 panel.Children.Add(BuildHeader());
-                panel.Children.Add(Card(BuildLiveContent()));
+                panel.Children.Add(Card(BuildReportContent()));
                 panel.Children.Add(Card(BuildConfigurationContent()));
                 panel.Children.Add(Card(BuildGraphicsContent()));
-                panel.Children.Add(Card(BuildReportContent()));
                 panel.Children.Add(Card(BuildHistoryContent()));
                 panel.Children.Add(Card(BuildStyleRow()));
                 break;
@@ -328,7 +307,6 @@ public sealed class BenchmarkPage : Page
                 revLeft.Children.Add(Card(BuildReportContent()));
                 revLeft.Children.Add(Card(BuildHistoryContent()));
                 var revRight = ColumnStack();
-                revRight.Children.Add(Card(BuildLiveContent()));
                 revRight.Children.Add(Card(BuildConfigurationContent()));
                 revRight.Children.Add(Card(BuildStyleRow()));
                 Grid.SetColumn(revRight, 1);
@@ -339,7 +317,6 @@ public sealed class BenchmarkPage : Page
 
             case BenchmarkPageLayout.Ficha:
                 panel.Children.Add(BuildHeader());
-                panel.Children.Add(Card(BuildLiveContent()));
                 var ficha = new StackPanel { Spacing = _style.CardSpacing };
                 ficha.Children.Add(SectionTitle("Configuración"));
                 ficha.Children.Add(BuildConfigurationContent());
@@ -361,20 +338,17 @@ public sealed class BenchmarkPage : Page
                 var mosaic = new Grid { ColumnSpacing = 10, RowSpacing = 10 };
                 mosaic.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 mosaic.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                for (int i = 0; i < 4; i++) mosaic.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var mLive = Card(BuildLiveContent());
-                Grid.SetRow(mLive, 0); Grid.SetColumnSpan(mLive, 2);
+                for (int i = 0; i < 3; i++) mosaic.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var mConfig = Card(BuildConfigurationContent());
-                Grid.SetRow(mConfig, 1); Grid.SetColumn(mConfig, 0);
+                Grid.SetRow(mConfig, 0); Grid.SetColumn(mConfig, 0);
                 var mGraphics = Card(BuildGraphicsContent());
-                Grid.SetRow(mGraphics, 1); Grid.SetColumn(mGraphics, 1);
+                Grid.SetRow(mGraphics, 0); Grid.SetColumn(mGraphics, 1);
                 var mReport = Card(BuildReportContent());
-                Grid.SetRow(mReport, 2); Grid.SetColumnSpan(mReport, 2);
+                Grid.SetRow(mReport, 1); Grid.SetColumnSpan(mReport, 2);
                 var mHistory = Card(BuildHistoryContent());
-                Grid.SetRow(mHistory, 3); Grid.SetColumn(mHistory, 0);
+                Grid.SetRow(mHistory, 2); Grid.SetColumn(mHistory, 0);
                 var mStyle = Card(BuildStyleRow());
-                Grid.SetRow(mStyle, 3); Grid.SetColumn(mStyle, 1);
-                mosaic.Children.Add(mLive);
+                Grid.SetRow(mStyle, 2); Grid.SetColumn(mStyle, 1);
                 mosaic.Children.Add(mConfig);
                 mosaic.Children.Add(mGraphics);
                 mosaic.Children.Add(mReport);
@@ -385,7 +359,6 @@ public sealed class BenchmarkPage : Page
 
             case BenchmarkPageLayout.Consola:
                 panel.Children.Add(BuildHeader());
-                panel.Children.Add(Card(BuildLiveContent()));
                 panel.Children.Add(Card(BuildReportContent()));
                 panel.Children.Add(Card(BuildGraphicsContent()));
                 panel.Children.Add(Card(BuildHistoryContent()));
@@ -398,7 +371,6 @@ public sealed class BenchmarkPage : Page
                 panel.Children.Add(BuildStyleRow());
                 panel.Children.Add(Card(BuildConfigurationContent()));
                 panel.Children.Add(Card(BuildGraphicsContent()));
-                panel.Children.Add(Card(BuildLiveContent()));
                 panel.Children.Add(Card(BuildReportContent()));
                 panel.Children.Add(Card(BuildHistoryContent()));
                 break;
@@ -482,10 +454,9 @@ public sealed class BenchmarkPage : Page
         {
             Card(BuildConfigurationContent()),
             Card(BuildGraphicsContent()),
-            Card(BuildLiveContent()),
             StackSections(Card(BuildReportContent()), Card(BuildHistoryContent()))
         };
-        var keys = new[] { "Corrida", "Gráficos", "En vivo", "Resultados" };
+        var keys = new[] { "Corrida", "Gráficos", "Resultados" };
         var buttons = new List<Button>();
 
         void Select(int index)
@@ -586,7 +557,6 @@ public sealed class BenchmarkPage : Page
         var left = ColumnStack();
         left.Children.Add(Card(BuildGraphicsContent()));
         var right = ColumnStack();
-        right.Children.Add(Card(BuildLiveContent()));
         right.Children.Add(Card(BuildReportContent()));
         right.Children.Add(Card(BuildHistoryContent()));
         Grid.SetColumn(right, 1);
@@ -730,31 +700,6 @@ public sealed class BenchmarkPage : Page
         return panel;
     }
 
-    private StackPanel BuildLiveContent()
-    {
-        var panel = new StackPanel { Spacing = 12 };
-
-        panel.Children.Add(SectionTitle("En vivo"));
-
-        var values = new Grid { ColumnSpacing = 24 };
-        for (int i = 0; i < 3; i++) values.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        values.Children.Add(LabeledValue("FPS", _liveFpsText, 0));
-        values.Children.Add(LabeledValue("Frame", _liveFrameText, 1));
-        values.Children.Add(LabeledValue("GPU por frame", _liveGpuText, 2));
-        panel.Children.Add(values);
-
-        panel.Children.Add(_progress);
-        _styled.Add((StylePart.Hint, _liveProgressText));
-        panel.Children.Add(Indented(_liveProgressText));
-
-        panel.Children.Add(SectionTitle("Estado del equipo", topMargin: 8));
-        panel.Children.Add(_machinePanel);
-        foreach (var value in new[] { _liveFpsText, _liveFrameText, _liveGpuText })
-            _styled.Add((StylePart.LiveValue, value));
-
-        return panel;
-    }
-
     private StackPanel BuildReportContent()
     {
         var panel = new StackPanel { Spacing = 10 };
@@ -829,7 +774,7 @@ public sealed class BenchmarkPage : Page
     }
 
     /// <summary>
-    /// Título de una sección ("Gráficos de la escena", "En vivo"…). Lo registra para que los 10 diseños
+    /// Título de una sección ("Gráficos de la escena", "Resultado de la última corrida"…). Lo registra para que los 10 diseños
     /// cambien su tamaño y su tipografía juntos.
     /// </summary>
     private TextBlock SectionTitle(string key, double topMargin = 0)
@@ -961,19 +906,6 @@ public sealed class BenchmarkPage : Page
         return panel;
     }
 
-    private StackPanel LabeledValue(string labelKey, TextBlock value, int column)
-    {
-        var label = new TextBlock { FontSize = 12 };
-        _retranslate.Add(() => label.Text = AppBridge.T(labelKey));
-        label.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-        var panel = new StackPanel { Spacing = 2 };
-        panel.Children.Add(label);
-        panel.Children.Add(value);
-        Grid.SetColumn(panel, column);
-        _styled.Add((StylePart.LiveLabel, label));
-        return panel;
-    }
-
     // =====================================================================
     // Diseño visual (ver BenchmarkStyles.cs)
     // =====================================================================
@@ -1092,14 +1024,6 @@ public sealed class BenchmarkPage : Page
                 case StylePart.Hint when element is TextBlock hint:
                     hint.FontSize = _style.HintSize;
                     ApplyFont(hint, _style.FontFamily);
-                    break;
-                case StylePart.LiveLabel when element is TextBlock liveLabel:
-                    liveLabel.FontSize = _style.LiveLabelSize;
-                    ApplyFont(liveLabel, _style.FontFamily);
-                    break;
-                case StylePart.LiveValue when element is TextBlock liveValue:
-                    liveValue.FontSize = _style.LiveValueSize;
-                    ApplyFont(liveValue, _style.FontFamily);
                     break;
                 case StylePart.Button when element is Button button:
                     button.CornerRadius = new CornerRadius(_style.ControlRadius);
@@ -1633,10 +1557,6 @@ public sealed class BenchmarkPage : Page
         _running = true;
         _cancellation = new CancellationTokenSource();
         SetRunningUi(true);
-        _progress.Value = 0;
-        _liveFpsText.Text = "--";
-        _liveFrameText.Text = "--";
-        _liveGpuText.Text = "--";
         SetStatus(AppBridge.T("Preparando la escena…"), warning: false);
 
         // El muestreo de sensores de la app tiene que estar vivo para que el HUD y el informe
@@ -1670,9 +1590,6 @@ public sealed class BenchmarkPage : Page
             Fingerprint = fingerprint
         };
 
-        var progress = new Progress<SceneHost.RunProgress>(report =>
-            _dispatcher.TryEnqueue(() => UpdateLive(report, durationSeconds)));
-
         try
         {
             // Assets de la escena (README cinematográfico §7): si el set no está en disco, se baja
@@ -1681,9 +1598,8 @@ public sealed class BenchmarkPage : Page
             if (!string.IsNullOrEmpty(request.Scene.AssetSet) && !BenchmarkAssetPacks.IsReady(request.Scene.AssetSet))
             {
                 SetStatus(AppBridge.T("Descargando los assets de la escena…"), warning: false);
-                var packProgress = new Progress<double>(value => _progress.Value = value);
                 var pack = await BenchmarkAssetPacks
-                    .EnsureAsync(request.Scene.AssetSet, packProgress, token)
+                    .EnsureAsync(request.Scene.AssetSet, null, token)
                     .ConfigureAwait(true);
                 if (!pack.Success)
                 {
@@ -1706,10 +1622,9 @@ public sealed class BenchmarkPage : Page
                 return;
             }
 
-            var result = await Task.Run(() => SceneHost.Run(request, progress, token), token).ConfigureAwait(true);
+            var result = await Task.Run(() => SceneHost.Run(request, null, token), token).ConfigureAwait(true);
             _lastReport = result;
             BuildReport(result);
-            _progress.Value = 1;
             SetStatus(result.Completed
                     ? AppBridge.T("Corrida completa: el informe quedó guardado en la carpeta de informes.")
                     : AppBridge.T("Corrida cortada: {0}", result.AbortReason ?? ""),
@@ -1786,16 +1701,6 @@ public sealed class BenchmarkPage : Page
         _environmentCombo.IsEnabled = !running;
         _ambientOcclusionCombo.IsEnabled = !running;
         RefreshGraphicsTexts();
-    }
-
-    private void UpdateLive(SceneHost.RunProgress report, int durationSeconds)
-    {
-        _liveFpsText.Text = report.Fps > 0 ? $"{report.Fps:F0}" : "--";
-        _liveFrameText.Text = report.FrameMs > 0 ? $"{report.FrameMs:F2} ms" : "--";
-        _liveGpuText.Text = report.GpuMs > 0 ? $"{report.GpuMs:F2} ms" : "--";
-        _progress.Value = durationSeconds > 0 ? Math.Clamp(report.ElapsedSeconds / durationSeconds, 0, 1) : 0;
-        _liveProgressText.Text = AppBridge.T("{0:F0} s de {1:F0} s · {2} frames medidos",
-            report.ElapsedSeconds, (double)durationSeconds, report.Frame);
     }
 
     private void SetStatus(string text, bool warning)
@@ -2069,30 +1974,6 @@ public sealed class BenchmarkPage : Page
     // Sensores y historial
     // =====================================================================
 
-    private void RefreshMachinePanel()
-    {
-        _machinePanel.Children.Clear();
-        var sample = AppBridge.ReadSensors();
-        if (sample == null)
-        {
-            var line = Text(AppBridge.HasServices
-                ? AppBridge.T("Todavía no hay lecturas de sensores: arrancan con la corrida.")
-                : AppBridge.T("Sensores no disponibles en esta sesión (la app anfitriona no expuso sus servicios)."));
-            line.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
-            _machinePanel.Children.Add(line);
-            return;
-        }
-
-        var data = sample.Value;
-        _machinePanel.Children.Add(Text(AppBridge.T("GPU: uso {0} · temp {1} · {2} · {3} · VRAM {4}",
-            Percent(data.GpuUsagePercent), Celsius(data.GpuTemperatureCelsius), GigaHertz(data.GpuClockMHz),
-            Watts(data.GpuWatts), Gigabytes(data.VramUsedMb))));
-        _machinePanel.Children.Add(Text(AppBridge.T("CPU: uso {0} · temp {1} · {2} · {3}",
-            Percent(data.CpuUsagePercent), Celsius(data.CpuTemperatureCelsius), GigaHertz(data.CpuClockMHz), Watts(data.CpuWatts))));
-        _machinePanel.Children.Add(Text(AppBridge.T("RAM: uso {0} · {1} de {2} GB",
-            Percent(data.RamUsagePercent), (data.RamUsedMb / 1024.0).ToString("F1"), (data.RamTotalMb / 1024.0).ToString("F1"))));
-    }
-
     private void RefreshHistory()
     {
         _historyPanel.Children.Clear();
@@ -2123,9 +2004,4 @@ public sealed class BenchmarkPage : Page
         }
     }
 
-    private static string Percent(double value) => value > 0 ? $"{value:F0} %" : "--";
-    private static string Celsius(double value) => value > 0 ? $"{value:F0} °C" : "--";
-    private static string GigaHertz(double mhz) => mhz > 0 ? $"{mhz / 1000.0:F2} GHz" : "--";
-    private static string Watts(double value) => value > 0 ? $"{value:F0} W" : "--";
-    private static string Gigabytes(double mb) => mb > 0 ? $"{mb / 1024.0:F1} GB" : "--";
 }
