@@ -173,7 +173,6 @@ public sealed partial class MainWindow : Window
             ns.RegisterPage("red", typeof(RedPage));
             ns.RegisterPage("tcp", typeof(TcpPage));
             ns.RegisterPage("memoria", typeof(MemoriaPage));
-            ns.RegisterPage("temporizador", typeof(TemporizadorPage));
             ns.RegisterPage("nucleos", typeof(NucleosPage));
             ns.RegisterPage("procesos", typeof(GestionarProcesosPage));
             ns.RegisterPage("procesosvivos", typeof(ProcesosPage));

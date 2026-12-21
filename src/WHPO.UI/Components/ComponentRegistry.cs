@@ -215,12 +215,8 @@ public sealed class ComponentRegistry
         // ===== No core: componentes del navbar (ocultables / desinstalables) =====
         // Orden agrupado por categoría: Latencia → Rendimiento → Monitoreo →
         // Juego → Sistema (el orden acá es el orden del navbar).
-        yield return new BuiltinComponent
-        {
-            Id = "temporizador", Name = "Resolución del Temporizador", IconGlyph = "\uE823", Category = ComponentCategory.Latencia,
-            Description = "Ajuste de latencia: habilita la regla de Windows GlobalTimerResolutionRequest para reducir la latencia de entrada (input lag).",
-            PageType = typeof(TemporizadorPage)
-        };
+        // «Resolución del Temporizador» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.Temporizador). Ya no se registra acá.
         yield return new BuiltinComponent
         {
             Id = "overclockusb", Name = "Overclock USB", IconGlyph = "\uE88E", Category = ComponentCategory.Latencia,
