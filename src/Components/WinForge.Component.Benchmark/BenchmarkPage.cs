@@ -118,6 +118,11 @@ public sealed class BenchmarkPage : Page
     private readonly Button _compareClearButton = new() { IsEnabled = false };
     private readonly HashSet<string> _compareSelection = new(StringComparer.OrdinalIgnoreCase);
 
+    // Abre o cierra la card del resultado. La asigna BuildPestanas al armar la pestaña; la
+    // página la usa para desplegar la card cuando un informe nuevo llega para verse (fin de
+    // una corrida o "Ver" una guardada), sin tocar el estado del resto de las cards.
+    private Action<bool>? _setReportCardExpanded;
+
     private BenchmarkReport? _lastReport;
     private CancellationTokenSource? _cancellation;
     private bool _running;
@@ -300,11 +305,18 @@ public sealed class BenchmarkPage : Page
         panel.Children.Add(Card(BuildSceneRow()));
 
         var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        // Las dos cards de Resultados son desplegables y van cerradas por defecto: muestran el
+        // título con el chevron y el contenido queda a un clic de distancia. La card del
+        // resultado se abre sola cuando llega un informe para ver (fin de una corrida o "Ver"
+        // una guardada), así el contenido nuevo nunca queda escondido detrás de una card cerrada.
+        var (reportCard, setReportExpanded) = CollapsibleCard("Resultado de la última corrida", BuildReportContent());
+        _setReportCardExpanded = setReportExpanded;
+        var (historyCard, _) = CollapsibleCard("Corridas guardadas", BuildHistoryContent());
         var contents = new FrameworkElement[]
         {
             Card(BuildConfigurationContent()),
             Card(BuildGraphicsContent()),
-            StackSections(Card(BuildReportContent()), Card(BuildHistoryContent()))
+            StackSections(reportCard, historyCard)
         };
         var keys = new[] { "Escenario", "Gráficos", "Resultados" };
         var buttons = new List<Button>();
@@ -460,7 +472,6 @@ public sealed class BenchmarkPage : Page
     private StackPanel BuildReportContent()
     {
         var panel = new StackPanel { Spacing = 10 };
-        panel.Children.Add(SectionTitle("Resultado de la última corrida"));
 
         var empty = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         empty.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
@@ -497,7 +508,6 @@ public sealed class BenchmarkPage : Page
         hint.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         _styled.Add((StylePart.Hint, hint));
         _retranslate.Add(() => hint.Text = AppBridge.T("Cada corrida se guarda sola como un informe con la huella del equipo. Marcá dos o más corridas para comparar sus resultados."));
-        panel.Children.Add(SectionTitle("Corridas guardadas"));
         panel.Children.Add(hint);
         panel.Children.Add(_historyPanel);
 
@@ -544,6 +554,47 @@ public sealed class BenchmarkPage : Page
         // El espaciado interno de la tarjeta lo fija el diseño (el panel hijo es un StackPanel).
         if (child is StackPanel panel) panel.Spacing = _style.CardSpacing;
         return card;
+    }
+
+    /// <summary>
+    /// Una card desplegable: el título con su chevron queda siempre a la vista y el contenido se
+    /// muestra solo cuando está abierta. Va CERRADA por defecto —la pestaña Resultados es larga y
+    /// plegadas las dos cards dejan ver de un vistazo qué hay en cada una—. Es el mismo gesto y el
+    /// mismo chevron que los grupos del monitor de sensores: apunta a la derecha cerrada y rota
+    /// 90° al abrirse. El título sigue siendo un <see cref="SectionTitle"/>, así que los diseños
+    /// lo reescalan junto con todos los demás.
+    /// </summary>
+    private (Border Card, Action<bool> SetExpanded) CollapsibleCard(string titleKey, UIElement content)
+    {
+        var chevron = new FontIcon
+        {
+            Glyph = "\uE76C",
+            FontSize = 10,
+            Foreground = AppBridge.Brush("TextFillColorSecondaryBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        header.Children.Add(chevron);
+        var title = SectionTitle(titleKey);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        header.Children.Add(title);
+
+        void SetExpanded(bool expanded)
+        {
+            content.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            chevron.RenderTransform = expanded
+                ? new RotateTransform { Angle = 90, CenterX = 5, CenterY = 5 }
+                : null;
+        }
+
+        header.Tapped += (_, _) => SetExpanded(content.Visibility == Visibility.Collapsed);
+
+        content.Visibility = Visibility.Collapsed;   // cerrada por defecto
+        var panel = new StackPanel();
+        panel.Children.Add(header);
+        panel.Children.Add(content);
+        return (Card(panel), SetExpanded);
     }
 
     /// <summary>
@@ -1332,6 +1383,7 @@ public sealed class BenchmarkPage : Page
             // sin esperar a que el usuario toque nada.
             EnsureReportSaved(result);
             BuildReport(result);
+            _setReportCardExpanded?.Invoke(true);   // el informe es la novedad: la card se abre sola
             SetStatus(result.Completed
                     ? AppBridge.T("Corrida completa: el informe quedó guardado en la carpeta de informes.")
                     : AppBridge.T("Corrida cortada: {0}", result.AbortReason ?? ""),
@@ -1819,6 +1871,7 @@ public sealed class BenchmarkPage : Page
         }
         _lastReport = report;
         BuildReport(report);
+        _setReportCardExpanded?.Invoke(true);   // "Ver" tiene que mostrarlo: abre la card del resultado
         SetStatus(AppBridge.T("Mostrando un informe guardado del {0}.", report.Timestamp.ToString("dd/MM/yyyy HH:mm")), warning: false);
     }
 
@@ -1894,8 +1947,7 @@ public sealed class BenchmarkPage : Page
         var card = new Border
         {
             Background = AppBridge.Brush("CardBackgroundBrush"),
-            BorderBrush = line,
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(_style.CardRadius),
             Padding = new Thickness(18)
         };
