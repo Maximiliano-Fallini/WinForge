@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using WHPO.Core.Components;
 using WHPO_UI.Components;
 
 namespace WHPO_UI.Views.Pages;
@@ -16,11 +18,17 @@ namespace WHPO_UI.Views.Pages;
 /// </summary>
 public sealed partial class ComponentHostPage : Page
 {
+    // Página creada por cada componente: se reutiliza al volver para no reconstruir
+    // toda la UI en cada cambio de pestaña. Se descarta al desinstalar el componente.
+    private sealed record CachedPage(IWinForgeComponent Component, UIElement Page);
+    private static readonly Dictionary<string, CachedPage> _cachedPages = new(StringComparer.OrdinalIgnoreCase);
+
     public ComponentHostPage()
     {
         InitializeComponent();
-        // Sin caché: el contenido puede cambiar entre visitas (desinstalado/reinstalado).
-        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Disabled;
+        // La página se reutiliza: el contenido de cada componente vive en la caché
+        // por id (ver _cachedPages) y se descarta al desinstalar.
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
     }
 
     // Id del componente a pintar. Lo setea MainWindow justo antes de navegar (variable
@@ -39,6 +47,15 @@ public sealed partial class ComponentHostPage : Page
     /// </summary>
     internal static string CurrentComponentId { get; private set; } = "";
 
+    /// <summary>Descarta la página cacheada de un componente (al desinstalarlo).</summary>
+    internal static void DropCached(string id)
+    {
+        if (_cachedPages.Remove(id, out var entry) && entry.Page is IDisposable disposable)
+        {
+            try { disposable.Dispose(); } catch { }
+        }
+    }
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
@@ -55,6 +72,7 @@ public sealed partial class ComponentHostPage : Page
 
         if (component == null)
         {
+            if (id != null) DropCached(id);
             Content = new TextBlock
             {
                 Text = I18n.T("Este componente ya no está instalado."),
@@ -65,10 +83,19 @@ public sealed partial class ComponentHostPage : Page
             return;
         }
 
+        if (_cachedPages.TryGetValue(component.Id, out var cached)
+            && ReferenceEquals(cached.Component, component))
+        {
+            Content = cached.Page;
+            return;
+        }
+
         try
         {
-            Content = component.CreatePage(App.Services) as UIElement
+            var page = component.CreatePage(App.Services) as UIElement
                 ?? Fallback(I18n.T("El componente no devolvió una interfaz válida."));
+            Content = page;
+            _cachedPages[component.Id] = new CachedPage(component, page);
         }
         catch (Exception ex)
         {

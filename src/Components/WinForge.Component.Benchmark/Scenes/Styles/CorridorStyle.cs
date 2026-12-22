@@ -6,8 +6,8 @@ namespace WinForge.Component.Benchmark.Scenes.Styles;
 /// Estilo del CORREDOR INFINITO: noche azul profundo.
 ///
 /// ESTE ARCHIVO ES EL ÚNICO LUGAR donde se define el cielo, el sol, la bruma y las nubes del
-/// corredor. Cambiar el corredor a otro cielo es editar estos números: Frutiger Aero tiene su
-/// propio archivo (<see cref="AeroStyle"/>) con los suyos, y ningún shader mezcla los dos.
+/// corredor. Cambiar el corredor a otro cielo es editar estos números: cada escena tiene su propio
+/// archivo de estilo y ningún shader mezcla los dos.
 ///
 /// Dirección de arte: es un anochecer azul — la piedra del pedregal queda en penumbra fría, el
 /// "sol" es una luna baja y fría que apenas enciende un halo, la bruma es tenue y azulada, y las
@@ -55,8 +55,6 @@ internal static class CorridorStyle
         // Un poco más de exposición que la escena diurna: la noche no puede quedar en negro plano.
         Exposure = 1.45f,
 
-        // Sin resplandor de lente: el del Aero es un artefacto de sol de mediodía.
-        GlareStrength = 0f,
 
         // Nubes escasas, bajas y apagadas (banda ancha, contraste medio): se leen como jirones.
         CloudBandBase = 950f,
@@ -78,8 +76,6 @@ internal static class CorridorStyle
         // El reflejo del pedregal se queda con el cielo limpio: no paga la marcha de nubes.
         CloudReflectionStrength = 0f,
 
-        // Terreno del valle/cauce (ver SceneDefinition.TerrainHeight y CanyonHeight).
-        TerrainFieldSelector = 0f,
 
         // Piedra nocturna: el material de roca es el MISMO del motor, teñido a acero azul.
         GroundTint = new Vector3(0.42f, 0.60f, 1.15f),

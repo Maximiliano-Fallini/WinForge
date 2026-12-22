@@ -993,7 +993,7 @@ public sealed class D3D11Backend : IGraphicsBackend
             // El LOOK de la escena viaja como dato: cielo, sol, atmósfera, nubes, exposición y
             // tinte del suelo. Es lo que reemplaza al viejo interruptor global de estilo, así que
             // tocar el cielo de una escena no puede cambiar el de otra.
-            Style = SceneStyleConstants.From(_scene.Style),
+            Style = SceneStyleConstants.From(_scene.Style, _graphics.AmbientOcclusion),
             Lights = SceneLightConstants.From(_scene.PointLights),
             Environment = SceneEnvironmentConstants.From(_scene, _graphics)
         };

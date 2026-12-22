@@ -174,11 +174,15 @@ internal static class NeonFacade
             var upperModules = new Module[columns];
             for (int column = 0; column < columns; column++)
                 upperModules[column] = windows[rng.Next(windows.Count)];
+            // Paleta más ancha: ladrillo rojo, piedra gris, ocre, verde apagado y azul pizarra. Cada
+            // edificio escoge la suya, así dos vecinos no parecen la misma pared repintada.
             Vector3[] palette =
             {
                 new(1.10f, 0.91f, 0.80f), new(0.78f, 0.88f, 0.94f),
                 new(0.83f, 0.75f, 0.71f), new(1.05f, 1.01f, 0.91f),
-                new(0.78f, 0.83f, 0.76f)
+                new(0.78f, 0.83f, 0.76f), new(1.12f, 0.80f, 0.70f),
+                new(0.90f, 0.88f, 0.86f), new(0.70f, 0.76f, 0.84f),
+                new(0.96f, 0.85f, 0.68f), new(0.86f, 0.78f, 0.77f)
             };
             var facadeTint = palette[rng.Next(palette.Length)];
 
@@ -195,9 +199,21 @@ internal static class NeonFacade
                     // reservadas; las que quedan libres son ventanas, nunca un muro ciego. Solo una
                     // fila sin NINGUNA pieza cae a la puerta del kit como entrada de emergencia.
                     bool ground = floor == 0;
-                    var module = ground && !withBays[rowIndex] && doors.Count > 0 && column == columns / 2
-                        ? doors[rng.Next(doors.Count)]
-                        : upperModules[column];
+                    Module module;
+                    if (ground && !withBays[rowIndex] && doors.Count > 0 && column == columns / 2)
+                    {
+                        module = doors[rng.Next(doors.Count)];
+                    }
+                    else if (!ground && rng.NextDouble() < 0.12)
+                    {
+                        // Un piso suelto cambia de módulo en una celda: rompe la retícula perfecta
+                        // de ventanas repetidas sin que cada celda sea distinta.
+                        module = windows[rng.Next(windows.Count)];
+                    }
+                    else
+                    {
+                        module = upperModules[column];
+                    }
 
                     // Ancla de la celda. La vereda de la IZQUIERDA crece hacia −Z (con ese giro su +X
                     // local apunta ahí), así que su celda se ancla desde Z1.
@@ -222,6 +238,11 @@ internal static class NeonFacade
                     bool entrance = module.IsDoor;
                     bool litWindow = entrance || windowHash % 100u < 34u;
                     bool coolWindow = !entrance && (windowHash / 100u) % 100u < 30u;
+                    // Tinte por CELDA y planta: el ladrillo del kit repetido idéntico en cada celda se
+                    // leía como un tablero de azulejos; con una variación chica de brillo (y la planta
+                    // baja más castigada) cada paño parece puesto a mano.
+                    float cellShade = 0.92f + 0.14f * (((windowHash >> 8) & 0x3Fu) / 63f);
+                    if (floor == 0) cellShade *= 0.88f;
                     var glassTint = litWindow
                         ? (coolWindow ? new Vector3(0.55f, 0.72f, 1.00f) : new Vector3(1.00f, 0.66f, 0.36f))
                         : new Vector3(0.10f, 0.14f, 0.22f);
@@ -241,7 +262,7 @@ internal static class NeonFacade
                         {
                             list.Add(instance with
                             {
-                                MaterialTint = new Vector4(part.Material.Tint * facadeTint, part.Material.UvScale)
+                                MaterialTint = new Vector4(part.Material.Tint * facadeTint * cellShade, part.Material.UvScale)
                             });
                         }
                         else if (IsGlass(part))

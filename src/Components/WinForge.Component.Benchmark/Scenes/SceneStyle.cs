@@ -10,9 +10,9 @@ namespace WinForge.Component.Benchmark.Scenes;
 /// hay ninguna constante compartida entre escenas que mezclar — cada escena trae la suya (ver
 /// <c>Scenes/Styles</c>, un archivo por escena).
 ///
-/// Antes esto era un interruptor global en los shaders (<c>WorldIsAero()</c>) que elegía entre dos
+/// Antes esto era un interruptor global en los shaders que elegía entre dos
 /// juegos de constantes fijas con un <c>lerp</c>: tocar el cielo del corredor significaba tocar una
-/// función que también dibujaba el de Frutiger Aero. Ahora el estilo viaja como uniforme por frame
+/// función que también dibujaba el de otra escena. Ahora el estilo viaja como uniforme por frame
 /// (ver <c>Graphics.SceneStyleConstants</c>) y ninguna escena comparte ni un número con otra.
 /// </summary>
 public sealed class SceneStyle
@@ -84,9 +84,6 @@ public sealed class SceneStyle
     /// <summary>Exposición previa al tonemapping ACES: es la perilla de "hora del día" del cuadro.</summary>
     public float Exposure { get; init; } = 1.15f;
 
-    /// <summary>Fuerza del resplandor de lente (0 = escena sin resplandor).</summary>
-    public float GlareStrength { get; init; }
-
     // =====================================================================
     // Nubes (capa volumétrica marchada)
     // =====================================================================
@@ -127,13 +124,6 @@ public sealed class SceneStyle
     // =====================================================================
     // Suelo (geometría del shader) y tinte de material
     // =====================================================================
-
-    /// <summary>
-    /// Qué campo de altura usa el SHADER para el terreno de esta escena: 0 = el valle/cauce del
-    /// cañón, 1 = las lomas y el lago del mundo Aero. Es un dato de la escena (su terreno), no una
-    /// mezcla de estilos: la rama la resuelve el compilador una vez por draw.
-    /// </summary>
-    public float TerrainFieldSelector { get; init; }
 
     /// <summary>
     /// Tinte multiplicativo del material de roca/terreno (el que usa el corredor). Es lo que permite

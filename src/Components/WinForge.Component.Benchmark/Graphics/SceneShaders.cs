@@ -15,8 +15,7 @@ namespace WinForge.Component.Benchmark.Graphics;
 ///
 /// Los shaders son UN programa con una rama por TIPO de malla (ver
 /// <c>SceneDefinition.KindCorridorRock</c> y compañía), y el tipo viaja en la instancia
-/// (<c>Orientation.z</c>). Es a propósito: una escena nueva con varias mallas —el terreno y los
-/// modelos del mundo Aero, por ejemplo— no obliga a pipeline nuevo en ninguna API, que es la
+/// (<c>Orientation.z</c>). Es a propósito: una escena nueva con varias mallas —el terreno y los materiales texturados, por ejemplo— no obliga a pipeline nuevo en ninguna API, que es la
 /// parte que se paga cuatro veces. El costo es un salto por píxel, que en una escena que se mide no se nota al lado del
 /// trabajo real (nubes marcheras, agua, sombreado con ruido).
 ///
@@ -64,12 +63,6 @@ internal static class SceneShaders
                 $"static const float FlightSpeed = {FlightSpeed.ToString("R", invariant)};\n" +
                 $"static const float WaterLevel = {Scenes.SceneDefinition.WaterLevel.ToString("R", invariant)};\n" +
 
-                $"static const float TerrainRadius = {Scenes.SceneDefinition.TerrainRadius.ToString("R", invariant)};\n" +
-                $"static const float TerrainLinearShare = {Scenes.SceneDefinition.TerrainLinearShare.ToString("R", invariant)};\n" +
-                $"static const float AeroLakeX = {Scenes.SceneDefinition.AeroLakeX.ToString("R", invariant)};\n" +
-                $"static const float AeroLakeZ = {Scenes.SceneDefinition.AeroLakeZ.ToString("R", invariant)};\n" +
-                $"static const float AeroLakeRadius = {Scenes.SceneDefinition.AeroLakeRadius.ToString("R", invariant)};\n" +
-                $"static const float AeroLakeDepth = {Scenes.SceneDefinition.AeroLakeDepth.ToString("R", invariant)};\n" +
                 $"static const int MaxShadowCasters = {Scenes.SceneDefinition.MaxShadowCasters};\n" +
                 $"static const int MaxPointLights = {Scenes.SceneDefinition.MaxPointLights};\n" +
                 $"static const int MaterialMapsPerSlot = {Scenes.SceneDefinition.MaterialMapsPerSlot};\n";
@@ -366,7 +359,7 @@ internal static class SceneShaders
         // =====================================================================
 
         // Mismo valor que SceneDefinition.ValleyCenterX: de acá sale el terreno que se dibuja y de
-        // allá la cámara del corredor y el pasto del Aero. Si se cambia uno, cambiar el otro (el GLSL
+        // allá la cámara del corredor. Si se cambia uno, cambiar el otro (el GLSL
         // sale de este archivo, no hay nada que replicar).
         float ValleyCenterX(float z)
         {
@@ -406,65 +399,6 @@ internal static class SceneShaders
             float detail = 6.0 * Fbm2(xz * 0.0300, 3) + 70.0 * Fbm2(xz * 0.0095, 3) * t;
 
             return floorHeight + (ridge + detail - floorHeight) * t;
-        }
-
-        // =====================================================================
-        // Frutiger Aero (el mundo de postal)
-        // =====================================================================
-
-        // Acá vivía WorldIsAero(): un interruptor global que elegía entre dos juegos de constantes
-        // de estilo con un lerp. Se fue — el look de cada escena viaja como DATO en el bloque por
-        // frame (ver las Style* del cbuffer), así que el shader es uno solo y ninguna escena puede
-        // cambiar el look de otra.
-
-        // Eje del arroyo del desagüe y del sendero de tierra: la MISMA fórmula que
-        // SceneDefinition.AeroRiverX / AeroPathX. El terreno se talla con el arroyo, el agua de
-        // los rápidos y la espuma viven donde él pasa y el pasto deja el sendero en tierra.
-        // Van ANTES de AeroHeight: el compilador exige declaración previa.
-        float AeroRiverX(float z)
-        {
-            return 10.0 + 55.0 * sin(z * 0.006);
-        }
-
-        float AeroPathX(float z)
-        {
-            return AeroRiverX(z) + 95.0 + 30.0 * sin(z * 0.011 + 2.0);
-        }
-
-        // Mismo campo que SceneDefinition.AeroHeight (lomas suaves + cuenca del lago): el terreno lo
-        // dibuja el shader deformando la grilla con esta altura. Si se toca uno, tocar los DOS (C# y
-        // HLSL): el GLSL sale de acá.
-        float AeroHeight(float2 xz)
-        {
-            // Cuatro ESCALAS: lomas anchas (el horizonte), medianas (el vaivén que se ve de cerca)
-            // y ondulación fina (el relieve del pasto). Sin las dos últimas el campo se ve plano.
-            float hills = 12.0 * sin(xz.x * 0.0021 + 0.7)
-                        + 10.0 * sin(xz.y * 0.0026 - 0.4)
-                        +  6.0 * sin(xz.x * 0.0043 + xz.y * 0.0035 + 1.9)
-                        +  3.0 * sin(xz.x * 0.0125 - 1.1) * sin(xz.y * 0.0104 + 0.6)
-                        +  1.6 * sin(xz.x * 0.0300 + 0.9) * sin(xz.y * 0.0260 - 0.5)
-                        +  0.55 * sin(xz.x * 0.0900 - 0.3) * sin(xz.y * 0.0810 + 1.2);
-
-            float2 delta = xz - float2(AeroLakeX, AeroLakeZ);
-            float lakeDistance = length(delta);
-            // Costa irregular: idéntico a SceneDefinition.AeroHeight (léase la nota de ahí).
-            float angle = atan2(delta.y, delta.x);
-            float shore = 0.19 * sin(angle * 5.0 + 0.6)
-                        + 0.10 * sin(angle * 11.0 - 1.7)
-                        + 0.06 * sin(delta.x * 0.0041 + delta.y * 0.0033 + 2.2);
-            float basin = 1.0 - smoothstep(AeroLakeRadius * 0.45, AeroLakeRadius * (1.0 + shore), lakeDistance);
-            // Talud sur escalonado y cauce del arroyo: MISMA cuenta que en C# (léase ahí). El escalón
-            // vive en un ANILLO pegado a la costa: sin el anillo (creciendo con la distancia) hundía
-            // media llanura y el prado entero quedaba bajo el agua.
-            float shoreBand = lakeDistance / AeroLakeRadius;
-            float ring = smoothstep(0.35, 0.85, shoreBand) * (1.0 - smoothstep(1.05, 1.45, shoreBand));
-            float southern = smoothstep(0.10, 0.75, -delta.y / max(1.0, lakeDistance)) * ring;
-            basin += southern * (0.85 - basin) * 0.55;
-            float riverHalfWidth = 11.0 + 5.0 * sin(xz.y * 0.013);
-            float bank = abs(xz.x - AeroRiverX(xz.y)) - riverHalfWidth;
-            float river = 1.0 - smoothstep(0.0, 60.0, bank);
-            float height = hills - basin * AeroLakeDepth;
-            return min(height, height - river * 7.0 * (1.0 - basin * 0.8));
         }
 
         // =====================================================================
@@ -527,7 +461,7 @@ internal static class SceneShaders
         {
             if (direction.y <= 0.008) return float4(0.0, 0.0, 0.0, 0.0);
 
-            // La banda (base y tope) es del estilo: el cielo del corredor y el del Aero la tienen
+            // La banda (base y tope) es del estilo: el cielo del corredor la tiene
             // distinta sin que el marcher sepa de qué escena se trata.
             float bandBase = StyleCloudBand.x;
             float bandTop = StyleCloudBand.y;
@@ -619,42 +553,6 @@ internal static class SceneShaders
             return sky * (1.0 - alpha) + clouds.rgb;
         }
 
-        // Resplandor de lente del cielo Aero: halo, destello de cuatro puntas, fantasmas sobre la
-        // recta sol→centro y chispas. Es lo que convierte un cielo brillante en el cielo de la
-        // postal (y es trabajo por píxel puro, así que también es carga útil para el banco).
-        // <paramref name="ndc"/> es la posición del píxel en NDC, que el fondo ya tiene.
-        float3 AeroGlare(float2 ndc)
-        {
-            // El sol proyectado a pantalla: los fantasmas y el halo viven alrededor de ESE punto,
-            // no de la dirección (si no, el resplandor no acompaña al sol cuando la cámara gira).
-            float4 clip = mul(float4(CameraPositionWS.xyz + SunDirection() * 5000.0, 1.0), ViewProjection);
-            float2 sunNdc = clip.xy / max(1e-4, abs(clip.w));
-            float visible = (clip.w > 0.0) ? 1.0 : 0.0;
-
-            float2 d = ndc - sunNdc;
-            float dist = length(d);
-
-            float3 glare = float3(1.00, 0.98, 0.90) * exp(-dist * 2.1) * 0.16;
-
-            // Destello de cuatro puntas (el de las postales: rayos finos en cruz).
-            float cross0 = exp(-abs(d.x) * 8.0) * exp(-dist * 2.0) + exp(-abs(d.y) * 8.0) * exp(-dist * 2.0);
-            glare += float3(1.00, 0.99, 0.94) * cross0 * 0.40;
-
-            // Fantasmas: aros de luz sobre la recta que pasa por el sol y el centro del cuadro.
-            for (int i = 1; i <= 3; i++)
-            {
-                float2 ghost = sunNdc + (float2(0.0, 0.0) - sunNdc) * (0.42 * i);
-                float ghostDistance = length(ndc - ghost);
-                glare += float3(0.60, 0.86, 1.00) * exp(-ghostDistance * 24.0) * (0.16 / i);
-            }
-
-            // Acá vivía una "rejilla de chispas" en pantalla (floor(ndc * 44) + un hash por celda).
-            // Se fue: cada celda elegida abarcaba 1/44 del cuadro y el halo la rellenaba entera, así
-            // que no se leía como un destello sino como papeles blancos flotando — el artefacto más
-            // visible de todo el cielo. Si vuelve un parpadeo, tiene que ser sub-pixel.
-            return glare * visible;
-        }
-
         // Exposición fija y tonemapping ACES (aproximación de Narkowicz). Todo el mundo de la
         // escena pasa por acá: sin esto la escena escribe luz lineal cruda al back buffer y se ve
         // "de demo técnica" por más geometría que tenga. El panel NO pasa por acá: sus píxeles ya
@@ -713,113 +611,6 @@ internal static class SceneShaders
                 world = WrapInstance(RotateY(input.Position, angle), instance.PositionScale);
                 normal = RotateY(input.Normal, angle);
             }
-            else if (kind < 3.5)
-            {
-                // ---- Pasto del mundo Aero ----
-                // La MISMA grilla que el cañón (mismo warp, mismo LOD implícito), pero deformada con
-                // el campo de las lomas y el lago: es lo que permite que el mundo nuevo no traiga
-                // geometría nueva, solo otra altura y otro sombreado.
-                float2 grid = input.Position.xz;
-                float2 warped = (grid * TerrainLinearShare + grid * grid * grid * (1.0 - TerrainLinearShare))
-                              * TerrainRadius;
-                float2 worldXZ = CameraPositionWS.xz + warped;
-
-                float distanceToCamera = length(worldXZ - CameraPositionWS.xz);
-                height = AeroHeight(worldXZ);
-                float epsilon = max(2.5, distanceToCamera * 0.02);
-                float hx = AeroHeight(worldXZ + float2(epsilon, 0.0));
-                float hz = AeroHeight(worldXZ + float2(0.0, epsilon));
-                normal = normalize(float3(height - hx, epsilon, height - hz));
-                world = float3(worldXZ.x, height, worldXZ.y);
-            }
-            else if (kind < 13.5)
-            {
-                // ---- Modelos del mundo Aero (hasta la brizna, kind 13) ----
-                // Burbujas, torres, árboles, flores, gaviotas, globos, mariposas y briznas: todos
-                // se colocan igual (giro en Y, escala y traslación) y cada TIPO le suma su
-                // movimiento propio. La animación es función pura del tiempo (con la fase en la
-                // instancia), así que la corrida sigue siendo repetible. El polen (kind 14) NO
-                // entra acá: su billboard está en la rama de abajo.
-                float yaw = instance.Orientation.x;
-                float phase = instance.Orientation.y;
-                float3 localPosition = input.Position;
-                float3 localNormal = input.Normal;
-
-                if (kind < 4.5)
-                {
-                    // Burbujas: a la deriva LENTA. La escala local es el radio (hasta ~20 unidades),
-                    // así que 0,03 de vaivén ya son más de medio metro en la grande: lo que se veía
-                    // antes (1,5) las hacía patear como pelotas. La deriva lateral es proporcional
-                    // a la fase para que no vayan todas en fila.
-                    localPosition.y += 0.030 * sin(TimeAndParams.x * 0.34 + phase);
-                    localPosition.x += 0.022 * sin(TimeAndParams.x * 0.21 + phase * 1.7);
-                    localPosition.z += 0.016 * cos(TimeAndParams.x * 0.17 + phase);
-                }
-                else if (kind < 5.5)
-                {
-                    // Torres: QUIETAS. La ciudad es fondo; el vaivén de gaviotas que las agarraba
-                    // antes (la cadena vieja agrupaba 5..9) hacía que todo el skyline se tambaleara.
-                }
-                else if (kind < 6.5)
-                {
-                    // Copa del árbol: se mece DESPACIO y proporcional a la altura local (la punta
-                    // más que la base, como el viento real). Es el movimiento que hace viva la
-                    // línea de árboles sin que parezca que tiemblan.
-                    float sway = 0.045 * sin(TimeAndParams.x * 0.9 + phase);
-                    localPosition.x += sway * saturate(localPosition.y);
-                    localNormal = normalize(localNormal + float3(sway * 0.8, 0.0, 0.0));
-                }
-                else if (kind < 8.5)
-                {
-                    // Flores (girasol y rosa): el tallo cede apenas con el viento.
-                    float sway = 0.060 * sin(TimeAndParams.x * 1.2 + phase);
-                    localPosition.x += sway * saturate(localPosition.y);
-                    localNormal = normalize(localNormal + float3(sway, 0.0, 0.0));
-                }
-                else if (kind < 9.5)
-                {
-                    // Gaviotas: planeo con un rolido suave.
-                    float glide = 0.16 * sin(TimeAndParams.x * 1.6 + phase);
-                    localPosition = RotateZ(localPosition, glide);
-                    localNormal = RotateZ(localNormal, glide);
-                }
-                else if (kind < 10.5)
-                {
-                    // Globos: se mecen.
-                    localPosition.x += 1.8 * sin(TimeAndParams.x * 0.24 + phase);
-                    localPosition.y += 0.7 * sin(TimeAndParams.x * 0.33 + phase * 1.3);
-                }
-                else if (kind < 11.5)
-                {
-                    // Mariposas: cada ala gira alrededor del eje del cuerpo (con el signo de su
-                    // propio lado); el cuerpo, sobre el eje, casi no se mueve.
-                    float flap = 0.95 * sin(TimeAndParams.x * 8.5 + phase);
-                    float side = (localPosition.x >= 0.0) ? 1.0 : -1.0;
-                    localPosition = RotateZ(localPosition, flap * side);
-                    localNormal = RotateZ(localNormal, flap * side);
-                    localPosition.y += 0.5 * sin(TimeAndParams.x * 2.3 + phase);
-                }
-                else
-                {
-                    // ---- Briznas de pasto (kind 13, el último modelo opaco) ----
-                    // El doblado va con el CUADRADO de la altura local (y²): la base no se mueve y la
-                    // punta se lleva todo el viento, que es como se dobla una brizna de verdad. La
-                    // fase de la instancia evita que el prado entero se mueva como una manta, y hay
-                    // una ráfaga lenta encima del vaivén rápido para que el viento "pase".
-                    float wind = sin(TimeAndParams.x * 1.9 + phase * 6.2831
-                                   + instance.PositionScale.x * 0.07 + instance.PositionScale.z * 0.05);
-                    float gust = 0.55 + 0.45 * sin(TimeAndParams.x * 0.37 + phase * 3.1);
-                    float bend = wind * gust * 0.40 * localPosition.y * localPosition.y;
-                    localPosition.x += bend;
-                    localPosition.z += bend * 0.55;
-                    // La normal acompaña al doblado: sin esto la punta se ilumina como si estuviera
-                    // derecha y el viento se ve (se mueve) pero no se lee.
-                    localNormal = normalize(localNormal + float3(-bend * 1.7, 0.0, -bend * 0.9));
-                }
-
-                world = instance.PositionScale.xyz + RotateY(localPosition, yaw) * instance.PositionScale.w;
-                normal = normalize(RotateY(localNormal, yaw));
-            }
             else if (kind > 17.5 && kind < 18.5)
             {
                 // ---- LLUVIA (kind 18): estelas que ACOMPAÑAN a la cámara ----
@@ -854,7 +645,7 @@ internal static class SceneShaders
                 normal = -toCamera / max(length(toCamera), 0.0001);
                 height = 0.0;
             }
-            else if (kind > 16.5)
+            else
             {
                 // ---- Material texturado (modelos glTF y geometría propia de los dioramas) ----
                 // Colocación pura: giro en Y, escala y traslación. No hay animación por tipo porque
@@ -865,48 +656,6 @@ internal static class SceneShaders
                 normal = RotateY(input.Normal, yaw);
                 height = 0.0;
             }
-            else
-            {
-                // ---- Partículas (kind 14): polen, hojas, pétalos y semillas ----
-                // El cuadro de 1×1 se orienta HACIA LA CÁMARA con la derecha y el arriba de la vista
-                // (así la partícula se ve igual desde cualquier ángulo: con el cuadro fijo, de canto
-                // desaparecía) y además GIRA sobre su propio eje, que es lo que hace una hoja
-                // arrancada. La UV gira CON el cuadro: si no, el dibujo se desliza por la partícula.
-                float phase = instance.Orientation.y;
-                float sprite = instance.MaterialTint.x;
-                float spinAngle = instance.MaterialTint.y * TimeAndParams.x + instance.MaterialTint.z * 6.2831;
-                float spinSin, spinCos;
-                sincos(spinAngle, spinSin, spinCos);
-
-                float3 toCamera = CameraPositionWS.xyz - instance.PositionScale.xyz;
-                float3 right = normalize(cross(float3(0.0, 1.0, 0.0), toCamera));
-                float3 up = normalize(cross(toCamera, right));
-
-                // Deriva: se mece de costado y sube o baja según QUÉ partícula sea. El polen flota
-                // (vaivén), la semilla SUBE (el penacho es lo que la sostiene) y la hoja CAE despacio
-                // mientras gira. Función pura del tiempo y de la fase: la corrida sigue repetible.
-                float seed = 1.0 - saturate(abs(sprite - 14.0));
-                float leaf = 1.0 - saturate(abs(sprite - 13.0));
-                float bob = 0.45 * sin(TimeAndParams.x * 0.83 + phase * 4.10);
-                float rise = 0.95 * abs(sin(TimeAndParams.x * 0.21 + phase * 6.2831)) - 0.30;
-                float sink = 0.30 * sin(TimeAndParams.x * 0.31 + phase * 3.70) - 0.14;
-                float vertical = lerp(lerp(bob, rise, seed), sink, leaf);
-
-                float2 plane = float2(input.Position.x * spinCos - input.Position.y * spinSin,
-                                      input.Position.x * spinSin + input.Position.y * spinCos);
-                uv = plane * 0.5 + 0.5;
-
-                float3 drift = float3(
-                    sin(TimeAndParams.x * 0.61 + phase * 6.2831) * 0.85,
-                    vertical,
-                    cos(TimeAndParams.x * 0.47 + phase * 5.10) * 0.85);
-
-                world = instance.PositionScale.xyz + drift
-                      + (right * plane.x + up * plane.y) * instance.PositionScale.w;
-                normal = -normalize(toCamera);
-                height = 0.0;
-            }
-
             VSOutput output;
             output.Position = mul(float4(world, 1.0), ViewProjection);
             output.Normal = normal;
@@ -921,8 +670,8 @@ internal static class SceneShaders
         """;
 
     /// <summary>
-    /// Pixel shader de la geometría, con una rama por tipo de malla: rocas del corredor, pasto,
-    /// briznas, copas, polen y el resto del Aero. Todo pasa por <c>Tonemap</c> y por la perspectiva
+    /// Pixel shader de la geometría, con una rama por tipo de malla: rocas del corredor,
+    /// lluvia y geometría con material. Todo pasa por <c>Tonemap</c> y por la perspectiva
     /// aérea (que usa el mismo cielo que el fondo, así el horizonte funde en vez de cortar).
     /// </summary>
     internal const string GeometryPixelShader =
@@ -1131,13 +880,10 @@ internal static class SceneShaders
         }
 
         /// <summary>
-        /// Altura del TERRENO del shader para esta escena: es un dato (ver
-        /// <c>SceneStyle.TerrainFieldSelector</c>), no una mezcla de estilos. La rama la resuelve el
-        /// compilador una vez por draw, como antes, así que el costo no cambia.
+        /// Altura del TERRENO del shader para esta escena: el campo del valle/cauce del corredor.
         /// </summary>
         float TerrainFieldHeight(float2 xz)
         {
-            if (StyleMisc.y > 0.5) return AeroHeight(xz);
             return CanyonHeight(xz);
         }
 
@@ -1382,493 +1128,6 @@ internal static class SceneShaders
             return color + emissive;
         }
 
-        /// <summary>Pasto, lomas y lago del mundo Aero (materiales PBR + sombra del terreno).</summary>
-        float3 ShadeAeroGround(VSOutput input, float3 n, float3 view, float3 light, float distanceToCamera)
-        {
-            float3 world = input.WorldPosition;
-
-            // La altura y la normal se recalculan ACÁ, por píxel, del mismo campo que usa el vertex
-            // shader. El VS las deja en cada vértice y el rasterizador las interpola: en la grilla
-            // lejana (las celdas del warp cúbico miden decenas de unidades) dos triángulos vecinos
-            // llevan normales distintas, y en el agua —que es un espejo— ese borde recto se ve como
-            // una cuña clara cruzando el lago. Evaluado por píxel no hay borde que ver.
-            float height = AeroHeight(world.xz);
-            float gradeEpsilon = max(2.0, distanceToCamera * 0.02);
-            float gradeX = AeroHeight(world.xz + float2(gradeEpsilon, 0.0));
-            float gradeZ = AeroHeight(world.xz + float2(0.0, gradeEpsilon));
-            n = normalize(float3(height - gradeX, gradeEpsilon, height - gradeZ));
-
-            // Verde ESMERALDA con dos manchados (ancho y fino) y las lomas de adelante más claras
-            // (pradera soleada). El tono es de pasto cortado, no de oliva: el Aero es verde de
-            // juguete y esa saturación es la mitad de la estética.
-            // El detalle procedural se APAGA con la distancia: un manchado de 36 unidades no se
-            // puede muestrear a 200 (una muestra cae cada varios manchones) y lo único que queda es
-            // una moiré de rombos sobre el campo. Es el "mipmap" que el ruido no tiene gratis, y sin
-            // él la mitad lejana del pasto se veía dibujada a mano.
-            float detailFade = 1.0 - saturate((distanceToCamera - 14.0) / 70.0);
-            float coarseFade = 1.0 - saturate((distanceToCamera - 40.0) / 220.0);
-
-            float3 albedo = lerp(float3(0.050, 0.360, 0.050), float3(0.130, 0.600, 0.080), Fbm2(world.xz * 0.0042, 3));
-            albedo *= lerp(1.0, 0.80 + 0.40 * Fbm2(world.xz * 0.0280, 3), coarseFade);
-            albedo = lerp(albedo, float3(0.330, 0.740, 0.110), 0.28 * saturate((world.z - CameraPositionWS.z) * 0.0018));
-
-            // Relieve FINO del pasto: la normal se perturba con el gradiente del ruido. Dos escalas:
-            // los matones (bultos de 3 unidades) y el grano fino de las briznas. Es lo que hace que
-            // el campo tenga sombreado propio en vez de ser una chapa verde.
-            float2 coarse = world.xz * 0.30;
-            float2 fine = world.xz * 1.10;
-            float c0 = Fbm2(coarse, 2);
-            float cx = Fbm2(coarse + float2(0.35, 0.0), 2);
-            float cz = Fbm2(coarse + float2(0.0, 0.35), 2);
-
-            // El grano FINO ya no sale del ruido (que no sabe dibujar una brizna) sino del atlas: una
-            // celda de pasto cubre ~1,6 unidades de mundo, así que de cerca se ven las briznas y el
-            // gradiente de TRES muestras de la misma celda perturba la normal. Cuesta menos que el
-            // ruido de dos octavas que reemplaza (tres muestras contra seis octavas de ALU).
-            float blade0 = DetailSample(world.xz, 0.62, float2(0.0, 0.0));
-            float bladeX = DetailSample(world.xz + float2(0.16, 0.0), 0.62, float2(0.0, 0.0));
-            float bladeZ = DetailSample(world.xz + float2(0.0, 0.16), 0.62, float2(0.0, 0.0));
-
-            // El COLOR del pasto también sale del atlas (verde oscuro a verde claro): es lo que hace
-            // que el campo se lea como césped y no como una mancha verde. Lejos cae al punto medio
-            // (sin modulación), que es lo que evita el hervido del detalle en el horizonte.
-            float bladeColor = blade0 * detailFade + (1.0 - detailFade) * 0.5;
-            albedo *= lerp(float3(0.80, 0.88, 0.74), float3(1.14, 1.22, 0.94), bladeColor);
-
-            // El peso va al grano FINO, no a los bultos de 3 unidades: en la referencia el césped es
-            // parejo (apenas un microrrelieve). Con los bultos pesando más el campo se veía como una
-            // manta ondulada y no como pasto cortado.
-            n = normalize(n + float3((c0 - cx) * 1.1 * coarseFade + (blade0 - bladeX) * 2.6 * detailFade, 0.0,
-                                     (c0 - cz) * 1.1 * coarseFade + (blade0 - bladeZ) * 2.6 * detailFade));
-
-            float occlusion = TerrainShadow(world) * ObjectShadow(world);
-            float3 color = ShadePbr(albedo, 0.0, 0.72, n, view, light, world, occlusion, 0.0);
-
-            // ---- Sendero de tierra (el paseo de la cámara, estilo XP) ----
-            // PINTADO, no tallado: una franja que sigue AeroPathX con bordes suaves. Tierra pisada
-            // con grano del atlas; desparejo con dos ondas para que no parezca una cinta recta.
-            float pathOffset = abs(world.x - AeroPathX(world.z))
-                             + 6.0 * sin(world.z * 0.008 + 1.3)
-                             + 2.5 * sin(world.x * 0.020);
-            float pathMask = 1.0 - smoothstep(7.0, 14.0, pathOffset);
-            float3 dirt = lerp(float3(0.360, 0.260, 0.150), float3(0.520, 0.400, 0.240),
-                               DetailSample(world.xz * 0.7, 1.1, float2(3.0, 1.0)));
-            dirt *= 0.85 + 0.15 * sin(world.z * 0.05);
-            color = lerp(color, dirt * saturate(dot(n, light) * 0.5 + 0.5) * occlusion, pathMask * 0.92);
-
-            // ---- Lago ----
-            // Debajo del nivel del agua el terreno es agua: la profundidad decide la mezcla, así que
-            // la orilla queda mojada en vez de recortada con tijera.
-            float depth = WaterLevel - height;
-
-            // ---- Torrente del desagüe (los rápidos, camino a la cascada) ----
-            // PINTADO dentro del cauce tallado en el terreno: verde-azulado, corrugado con dos
-            // escalas de ruido que CORREN hacia el sur (dirección del desagüe), espuma blanca en
-            // el centro del cauce y en los parches rápidos, y brillo especular alto.
-            float riverDepth = WaterLevel - height;
-            if (riverDepth > 0.1)
-            {
-                float bank = abs(world.x - AeroRiverX(world.z)) - (11.0 + 5.0 * sin(world.z * 0.013));
-                float inRiver = 1.0 - smoothstep(-14.0, -4.0, bank);
-                if (inRiver > 0.001)
-                {
-                    float t = TimeAndParams.x;
-                    float chop = Fbm2(world.xz * 0.16 + float2(0.0, -t * 1.7), 2)
-                               + 0.5 * Fbm2(world.xz * 0.45 + float2(0.0, -t * 3.1), 2);
-                    float3 rapids = lerp(float3(0.16, 0.42, 0.46), float3(0.30, 0.62, 0.62), chop);
-                    float foam = smoothstep(0.30, 0.55, chop) * inRiver;
-                    rapids = lerp(rapids, float3(0.96, 0.98, 1.00), foam);
-                    // El cauce se estrecha hacia la cascada (z negativo): más pendiente, más espuma.
-                    rapids = lerp(rapids, float3(0.90, 0.95, 0.98), saturate((-world.z - 60.0) / 220.0) * 0.45);
-                    color = lerp(color, rapids * saturate(dot(n, light) * 0.4 + 0.6), inRiver);
-                    color += SunColor() * foam * 0.20;
-                }
-            }
-
-            if (depth > -0.4)
-            {
-                float blend = saturate(depth * 0.45 + 0.28);
-
-                float2 p = world.xz;
-                float time = TimeAndParams.x;
-                // Las ondas del lago aguantan mucho más que el detalle del pasto: la longitud de onda
-                // de la ola (28 unidades) sigue por encima del paso de muestreo hasta muy lejos, así
-                // que apagarlas a 80 unidades dejaba el lago como una chapa.
-                float rippleFade = 1.0 - saturate((distanceToCamera - 25.0) / 400.0);
-                float waveHeight = Fbm2(p * 0.035 + float2(time * 0.18, time * 0.07), 3)
-                                 + 0.50 * rippleFade * Fbm2(p * 0.160 - float2(time * 0.11, time * 0.26), 2)
-                                 // Y encima el atlas de agua: el ruido da la ola, la textura da la
-                                 // superficie (una celda cada ~0,8 unidades). Se desplaza con el
-                                 // tiempo para que la textura no quede clavada al mundo.
-                                 + 0.34 * rippleFade * (DetailSample(p + float2(time * 0.22, -time * 0.16), 1.25, float2(2.0, 0.0)) - 0.5);
-                float epsilon = 0.7;
-                float dx = Fbm2((p + float2(epsilon, 0.0)) * 0.035 + float2(time * 0.18, time * 0.07), 3)
-                         - Fbm2((p - float2(epsilon, 0.0)) * 0.035 + float2(time * 0.18, time * 0.07), 3);
-                float dz = Fbm2((p + float2(0.0, epsilon)) * 0.035 + float2(time * 0.18, time * 0.07), 3)
-                         - Fbm2((p - float2(0.0, epsilon)) * 0.035 + float2(time * 0.18, time * 0.07), 3);
-
-                // El agua es un dieléctrico CASI ESPEJO (rugosidad 0,035): con PBR eso significa
-                // reflejo del cielo CON NUBES (SkyReflection las muestrea) y el brillo del sol por
-                // microfacetas, en vez de un degradado pintado.
-                // Las olas también se aplanan: lejos, el agua tiene que ser un espejo liso del cielo
-                // y no una textura de ondas muestreada por debajo de Nyquist.
-                float waveFade = 1.0 - saturate((distanceToCamera - 25.0) / 380.0);
-                float3 waterNormal = normalize(float3(-dx * 1.2 * waveFade, 1.0, -dz * 1.2 * waveFade));
-                float3 water = ShadePbr(float3(0.012, 0.070, 0.120), 0.0, 0.035, waterNormal, view, light, world, occlusion, 0.0);
-
-                // Chispas: donde la ola enfrenta al sol y el ruido lo permite. Van contadas, si no
-                // el lago entero se quema a blanco y pierde el azul.
-                float sparkle = pow(saturate(Fbm2(p * 0.9 + float2(time * 0.6, -time * 0.5), 2) * 1.7 - 1.05), 2.0);
-                water += SunColor() * sparkle * rippleFade * saturate(dot(waterNormal, light)) * 1.2;
-                water += (waveHeight - 0.5) * 0.03;
-
-                // Cuerpo del agua: donde el lago es hondo, lo que vuelve no es el espejo del cielo
-                // sino la luz que atravesó el agua y volvió filtrada (absorción). Sin esto un lago
-                // sin reflejos del entorno (no hay SSR en ninguna de las cuatro APIs) es una lámina
-                // de aluminio que refleja el horizonte blanco.
-                water = lerp(water, float3(0.010, 0.075, 0.160), saturate(depth / 30.0) * 0.62);
-
-                // Barro del fondo: con poca agua se TIENE que ver el lecho, y el lecho de un lago
-                // de pradera no es el mismo pasto de la superficie sino tierra oscura con algas.
-                // A más de ~2,5 unidades de profundidad la absorción se come el lecho y el agua
-                // queda en su color propio (la mezcla de arriba ya lo hace). Sin esto el lago
-                // parecía vidrio verde con el mismo césped de arriba pintado abajo.
-                float3 bed = lerp(float3(0.160, 0.120, 0.070), float3(0.070, 0.090, 0.040),
-                                  Fbm2(world.xz * 0.11, 3));   // barro con parches de alga
-                bed *= 0.55 + 0.45 * DetailSample(world.xz * 0.9, 1.4, float2(3.0, 1.0));
-                float bedVisibility = saturate(1.0 - depth / 2.5) * saturate(depth * 2.0);
-                water = lerp(water, bed * saturate(SunColor() * 0.5 + 0.5), bedVisibility * 0.80);
-
-                color = lerp(color, water, blend);
-            }
-
-            return color;
-        }
-
-        /// <summary>
-        /// Brizna de pasto: verde con la luz del sol, translúcida hacia el sol y con la sombra de
-        /// los objetos encima. La normal se corrige contra la vista porque la brizna NO tiene
-        /// espesor: sin eso, media brizna se vería negra desde cada lado.
-        /// </summary>
-        float3 ShadeGrassBlade(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float3 world = input.WorldPosition;
-
-            // Verde algo más claro y más variado que el del campo, y la punta se aclara: es donde
-            // pega el sol y donde el pasto de la referencia se ve amarillo.
-            float3 albedo = lerp(float3(0.070, 0.400, 0.055), float3(0.190, 0.700, 0.090), input.Params.w);
-            albedo *= lerp(0.82, 1.28, saturate(input.Local.y));
-
-            // La brizna recibe la sombra de los objetos (el árbol) pero NO la del terreno: son
-            // objetos chicos y la marcha de sombra del terreno costaría más que toda la hierba.
-            float occlusion = ObjectShadow(world);
-            float3 color = ShadePbr(albedo, 0.0, 0.62, n, view, light, world, occlusion, 0.0);
-
-            // Translucidez: mirando al sol a través del pasto la brizna se enciende (el sol la
-            // atraviesa). Sin esto, contra el sol el prado entero se ve casi negro.
-            float through = pow(saturate(dot(-view, light)), 2.2) * saturate(1.0 - abs(dot(n, view)));
-            color += SunColor() * albedo * through * 1.7 * occlusion;
-            return color;
-        }
-
-        /// <summary>
-        /// Brillo de una partícula: un punto de luz cálida sin sombreado (el cuadro mira a la cámara y
-        /// no tiene cara). Devuelve solo la LUZ: el color y la forma los pone el sprite de la celda del
-        /// atlas (ver la rama de las partículas en <c>PSMain</c>).
-        /// </summary>
-        float3 ShadePollen(VSOutput input, float3 view)
-        {
-            // Se ve porque el sol la ilumina: de espaldas al sol la partícula se apaga.
-            float facing = saturate(dot(-view, SunDirection()) * 0.5 + 0.65);
-            // La variante sale de la FASE de la instancia (0..1) y no de un dato aparte: así cada
-            // partícula tiene su punto de blanco y de cálido sin agregar un parámetro por instancia.
-            float variation = frac(input.Params.z * 5.1331 + 0.37);
-            float3 tint = lerp(float3(1.00, 0.95, 0.74), float3(0.88, 0.97, 1.00), variation);
-            return tint * (0.45 + 1.30 * facing) * 1.05;
-        }
-
-        /// <summary>Burbuja de jabón: lo que se ve a través es el cielo, el borde es iridiscente.</summary>
-        /// <summary>
-        /// Pompa de jabón con transparencia REAL: la película de agua deja pasar casi toda la luz
-        /// (alfa mínimo en el centro) y refleja en el borde (el Fresnel sube el alfa y pinta la
-        /// iridiscencia). Devuelve el color y el ALFA por separado: la mezcla es la pasada
-        /// premultiplicada que ya tiene el motor (la misma del polen), no un truco de "fondo
-        /// pintado adentro" que no deja ver la ciudad a través de la burbuja.
-        /// </summary>
-        float3 ShadeBubble(VSOutput input, float3 nRaw, float3 view, float3 light, out float alpha)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float facing = saturate(dot(n, view));
-            float fresnel = pow(1.0 - facing, 2.4);
-
-            // Iridiscencia: el arcoíris del borde. Es un coseno sobre el Fresnel, y a ojo se lee
-            // igual que la interferencia de una pompa de jabón de verdad.
-            float3 iridescence = 0.5 + 0.5 * cos(6.2831 * (fresnel * 1.35 + float3(0.00, 0.33, 0.66)));
-
-            // Borde: reflejo del cielo + el sol (el motor PBR con la película como albedo casi
-            // negro) y la iridiscencia pintada encima. Centro: alfa de película (3%) — apenas
-            // oscurece lo de atrás, como una pompa real.
-            float3 mirrored = SkyReflection(reflect(-view, n), 0.04);
-            float3 surface = ShadePbr(float3(0.015, 0.020, 0.030), 0.0, 0.05, n, view, light,
-                                      input.WorldPosition, TerrainShadow(input.WorldPosition), 0.0);
-            float3 color = (surface + mirrored * 0.45 + iridescence * 0.65) * fresnel;
-            alpha = 0.03 + fresnel * 0.62;
-
-            // Estallido lejano: las burbujas que pasan a más de ~400 unidades se desvanecen antes
-            // de desaparecer de golpe contra la ciudad (el billboard muere de golpe, no hay LOD).
-            alpha *= saturate(1.0 - (distance(input.WorldPosition, CameraPositionWS.xyz) - 400.0) / 300.0);
-            return color;
-        }
-
-        /// <summary>Torre de vidrio y cromo del skyline.</summary>
-        float3 ShadeTower(VSOutput input, float3 n, float3 view, float3 light)
-        {
-            float y = saturate(input.Local.y);
-            float variant = input.Params.w;
-
-            // Vidrio azul que se aclara hacia arriba (el cielo pega en la punta) y CROMO en el
-            // cinturón y la aguja. El parámetro de la instancia tinte cada torre del skyline.
-            float3 baseColor = lerp(float3(0.070, 0.190, 0.430), float3(0.240, 0.440, 0.720), saturate(variant));
-            float3 glass = lerp(baseColor, float3(0.700, 0.840, 0.960), pow(y, 2.2));
-            if (y > 0.90) glass = float3(0.760, 0.800, 0.870);      // cinturón y aguja: cromo
-
-            // Pisos: bandas de ventanas y travesaños. Las ventanas son vidrio MÁS LISO (menos
-            // rugosidad) y más claro: el reflejo del cielo ahí sale nítido y es lo que se ve como
-            // "ventanas" a la distancia.
-            float bands = frac(y * 26.0);
-            float window = smoothstep(0.08, 0.26, bands) * (1.0 - smoothstep(0.70, 0.94, bands));
-
-            // Paños de fachada: columnas verticales (mullions) que rompen el prisma y le dan
-            // escala. Cada torre lleva su desfasaje (variant) para que el patrón no sea calcado
-            // entre edificios.
-            float panes = frac(input.Local.x * 7.0 + variant * 9.0);
-            float columns = 1.0 - smoothstep(0.40, 0.50, min(panes, 1.0 - panes));
-
-            // Ventanas encendidas: UNAS POCAS luces cálidas por celda (ruido por celda), que es lo
-            // que hace que la ciudad se lea habitada y no como un adhesivo de vidrio.
-            float cell = floor(input.Local.x * 7.0 + variant * 9.0) + floor(y * 26.0) * 11.0;
-            float lit = step(0.78, Fbm2(float2(cell * 3.1, cell * 7.7), 2));
-
-            float roughness = lerp(0.30, 0.08, window) * (y > 0.90 ? 0.5 : 1.0);
-            float3 albedo = glass * (0.60 + 0.70 * window);
-            albedo *= 0.84 + 0.16 * columns;   // las columnas son aluminio: apenas más oscuras
-
-            // Luz propia: ventanas encendidas (cálidas) más el rebote del cielo en el vidrio. La
-            // baliza de la antena (la punta) parpadea.
-            float3 emissive = float3(0.05, 0.09, 0.15) * window;
-            emissive += float3(1.00, 0.86, 0.55) * window * lit * 0.85;
-            // Sin antena ni baliza en el techo: los edificios terminan en la LOSA con parapeto,
-            // como un edificio de oficinas de verdad.
-            return ShadePbr(albedo, 0.90, roughness, n, view, light,
-                            input.WorldPosition, TerrainShadow(input.WorldPosition), emissive);
-        }
-
-        /// <summary>Árbol: tronco con corteza y copa lustrosa (el verde de la postal).</summary>
-        float3 ShadeTree(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float3 local = input.Local;
-            float variant = input.Params.w;
-
-            float occlusion = TerrainShadow(input.WorldPosition);
-            if (local.y < 0.56)
-            {
-                // Corteza: rugosa y mate, con el grano del tronco (la celda de corteza del atlas
-                // tiene las fibras verticales dibujadas, que es lo que el ruido no da).
-                float3 bark = float3(0.230, 0.160, 0.095);
-                bark *= 0.70 + 0.50 * Fbm2(float2(local.y * 9.0, local.x * 14.0), 2);
-                bark *= 0.72 + 0.62 * DetailSample(float2(local.x * 2.4, local.y * 1.2), 1.6, float2(1.0, 1.0));
-                return ShadePbr(bark, 0.0, 0.88, n, view, light, input.WorldPosition, occlusion, 0.0);
-            }
-
-            // Hoja: rugosidad media (tiene brillo, pero no es vidrio) y TRANSLUCIDEZ — la luz que
-            // atraviesa la hoja desde atrás es lo que hace que una copa contra el sol se vea viva y
-            // no como una bola oscura. Es el término emisivo.
-            float3 leaf = lerp(float3(0.045, 0.280, 0.055), float3(0.140, 0.520, 0.120), saturate(variant));
-            leaf *= 0.72 + 0.56 * Fbm2(float2(local.x * 6.0 + local.y * 3.0, local.z * 6.0), 3);
-            // Hojas: la celda del atlas dibuja los matones de la copa (una hoja de verdad no entra en
-            // un píxel a esta distancia, pero la mancha sí, y es lo que le saca el aspecto de bola).
-            leaf *= 0.55 + 0.85 * DetailSample(float2(local.x + local.z, local.y * 1.3), 3.1, float2(0.0, 1.0));
-            float3 translucent = leaf * pow(saturate(dot(-n, light)), 2.0) * 0.45;
-            return ShadePbr(leaf, 0.0, 0.42, n, view, light, input.WorldPosition, occlusion, translucent);
-        }
-
-        /// <summary>
-        /// Casa urbana con balcones: el retranqueo por piso de la malla marca dónde va cada
-        /// material (retranqueo = losa de balcón, pared entre balcones, vidrio en el plano del
-        /// balcón) y la planta baja es un local con toldo pintado.
-        /// </summary>
-        float3 ShadeHouse(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float y = saturate(input.Local.y);
-            float variant = input.Params.w;
-
-            // Vidrio en el plano del balcón (retrocedido): puertas ventanas de piso a techo.
-            float slab = 1.0 - smoothstep(0.015, 0.045, abs(frac(y * 5.0 + 0.5) - 0.5) - 0.155);
-            float glassBand = smoothstep(0.08, 0.14, frac(y * 5.0));
-            float glass = saturate(slab * 0.8 + glassBand * (1.0 - slab)) * step(0.10, y);
-
-            float3 plaster = lerp(float3(0.88, 0.84, 0.76), float3(0.93, 0.89, 0.80), variant);
-            plaster *= 0.90 + 0.10 * frac(variant * 7.31);
-            float3 frame = float3(0.42, 0.46, 0.50);   // barandas y marcos: aluminio
-            float3 roof = float3(0.30, 0.32, 0.34);    // losa del techo
-
-            float3 albedo = plaster;
-            albedo = lerp(albedo, frame, saturate(slab * 1.2));
-            albedo = lerp(albedo, float3(0.16, 0.24, 0.34), glass * (1.0 - slab));
-            if (y > 0.985) albedo = roof;
-            // Planta baja: negocio con toldo (verde del barrio).
-            if (y < 0.10) albedo = lerp(float3(0.14, 0.24, 0.32), float3(0.20, 0.48, 0.28), step(0.05, y));
-
-            float roughness = lerp(0.75, 0.12, glass);
-            if (y > 0.985) roughness = 0.55;
-            float3 emissive = float3(1.00, 0.86, 0.58) * glass * 0.22;   // interior encendido suave
-            return ShadePbr(albedo, 0.05, roughness, n, view, light,
-                            input.WorldPosition, TerrainShadow(input.WorldPosition), emissive);
-        }
-
-        /// <summary>
-        /// Local comercial: escaparate de vidrio liso en la planta baja, cartel iluminado en la
-        /// banda alta del frente y techo con parapeto.
-        /// </summary>
-        float3 ShadeShop(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float y = saturate(input.Local.y);
-            float variant = input.Params.w;
-
-            // Colores del cartel por variante: la calle no repite letrero. Sin operador ternario
-            // anidado: el SPIR-V del dxc exige condición y ramas del mismo tamaño de vector.
-            float pick = frac(variant * 3.7);
-            float3 sign0 = lerp(float3(0.95, 0.30, 0.20), float3(0.98, 0.72, 0.10), step(0.33, pick));
-            sign0 = lerp(sign0, float3(0.10, 0.62, 0.85), step(0.66, pick));
-
-            float3 stucco = lerp(float3(0.82, 0.77, 0.68), float3(0.75, 0.72, 0.66), frac(variant * 5.13));
-            float3 glass = float3(0.12, 0.20, 0.28);
-            float3 albedo = stucco;
-            if (y < 0.42) albedo = glass;                          // escaparate
-            if (y > 0.52 && y < 0.60) albedo = sign0;              // banda del cartel
-            if (y > 0.97) albedo = float3(0.28, 0.30, 0.32);       // parapeto
-
-            float roughness = lerp(0.80, 0.10, step(y, 0.42));
-            // Interior del local encendido + cartel retroiluminado (branchless: ver FaceNormal).
-            float3 emissive = float3(1.00, 0.90, 0.65) * (0.30 * step(y, 0.42));
-            emissive += sign0 * (1.10 * step(0.52, y) * step(y, 0.60));
-            return ShadePbr(albedo, 0.0, roughness, n, view, light,
-                            input.WorldPosition, TerrainShadow(input.WorldPosition), emissive);
-        }
-
-        /// <summary>Girasol: tallo, pétalos amarillos y disco con semillas.</summary>
-        float3 ShadeSunflower(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float3 local = input.Local;
-
-            float occlusion = TerrainShadow(input.WorldPosition);
-            if (local.y < 1.46)
-            {
-                float3 stem = float3(0.085, 0.320, 0.100);
-                return ShadePbr(stem, 0.0, 0.62, n, view, light, input.WorldPosition, occlusion, 0.0);
-            }
-
-            float2 head = float2(local.x, local.y - 1.54);
-            float radius = length(head);
-            if (radius < 0.15)
-            {
-                // Disco central: marrón rugoso con las semillas.
-                float3 disc = float3(0.170, 0.095, 0.030);
-                disc *= 0.62 + 0.75 * Fbm2(head * 120.0, 2);
-                return ShadePbr(disc, 0.0, 0.78, n, view, light, input.WorldPosition, occlusion, 0.0);
-            }
-
-            // Pétalo: fino y traslúcido (la luz lo atraviesa: de ahí el amarillo encendido del
-            // borde de la flor contra el sol).
-            float t = saturate((radius - 0.12) / 0.30);
-            float3 petal = lerp(float3(0.900, 0.430, 0.020), float3(0.990, 0.830, 0.090), t);
-            float3 translucent = petal * pow(saturate(dot(-n, light)), 1.6) * 0.42;
-            return ShadePbr(petal, 0.0, 0.38, n, view, light, input.WorldPosition, occlusion, translucent);
-        }
-
-        /// <summary>Rosa: tallo y capullo rosa (brillo de terciopelo, no de plástico).</summary>
-        float3 ShadeRose(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float3 local = input.Local;
-
-            float occlusion = TerrainShadow(input.WorldPosition);
-            if (local.y < 0.98)
-            {
-                float3 stem = float3(0.070, 0.270, 0.085);
-                return ShadePbr(stem, 0.0, 0.66, n, view, light, input.WorldPosition, occlusion, 0.0);
-            }
-
-            // Capullo: terciopelo — rugosidad ALTA (el brillo se abre en un paño suave en vez del
-            // punto duro de un plástico) y un rebote translúcido que le da el rosa encendido.
-            float3 petal = lerp(float3(0.680, 0.060, 0.190), float3(0.940, 0.330, 0.500), saturate(n.y * 0.5 + 0.5));
-            float3 translucent = petal * pow(saturate(dot(-n, light)), 1.8) * 0.35;
-            return ShadePbr(petal, 0.0, 0.55, n, view, light, input.WorldPosition, occlusion, translucent);
-        }
-
-        /// <summary>Gaviota: blanca con la punta del ala gris.</summary>
-        float3 ShadeGull(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            // Pluma: casi blanca y rugosa (a contraluz el ala se ve encendida: traslúcida).
-            float wingTip = smoothstep(0.28, 0.52, abs(input.Local.x));
-            float3 albedo = lerp(float3(0.960, 0.965, 0.975), float3(0.560, 0.610, 0.690), wingTip);
-            float3 translucent = albedo * pow(saturate(dot(-n, light)), 1.5) * 0.30;
-            return ShadePbr(albedo, 0.0, 0.55, n, view, light, input.WorldPosition, 1.0, translucent);
-        }
-
-        /// <summary>Globo aerostático: envelope a franjas y canasta de mimbre.</summary>
-        float3 ShadeBalloon(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float3 local = input.Local;
-
-            if (local.y < 0.27)
-            {
-                // Canasta de mimbre: muy rugosa, con el tejido.
-                float3 wicker = float3(0.290, 0.180, 0.085);
-                wicker *= 0.70 + 0.55 * Fbm2(float2(local.x * 40.0, local.y * 60.0), 2);
-                return ShadePbr(wicker, 0.0, 0.90, n, view, light, input.WorldPosition, 1.0, 0.0);
-            }
-
-            // Tela del envelope: franjas verticales, rugosidad media y traslucidez (la seda del
-            // globo deja pasar la luz del sol).
-            float angle = atan2(local.x, local.z) / 6.28318 + 0.5;
-            float band = frac(angle * 9.0);
-            // Ternarios anidados → lerp/step: el SPIR-V del dxc no acepta condición escalar con
-            // ramas vectoriales en un Select (falla la validación, ver el cartel del local).
-            float3 stripe = lerp(float3(0.820, 0.110, 0.150), float3(0.930, 0.740, 0.120), step(0.34, band));
-            stripe = lerp(stripe, float3(0.110, 0.340, 0.760), step(0.67, band));
-            float3 fabric = lerp(stripe, float3(0.960, 0.960, 0.970), 0.28);
-            float3 translucent = fabric * pow(saturate(dot(-n, light)), 1.6) * 0.45;
-            return ShadePbr(fabric, 0.0, 0.62, n, view, light, input.WorldPosition, 1.0, translucent);
-        }
-
-        /// <summary>Mariposa: azul iridiscente con el borde oscuro.</summary>
-        float3 ShadeButterfly(VSOutput input, float3 nRaw, float3 view, float3 light)
-        {
-            float3 n = FaceNormal(nRaw, view);
-            float3 local = input.Local;
-
-            float body = 1.0 - smoothstep(0.02, 0.05, length(local.xz));
-            if (body > 0.55)
-            {
-                return ShadePbr(float3(0.070, 0.065, 0.090), 0.0, 0.60, n, view, light, input.WorldPosition, 1.0, 0.0);
-            }
-
-            // Ala: azul con el borde oscuro, medio metálica (las escamas de la mariposa son
-            // iridiscentes) y con el velo azul del borde iluminado.
-            float span = saturate(length(local.xz) / 0.36);
-            float3 wing = lerp(float3(0.070, 0.290, 0.900), float3(0.015, 0.040, 0.150), smoothstep(0.62, 1.0, span));
-            float3 iridescence = float3(0.10, 0.35, 0.75) * pow(1.0 - saturate(dot(n, view)), 2.0);
-            return ShadePbr(wing, 0.35, 0.20, n, view, light, input.WorldPosition, 1.0, iridescence * 0.35);
-        }
-
         /// <summary>
         /// Material con TEXTURAS: el camino que usan los modelos glTF y la geometría de los dioramas.
         /// Albedo, mapa de normales y ARM (oclusión, rugosidad, metalicidad) salen del atlas de
@@ -1917,46 +1176,6 @@ internal static class SceneShaders
         }
 
         /// <summary>
-        /// Destellos de cuatro puntas sobre el pasto y el agua. Van en PÍXELES y no en NDC: una
-        /// rejilla en NDC tiene celdas más anchas que altas (según el aspecto de la ventana) y el
-        /// halo las rellenaba enteras, que es el artefacto que se veía como papeles blancos
-        /// flotando en el cielo. Acá la celda es cuadrada en pantalla, cada brazo cae con su propia
-        /// exponencial (puntas finas, centro brillante) y solo enciende una de cada catorce celdas.
-        /// </summary>
-        /// <summary>
-        /// Posición de un fragmento en PÍXELES contada desde ARRIBA a la izquierda de la imagen, que
-        /// es la convención de Direct3D y Vulkan, en las cuatro APIs.
-        ///
-        /// El rasterizador de OpenGL numera las filas desde ABAJO (gl_FragCoord.y crece hacia
-        /// arriba), así que el MISMO píxel de la imagen llega con la Y espejada: una rejilla en
-        /// píxeles —el destello de suelo— caería en espejo respecto de las otras tres APIs, que es
-        /// exactamente lo que el benchmark no puede permitirse (la misma escena, dos dibujos).
-        /// El backend dice la altura (TimeAndParams.z) para poder convertirla; en las APIs que ya
-        /// vienen en esta convención va en 0 y acá no se toca nada.
-        /// </summary>
-        float2 ScreenPixel(float2 fragment)
-        {
-            return TimeAndParams.z > 0.0
-                ? float2(fragment.x, TimeAndParams.z - fragment.y)
-                : fragment;
-        }
-
-        float3 GroundSparkle(float2 pixel, float time)
-        {
-            const float cellSize = 44.0;
-            float2 cell = floor(pixel / cellSize);
-            float h = Hash13(float3(cell, 11.3));
-            if (h < 0.93) return float3(0.0, 0.0, 0.0);
-
-            float2 delta = (pixel - (cell + 0.5) * cellSize) / (cellSize * 0.5);
-            float twinkle = pow(saturate(sin(time * 1.9 + h * 51.0) * 0.5 + 0.5), 6.0);
-            float cross0 = exp(-abs(delta.x) * 7.0) * exp(-abs(delta.y) * 2.2)
-                         + exp(-abs(delta.y) * 7.0) * exp(-abs(delta.x) * 2.2);
-            float core = exp(-dot(delta, delta) * 4.0) * 0.9;
-            return float3(1.0, 1.0, 0.96) * (cross0 + core) * twinkle * 0.85;
-        }
-
-                /// <summary>
         /// Calzada y vereda MOJADAS (kind 19): el material real (asfalto u hormigón) con el agua de
         /// la lluvia encima. La vereda (|x| > 5) se trata distinto de la calzada: hormigón húmedo con
         /// brillo parejo y charcos chicos y poco profundos donde todavía se ve el paño; la calzada
@@ -2126,73 +1345,6 @@ internal static class SceneShaders
             {
                 color = ShadeRock(input, n, view, light);
             }
-            else if (kind < 3.5)
-            {
-                color = ShadeAeroGround(input, n, view, light, distanceToCamera);
-                // Los destellos van encima del pasto y del agua, que es donde están en la referencia.
-                color += GroundSparkle(ScreenPixel(input.Position.xy), TimeAndParams.x);
-
-            }
-            else if (kind < 4.5)
-            {
-                // La burbuja DEVUELVE su alfa (película de jabón): es lo que hace que la ciudad se
-                // vea a través del centro y el borde quede con el aro brillante.
-                color = ShadeBubble(input, n, view, light, alpha);
-            }
-            else if (kind < 5.5)
-            {
-                color = ShadeTower(input, n, view, light);
-            }
-            else if (kind < 6.5)
-            {
-                color = ShadeTree(input, n, view, light);
-            }
-            else if (kind < 7.5)
-            {
-                color = ShadeSunflower(input, n, view, light);
-            }
-            else if (kind < 8.5)
-            {
-                color = ShadeRose(input, n, view, light);
-            }
-            else if (kind < 9.5)
-            {
-                color = ShadeGull(input, n, view, light);
-            }
-            else if (kind < 10.5)
-            {
-                color = ShadeBalloon(input, n, view, light);
-            }
-            else if (kind < 11.5)
-            {
-                color = ShadeButterfly(input, n, view, light);
-            }
-            else if (kind < 13.5)
-            {
-                color = ShadeGrassBlade(input, n, view, light);
-            }
-            else if (kind < 14.5)
-            {
-                // ---- Partículas: polen, hojas, pétalos y semillas (kind 14) ----
-                // El DIBUJO lo trae la celda del atlas de detalle que eligió la partícula: color en
-                // rgb y FORMA en el alfa (ver SceneDetailTexture.BuildParticleTiles). Antes la mota
-                // era un cuadro plano con una máscara redonda y, encima, caía en la rama de las
-                // casas (kind 15 arrancaba en 13.5), así que se dibujaba OPACA y del color de una
-                // pared. El brillo lo pone el sol (ShadePollen): a contraluz la partícula se apaga
-                // como cualquier otra cosa del mundo.
-                float4 sprite = DetailTexture.SampleLevel(
-                    DetailSampler, DetailUv(input.Uv, 1.0, DetailTile(input.MaterialTint.x)), 0.0);
-                alpha = saturate(sprite.a);
-                color = ShadePollen(input, view) * sprite.rgb * 1.15;
-            }
-            else if (kind < 15.5)
-            {
-                color = ShadeHouse(input, n, view, light);
-            }
-            else if (kind < 16.5)
-            {
-                color = ShadeShop(input, n, view, light);
-            }
             else if (kind > 17.5 && kind < 18.5)
             {
                 // ---- LLUVIA (kind 18): estela fina y translúcida ----
@@ -2232,7 +1384,7 @@ internal static class SceneShaders
             // Las mallas con mezcla son las de kind 4 (burbuja), 14 (partículas) y 18 (lluvia): se dice
             // por KIND y no por rango porque el rango viejo (kind < 13.5 || kind > 16.5) metía a las
             // partículas en el camino opaco y dejaba a la ciudad sin bruma.
-            bool blended = (kind > 3.5 && kind < 4.5) || (kind > 13.5 && kind < 14.5) || (kind > 17.5 && kind < 18.5);
+            bool blended = (kind > 17.5 && kind < 18.5);
             if (!blended)
             {
                 color = lerp(color, SkyColor(-view), AerialDensity(input.WorldPosition, distanceToCamera));
@@ -2359,10 +1511,6 @@ internal static class SceneShaders
 
             float4 clouds = CloudLayer(CameraPositionWS.xyz, direction);
             sky = CompositeClouds(sky, clouds);
-
-            // El resplandor de lente lo pide el ESTILO (fuerza 0 = escena sin resplandor) y va SOLO
-            // en el fondo: es lo que convierte un cielo de mediodía en el cielo de la postal.
-            if (StyleAerial.w > 0.001) sky += AeroGlare(ndc) * StyleAerial.w;
 
             return float4(Tonemap(sky), 1.0);
         }

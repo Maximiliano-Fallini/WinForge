@@ -107,11 +107,18 @@ public partial class App : Application
         _instanceMutex = new System.Threading.Mutex(true, WHPO.Core.AppPaths.SingleInstanceMutexName, out _createdNew);
         if (!_createdNew)
         {
-            // Ya hay una instancia corriendo en esta sesión: cerrar esta inmediatamente
+            // Ya hay una instancia corriendo en esta sesión: pedirle que muestre su
+            // ventana (clic en el icono fijado de la barra de tareas o en un acceso
+            // directo con la app oculta en la bandeja) y cerrar esta inmediatamente.
+            RequestShowRunningInstance();
             _instanceMutex.Dispose();
             _instanceMutex = null;
             return;
         }
+
+        // Esta es la instancia única: escuchar los pedidos de "mostrá la ventana" que
+        // mandan las instancias nuevas antes de salir.
+        StartShowWindowListener();
 
         var logPath = Path.Combine(settingsDirectory, "errors.log");
         var logService = Services.GetRequiredService<ILoggingService>();
@@ -177,6 +184,82 @@ public partial class App : Application
             catch { }
             e.SetObserved();
         };
+    }
+
+    /// <summary>
+    /// Evento que escucha esta instancia (la única) para mostrar la ventana cuando otra
+    /// instancia se lo pide.
+    /// </summary>
+    private EventWaitHandle? _showWindowEvent;
+
+    /// <summary>
+    /// Le avisa a la instancia que ya está corriendo que muestre su ventana. Corre en el
+    /// arranque de una segunda instancia (el mutex ya dijo que hay una viva). El evento
+    /// lo crea la instancia única; el reintento corto cubre el arranque simultáneo de
+    /// las dos.
+    /// </summary>
+    private static void RequestShowRunningInstance()
+    {
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            try
+            {
+                using var showEvent = EventWaitHandle.OpenExisting(WHPO.Core.AppPaths.ShowWindowEventName);
+                showEvent.Set();
+                return;
+            }
+            catch (WaitHandleCannotBeOpenedException)
+            {
+                // La otra instancia todavía no creó el evento: esperar un poco.
+                Thread.Sleep(50);
+            }
+            catch
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hilo de fondo que escucha el evento de "mostrá la ventana" y se lo pasa al hilo
+    /// de UI de la ventana principal. Sin esto, un clic en el icono fijado de la barra
+    /// de tareas con la app en la bandeja no hacía nada: Windows lanzaba una segunda
+    /// instancia y esta se cerraba sola al ver el mutex tomado.
+    /// </summary>
+    private void StartShowWindowListener()
+    {
+        try
+        {
+            _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, WHPO.Core.AppPaths.ShowWindowEventName);
+        }
+        catch
+        {
+            // Sin evento la app funciona igual: solo no se puede pedir mostrar desde afuera.
+            return;
+        }
+
+        var listener = new Thread(() =>
+        {
+            while (true)
+            {
+                try
+                {
+                    if (!_showWindowEvent.WaitOne()) break;
+                    var window = MainWindowInstance;
+                    if (window != null)
+                        window.DispatcherQueue.TryEnqueue(() => window.ShowFromTray());
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "WHPO.ShowWindowListener"
+        };
+        listener.Start();
     }
 
     /// <summary>

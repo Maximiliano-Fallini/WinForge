@@ -71,8 +71,6 @@ internal static class NeonStyle
         Exposure = 1.18f,
 
         // Sin resplandor de lente de sol: el de esta escena son los halos de los carteles, que los
-        // hace el material emisivo y la bruma, no el destello de cámara.
-        GlareStrength = 0f,
 
         // Nubes: sábana baja, con el contraste medio de una noche lluviosa (ni cúmulos definidos ni
         // un cielo limpio).
@@ -100,8 +98,6 @@ internal static class NeonStyle
 
         // El terreno de esta escena es una calle plana: no hay campo de altura que marchar (el
         // shader no hace sombra de terreno acá), pero el selector usa el valle del cañón para que
-        // el resto de la geometría (si la hubiera) caiga en un campo conocido.
-        TerrainFieldSelector = 0f,
 
         // Materiales propios: el piso y las paredes traen sus texturas, así que acá no se tiñe nada.
         GroundTint = Vector3.One,

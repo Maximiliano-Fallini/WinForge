@@ -255,6 +255,9 @@
 <!-- Fondo de una tarjeta de advertencia (mismo ámbar, con alfa): acompaña a WarningBrush
                  y vive igual de fijo en los dos temas, como el verde de SuccessTintBrush. -->
             <SolidColorBrush x:Key="WarningTintBrush" Color="#28FFC107"/>
+<!-- Fondo de una pastilla de error (mismo rojo, con alfa): acompaña a ErrorBrush
+                 y vive fijo en los dos temas, como SuccessTintBrush y WarningTintBrush. -->
+            <SolidColorBrush x:Key="ErrorTintBrush" Color="#28F0616D"/>
             <SolidColorBrush x:Key="ErrorBrush" Color="#FFF0616D"/>
 <!-- Other app resources here -->
         </ResourceDictionary>

@@ -137,6 +137,10 @@ public sealed partial class MainWindow : Window
             I18n.Languages,
             code => LanguagePacks.Record(code)?.Version);
 
+        // Caché de páginas: por defecto el Frame guarda solo 10 y las descarta en
+        // cuanto se supera el cupo. Con las páginas core y los componentes hay más,
+        // así que se amplía para no reconstruirlas al volver.
+        ContentFrame.CacheSize = 40;
         ContentFrame.Navigated += OnFrameNavigated;
         I18n.LanguageChanged += OnLanguageChanged;
         // El botón de idiomas vive en el PaneHeader (misma fila que el botón de
@@ -2204,6 +2208,8 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            // La página cacheada del componente desinstalado ya no se puede volver a usar.
+            ComponentHostPage.DropCached(removedId);
             // Caso 1a: la vista activa es un host de componente descargado cuyo id ya
             // no está registrado. Cubre la navegación por menú (⋮ / contextuales), que
             // no actualiza _currentPage del servicio. El chequeo por CONTENIDO del

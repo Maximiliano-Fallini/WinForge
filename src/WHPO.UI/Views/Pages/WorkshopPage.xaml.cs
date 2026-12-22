@@ -42,26 +42,6 @@ public sealed partial class WorkshopPage : Page
     // Raíces de las cards construidas: se re-medien en cada resize.
     private readonly List<Border> _cardRoots = new();
 
-    // ===== Feedback temporal de desinstalación =====
-    // El rótulo "Desinstalado" del pie de la card es el feedback del MOMENTO de la
-    // desinstalación: dura 3 s y después desaparece (antes quedaba escrito para
-    // siempre). El estado real ya lo muestra el botón "Instalar".
-    private static readonly TimeSpan UninstallFlashDuration = TimeSpan.FromSeconds(3);
-
-    /// <summary>Feedback temporal de una card: qué muestra y qué dejar al vencer.</summary>
-    private sealed record CardFlash(
-        string Text,
-        SolidColorBrush Brush,
-        string RestoreText,
-        SolidColorBrush RestoreBrush,
-        DateTime ExpiresAt);
-
-    // Feedbacks temporales vigentes (id de componente → feedback) y el rótulo de
-    // estado vivo de cada card (para poder restaurarlo cuando el feedback vence).
-    private readonly Dictionary<string, CardFlash> _flashes = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, TextBlock> _cardStatus = new(StringComparer.OrdinalIgnoreCase);
-    private DispatcherQueueTimer? _flashTimer;
-
     private readonly ComponentRegistry _registry;
     private readonly ComponentCatalogService _catalogService;
     private readonly WHPO.Core.Services.Interfaces.ILoggingService _logging;
@@ -88,6 +68,7 @@ public sealed partial class WorkshopPage : Page
     public WorkshopPage()
     {
         InitializeComponent();
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
         _registry = App.Services.GetRequiredService<ComponentRegistry>();
         _catalogService = App.Services.GetRequiredService<ComponentCatalogService>();
         _logging = App.Services.GetRequiredService<WHPO.Core.Services.Interfaces.ILoggingService>();
@@ -158,11 +139,6 @@ public sealed partial class WorkshopPage : Page
         base.OnNavigatedFrom(e);
         I18n.LanguageChanged -= OnLanguageChanged;
         _registry.Changed -= OnRegistryChanged;
-        // El feedback temporal no sobrevive a la navegación: al volver a la página
-        // la card ya muestra solo el botón "Instalar" (nada de "Desinstalado").
-        _flashTimer?.Stop();
-        _flashTimer = null;
-        _flashes.Clear();
     }
 
     private void OnLanguageChanged()
@@ -279,7 +255,6 @@ public sealed partial class WorkshopPage : Page
     {
         SectionsHost.Children.Clear();
         _cardRoots.Clear();
-        _cardStatus.Clear();   // los rótulos viejos dejan de ser los vivos
         BuildFilterBadges();
 
         // Sin conexión no hay catálogo que buscar o filtrar: la cabecera queda solo con el
@@ -1035,24 +1010,17 @@ public sealed partial class WorkshopPage : Page
         else if (card.Instance != null)
         {
             var settings = App.Services.GetRequiredService<WHPO.Core.Services.Interfaces.ISettingsService>();
-            // Desde la 0.3.0 los integrados no core nacen "no instalados": si nunca
-            // se tocaron, la card muestra "Disponible" + "Instalar" (como un
-            // descargable); "Desinstalado" queda solo para lo desinstalado explícito.
-            bool everTouched = settings.Contains("builtin.removed." + card.Id);
+            // Integrado no core sin instalar: la card muestra "Disponible" +
+            // "Instalar", igual que un descargable.
             bool removed = settings.Get("builtin.removed." + card.Id, _registry.RequiresInstall(card.Id));
             if (removed)
             {
                 bool gated = InDevelopmentIds.Contains(card.Id) && !IsDevBuild();
-                bool neverInstalled = !everTouched;
-                // El rótulo "Desinstalado" del pie es TEMPORAL: es el feedback del
-                // momento de la desinstalación (3 s, ver FlashUninstalled). Lo
-                // desinstalado explícito queda solo con el botón "Instalar"; el
-                // que nunca se instaló conserva su rótulo "Disponible".
                 left = new TextBlock
                 {
                     // Componente en desarrollo fuera de build dev: sin texto de
                     // estado, solo el botón deshabilitado (no se revela el motivo).
-                    Text = gated ? "" : (neverInstalled ? I18n.T("Disponible") : ""),
+                    Text = gated ? "" : I18n.T("Disponible"),
                     FontSize = FooterFontSize,
                     Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
                     VerticalAlignment = VerticalAlignment.Center
@@ -1095,8 +1063,6 @@ public sealed partial class WorkshopPage : Page
             // borrada a mano) o es un integrado cuya copia del repo no cargó en
             // este arranque: el botón dice "Instalar" igual (instalar de nuevo
             // repara el componente).
-            // El rótulo de estado siempre existe: es donde se muestra el feedback
-            // temporal de "Desinstalado" y, al vencer, se restaura el texto anterior.
             bool dev = IsInDevelopment(card);
             left = new TextBlock
             {
@@ -1137,96 +1103,11 @@ public sealed partial class WorkshopPage : Page
             right.Children.Add(installBtn);
         }
 
-        // Rótulo de estado de la card: el recién calculado o el feedback temporal
-        // si hay uno vigente (desinstalación). Se guarda para poder restaurarlo
-        // cuando el feedback vence.
-        if (left is TextBlock status)
-        {
-            if (TryGetActiveFlash(card.Id, out var flash))
-            {
-                status.Text = flash.Text;
-                status.Foreground = flash.Brush;
-            }
-            _cardStatus[card.Id] = status;
-        }
-
         Grid.SetColumn(left, 0);
         footer.Children.Add(left);
         Grid.SetColumn(right, 1);
         footer.Children.Add(right);
         return footer;
-    }
-
-    // =====================================================================
-    // Feedback temporal de desinstalación
-    // =====================================================================
-
-    /// <summary>
-    /// Muestra el feedback temporal "Desinstalado" en la card del componente: dura
-    /// <see cref="UninstallFlashDuration"/> y después la card vuelve a como estaba
-    /// (solo el botón "Instalar": el estado ya no se rotula de forma permanente).
-    /// </summary>
-    private void FlashUninstalled(string id)
-    {
-        if (!_cardStatus.TryGetValue(id, out var tb)) return;
-
-        var flash = new CardFlash(
-            Text: Feedback.SuccessPrefix + " " + I18n.T("Desinstalado"),
-            Brush: Feedback.SuccessBrush,
-            RestoreText: tb.Text,
-            RestoreBrush: tb.Foreground as SolidColorBrush ?? ThemeBrushes.Get("SecondaryTextBrush"),
-            ExpiresAt: DateTime.UtcNow.AddSeconds(UninstallFlashDuration.TotalSeconds));
-
-        _flashes[id] = flash;
-        tb.Text = flash.Text;
-        tb.Foreground = flash.Brush;
-        EnsureFlashTimer();
-    }
-
-    /// <summary>¿Hay un feedback temporal vigente para esta card?</summary>
-    private bool TryGetActiveFlash(string id, out CardFlash flash)
-    {
-        if (_flashes.TryGetValue(id, out var f) && f.ExpiresAt > DateTime.UtcNow)
-        {
-            flash = f;
-            return true;
-        }
-        flash = null!;
-        return false;
-    }
-
-    /// <summary>Barre los feedbacks vencidos y restaura el rótulo anterior.</summary>
-    private void SweepFlashes()
-    {
-        var now = DateTime.UtcNow;
-        foreach (var id in _flashes.Keys.ToList())
-        {
-            var flash = _flashes[id];
-            if (flash.ExpiresAt > now) continue;
-            _flashes.Remove(id);
-            // Solo se restaura si el rótulo sigue siendo el del feedback: si la card
-            // se reconstruyó con otro estado (p. ej. ya reinstalada), no se pisa.
-            if (_cardStatus.TryGetValue(id, out var tb) && tb.Text == flash.Text)
-            {
-                tb.Text = flash.RestoreText;
-                tb.Foreground = flash.RestoreBrush;
-            }
-        }
-
-        if (_flashes.Count == 0)
-        {
-            _flashTimer?.Stop();
-            _flashTimer = null;
-        }
-    }
-
-    private void EnsureFlashTimer()
-    {
-        if (_flashTimer != null) return;
-        _flashTimer = DispatcherQueue.CreateTimer();
-        _flashTimer.Interval = TimeSpan.FromMilliseconds(200);
-        _flashTimer.Tick += (s, e) => SweepFlashes();
-        _flashTimer.Start();
     }
 
     private static Button CreateActionButton(string text) => new()
@@ -1336,7 +1217,6 @@ public sealed partial class WorkshopPage : Page
         if (outcome.Success && outcome.Component != null)
         {
             _registry.Register(outcome.Component); // dispara Changed → el navbar se reconcilia
-            Feedback.Success(StatusText, I18n.T("Componente instalado: {0}", I18n.T(outcome.Component.Name)));
         }
         else
         {
@@ -1354,7 +1234,7 @@ public sealed partial class WorkshopPage : Page
     /// <summary>
     /// Desinstala un componente integrado de fábrica: la pestaña sale del navbar
     /// ("builtin.removed.<id>" = true) y la card pasa a mostrar
-    /// "Desinstalado" con el botón "Instalar". No borra nada del exe (los
+    /// "Disponible" con el botón "Instalar". No borra nada del exe (los
     /// integrados viven dentro de WinForge.exe), solo lo quita de la UI.
     /// </summary>
     private async Task UninstallBuiltinAsync(CardModel card)
@@ -1376,10 +1256,7 @@ public sealed partial class WorkshopPage : Page
         // componente) y reconcilia el navbar. Sin esto, la vista seguía funcional
         // aunque la pestaña ya no exista.
         _registry.NotifyRemoved(card.Id);
-        Feedback.Success(StatusText, I18n.T("Componente desinstalado: {0}", I18n.T(card.Name)));
         RebuildSections();
-        // El rótulo "Desinstalado" de la card es temporal: 3 s y se va.
-        FlashUninstalled(card.Id);
     }
 
     /// <summary>
@@ -1391,7 +1268,6 @@ public sealed partial class WorkshopPage : Page
         try
         {
             SetBuiltinRemoved(card.Id, removed: false);
-            Feedback.Success(StatusText, I18n.T("Componente instalado: {0}", I18n.T(card.Name)));
         }
         catch (Exception ex)
         {
@@ -1426,9 +1302,6 @@ public sealed partial class WorkshopPage : Page
         _catalogService.Uninstall(card.Id);
         _registry.Unregister(card.Id); // dispara Changed → el navbar se reconcilia
         RefreshInstalledRecords();
-        Feedback.Success(StatusText, I18n.T("Componente desinstalado: {0}", I18n.T(card.Name)));
         RebuildSections();
-        // El rótulo "Desinstalado" de la card es temporal: 3 s y se va.
-        FlashUninstalled(card.Id);
     }
 }

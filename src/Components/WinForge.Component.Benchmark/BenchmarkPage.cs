@@ -1877,47 +1877,206 @@ public sealed class BenchmarkPage : Page
         }
 
         string? mismatch = ComparableMismatch(reports);
+        // El estado comparable vive en la insignia de la card; el texto de detalle solo
+        // aparece cuando las corridas no son comparables del todo.
         _compareStatus.Text = mismatch == null
-            ? AppBridge.T("Las corridas describen la misma escena, API y configuración: se pueden comparar.")
+            ? ""
             : AppBridge.T("No son comparables del todo: difieren en {0}.", mismatch);
-        _compareStatus.Foreground = AppBridge.Brush(mismatch == null ? "TextFillColorSecondaryBrush" : "WarningBrush");
-        _compareStatus.Visibility = Visibility.Visible;
+        _compareStatus.Foreground = AppBridge.Brush("WarningBrush");
+        _compareStatus.Visibility = mismatch == null ? Visibility.Collapsed : Visibility.Visible;
         _comparePanel.Visibility = Visibility.Visible;
 
-        var title = new TextBlock
-        {
-            Text = AppBridge.T("Comparación de corridas"),
-            FontSize = _style.SectionTitleSize,
-            FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap
-        };
-        _comparePanel.Children.Add(title);
+        var muted = AppBridge.Brush("TextFillColorSecondaryBrush");
+        var line = AppBridge.Brush("CardBorderBrush");
+        var statusBrush = AppBridge.Brush(mismatch == null ? "SuccessBrush" : "WarningBrush");
+        var statusFill = AppBridge.Brush(mismatch == null ? "SuccessTintBrush" : "WarningTintBrush");
 
-        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 2 };
+        var card = new Border
+        {
+            Background = AppBridge.Brush("CardBackgroundBrush"),
+            BorderBrush = line,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(_style.CardRadius),
+            Padding = new Thickness(18)
+        };
+        var content = new StackPanel { Spacing = 12 };
+        card.Child = content;
+
+        var heading = new Grid { ColumnSpacing = 12 };
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var titles = new StackPanel { Spacing = 3 };
+        var title = Text(AppBridge.T("Comparación de corridas"));
+        title.FontSize = _style.SectionTitleSize;
+        title.FontWeight = FontWeights.SemiBold;
+        titles.Children.Add(title);
+        var subtitle = Text($"{AppBridge.T(reports[0].SceneName)} · {reports[0].Backend} · {reports[0].Width}×{reports[0].Height}");
+        subtitle.FontSize = Math.Max(10, _style.BodySize - 1);
+        subtitle.Foreground = muted;
+        titles.Children.Add(subtitle);
+        heading.Children.Add(titles);
+
+        var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        statusRow.Children.Add(new Border
+        {
+            Width = 7,
+            Height = 7,
+            CornerRadius = new CornerRadius(4),
+            Background = statusBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        var statusText = Text(AppBridge.T(mismatch == null ? "Comparables" : "No comparables"));
+        statusText.FontSize = Math.Max(10, _style.BodySize - 1);
+        statusText.FontWeight = FontWeights.SemiBold;
+        statusText.Foreground = statusBrush;
+        statusRow.Children.Add(statusText);
+        var statusBadge = new Border
+        {
+            Background = statusFill,
+            BorderBrush = statusBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(_style.ControlRadius),
+            Padding = new Thickness(9, 5, 9, 5),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = statusRow
+        };
+        Grid.SetColumn(statusBadge, 1);
+        heading.Children.Add(statusBadge);
+        content.Children.Add(heading);
+
+        var grid = new Grid { ColumnSpacing = 8, RowSpacing = 0 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(_style.LabelColumnWidth) });
         for (int i = 0; i < reports.Count; i++)
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        int row = 0;
 
-        void AddRow(string labelKey, Func<BenchmarkReport, string> value, Func<BenchmarkReport, double>? metric = null)
+        // Encabezado: una columna por corrida con la fecha y el estado, como en un parte.
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var headerLine = new Border { BorderBrush = line, BorderThickness = new Thickness(0, 0, 0, 1) };
+        Grid.SetRow(headerLine, 0);
+        Grid.SetColumnSpan(headerLine, reports.Count + 1);
+        grid.Children.Add(headerLine);
+
+        var metricHeader = Text(AppBridge.T("Métrica"));
+        metricHeader.Margin = new Thickness(10, 6, 10, 10);
+        metricHeader.Foreground = muted;
+        metricHeader.VerticalAlignment = VerticalAlignment.Bottom;
+        Grid.SetRow(metricHeader, 0);
+        Grid.SetColumn(metricHeader, 0);
+        grid.Children.Add(metricHeader);
+
+        for (int i = 0; i < reports.Count; i++)
+        {
+            var head = new StackPanel { Spacing = 1, Margin = new Thickness(10, 6, 10, 10) };
+            var date = Text(reports[i].Timestamp.ToString("dd/MM · HH:mm"));
+            date.FontWeight = FontWeights.SemiBold;
+            date.TextAlignment = TextAlignment.Right;
+            head.Children.Add(date);
+            var state = Text(AppBridge.T(reports[i].Completed ? "completa" : "cortada"));
+            state.FontSize = Math.Max(10, _style.BodySize - 2);
+            state.Foreground = muted;
+            state.TextAlignment = TextAlignment.Right;
+            head.Children.Add(state);
+            Grid.SetRow(head, 0);
+            Grid.SetColumn(head, i + 1);
+            grid.Children.Add(head);
+        }
+
+        int row = 1;
+
+        void AddRow(
+            string labelKey,
+            Func<BenchmarkReport, string> value,
+            Func<BenchmarkReport, double?>? metric = null,
+            bool lowerIsBetter = false,
+            string deltaFormat = "+0.0;-0.0;0.0",
+            Func<BenchmarkReport, Brush?>? valueBrush = null,
+            bool lastRow = false)
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var stripe = new Border
+            {
+                Background = row % 2 == 0 ? AppBridge.Brush("CardBackgroundFillColorSecondaryBrush") : null,
+                BorderBrush = line,
+                BorderThickness = new Thickness(0, 0, 0, lastRow ? 0 : 1)
+            };
+            Grid.SetRow(stripe, row);
+            Grid.SetColumnSpan(stripe, reports.Count + 1);
+            grid.Children.Add(stripe);
+
             var label = Text(AppBridge.T(labelKey));
-            label.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+            label.Margin = new Thickness(10, 7, 10, 7);
+            label.Foreground = muted;
+            label.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetRow(label, row);
             Grid.SetColumn(label, 0);
             grid.Children.Add(label);
+
+            double? baseline = metric?.Invoke(reports[0]);
             for (int i = 0; i < reports.Count; i++)
             {
-                string text = value(reports[i]);
-                // La diferencia numérica se mide contra la primera corrida marcada: dice de un
-                // vistazo cuánto mejor o peor quedó cada una.
-                if (metric != null && i > 0) text += " " + AppBridge.T("({0:+0.0;-0.0;0.0})", metric(reports[i]) - metric(reports[0]));
-                var cell = Text(text);
-                cell.IsTextSelectionEnabled = true;
-                Grid.SetRow(cell, row);
-                Grid.SetColumn(cell, i + 1);
-                grid.Children.Add(cell);
+                var customBrush = valueBrush?.Invoke(reports[i]);
+                double? metricValue = metric?.Invoke(reports[i]);
+                if (metric != null && metricValue.HasValue)
+                {
+                    // La diferencia numérica se mide contra la primera corrida marcada y se
+                    // muestra como píldora: verde si mejora, roja si empeora.
+                    var cellPanel = new StackPanel { Spacing = 3, Margin = new Thickness(10, 7, 10, 7) };
+                    var valueText = Text(value(reports[i]));
+                    valueText.FontWeight = FontWeights.SemiBold;
+                    valueText.TextAlignment = TextAlignment.Right;
+                    valueText.IsTextSelectionEnabled = true;
+                    if (customBrush != null) valueText.Foreground = customBrush;
+                    cellPanel.Children.Add(valueText);
+
+                    if (i > 0 && baseline.HasValue)
+                    {
+                        double delta = metricValue.Value - baseline.Value;
+                        bool good = delta > 0 != lowerIsBetter;
+                        var chipBrush = delta == 0
+                            ? muted
+                            : AppBridge.Brush(good ? "SuccessBrush" : "ErrorBrush");
+                        var chipFill = delta == 0
+                            ? AppBridge.Brush("CardBackgroundFillColorSecondaryBrush")
+                            : AppBridge.Brush(good ? "SuccessTintBrush" : "ErrorTintBrush");
+                        string number = AppBridge.T("{0:" + deltaFormat + "}", delta);
+                        string text = delta > 0 ? "▲ " + number : delta < 0 ? "▼ " + number : number;
+                        cellPanel.Children.Add(new Border
+                        {
+                            Background = chipFill,
+                            BorderBrush = chipBrush,
+                            BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(10),
+                            Padding = new Thickness(7, 2, 7, 2),
+                            HorizontalAlignment = HorizontalAlignment.Right,
+                            Child = new TextBlock
+                            {
+                                Text = text,
+                                FontSize = Math.Max(10, _style.BodySize - 1),
+                                FontWeight = FontWeights.SemiBold,
+                                Foreground = chipBrush,
+                                TextWrapping = TextWrapping.NoWrap
+                            }
+                        });
+                    }
+
+                    Grid.SetRow(cellPanel, row);
+                    Grid.SetColumn(cellPanel, i + 1);
+                    grid.Children.Add(cellPanel);
+                }
+                else
+                {
+                    var cell = Text(value(reports[i]));
+                    cell.Margin = new Thickness(10, 7, 10, 7);
+                    cell.TextAlignment = TextAlignment.Right;
+                    cell.VerticalAlignment = VerticalAlignment.Center;
+                    cell.IsTextSelectionEnabled = true;
+                    if (customBrush != null) cell.Foreground = customBrush;
+                    Grid.SetRow(cell, row);
+                    Grid.SetColumn(cell, i + 1);
+                    grid.Children.Add(cell);
+                }
             }
             row++;
         }
@@ -1933,18 +2092,24 @@ public sealed class BenchmarkPage : Page
         AddRow("FPS promedio", r => $"{r.Stats.AverageFps:F1}", r => r.Stats.AverageFps);
         AddRow("FPS mediana", r => $"{r.Stats.MedianFps:F1}", r => r.Stats.MedianFps);
         AddRow("1% low / 0.1% low", r => $"{r.Stats.Low1Fps:F1} / {r.Stats.Low01Fps:F1}", r => r.Stats.Low1Fps);
-        AddRow("Frame mediana (ms)", r => $"{r.Stats.MedianFrameMs:F3}");
-        AddRow("Frame p99 (ms)", r => $"{r.Stats.P99FrameMs:F3}");
-        AddRow("Frame peor (ms)", r => $"{r.Stats.WorstFrameMs:F3}");
-        AddRow("Hitches", r => r.Stats.Hitches.ToString());
-        AddRow("GPU por frame (ms)", r => r.Stats.GpuSamples > 0 ? $"{r.Stats.GpuMedianMs:F3}" : AppBridge.T("sin datos"));
-        AddRow("CPU por frame (ms)", r => $"{r.Stats.CpuMedianMs:F3}");
+        AddRow("Frame mediana (ms)", r => $"{r.Stats.MedianFrameMs:F3}", r => r.Stats.MedianFrameMs, lowerIsBetter: true, deltaFormat: "+0.000;-0.000;0.000");
+        AddRow("Frame p99 (ms)", r => $"{r.Stats.P99FrameMs:F3}", r => r.Stats.P99FrameMs, lowerIsBetter: true, deltaFormat: "+0.000;-0.000;0.000");
+        AddRow("Frame peor (ms)", r => $"{r.Stats.WorstFrameMs:F3}", r => r.Stats.WorstFrameMs, lowerIsBetter: true, deltaFormat: "+0.000;-0.000;0.000");
+        AddRow("Hitches", r => r.Stats.Hitches.ToString(), r => r.Stats.Hitches, lowerIsBetter: true, deltaFormat: "+0;-0;0");
+        AddRow("GPU por frame (ms)", r => r.Stats.GpuSamples > 0 ? $"{r.Stats.GpuMedianMs:F3}" : AppBridge.T("sin datos"),
+            r => r.Stats.GpuSamples > 0 ? r.Stats.GpuMedianMs : null, lowerIsBetter: true, deltaFormat: "+0.000;-0.000;0.000");
+        AddRow("CPU por frame (ms)", r => $"{r.Stats.CpuMedianMs:F3}", r => r.Stats.CpuMedianMs, lowerIsBetter: true, deltaFormat: "+0.000;-0.000;0.000");
         AddRow("Límite detectado", r => AppBridge.T(r.Stats.LimitingFactor));
-        AddRow("GPU temp media (°C)", r => r.Sensors.HasData ? $"{r.Sensors.GpuTemperatureAverageCelsius:F0}" : "—");
-        AddRow("CPU temp media (°C)", r => r.Sensors.HasData ? $"{r.Sensors.CpuTemperatureAverageCelsius:F0}" : "—");
-        AddRow("Core parking", ParkingText);
+        AddRow("GPU temp media (°C)", r => r.Sensors.HasData ? $"{r.Sensors.GpuTemperatureAverageCelsius:F0}" : "—",
+            r => r.Sensors.HasData ? r.Sensors.GpuTemperatureAverageCelsius : null, lowerIsBetter: true, deltaFormat: "+0;-0;0");
+        AddRow("CPU temp media (°C)", r => r.Sensors.HasData ? $"{r.Sensors.CpuTemperatureAverageCelsius:F0}" : "—",
+            r => r.Sensors.HasData ? r.Sensors.CpuTemperatureAverageCelsius : null, lowerIsBetter: true, deltaFormat: "+0;-0;0");
+        AddRow("Core parking", ParkingText,
+            valueBrush: r => r.CoreParking is { Checked: true, Detected: true } ? AppBridge.Brush("WarningBrush") : muted,
+            lastRow: true);
 
-        _comparePanel.Children.Add(grid);
+        content.Children.Add(grid);
+        _comparePanel.Children.Add(card);
     }
 
     /// <summary>Qué difiere entre las corridas marcadas (null si se pueden comparar de verdad).</summary>

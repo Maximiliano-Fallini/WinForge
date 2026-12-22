@@ -5,8 +5,8 @@
        (el UpgradeCode queda igual para que el MSI nuevo reemplace al anterior) -->
   <Package Name="WinForge"
            Manufacturer="WinForge"
-           Version="0.7.7"
-           ProductCode="{FE6540CC-D7B6-4D46-BD7C-3745D7072935}"
+           Version="0.8.0"
+           ProductCode="{FCFD831D-3A7B-4445-B23D-F0F6EF68D122}"
            UpgradeCode="{67AA0858-5D06-4CA6-9B86-8892395BF0C4}"
            Language="3082"
            Scope="perMachine"

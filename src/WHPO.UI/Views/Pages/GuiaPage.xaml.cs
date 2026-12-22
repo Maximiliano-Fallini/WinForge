@@ -797,6 +797,7 @@ public sealed partial class GuiaPage : Page
     public GuiaPage()
     {
         InitializeComponent();
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
         _navigationService = App.Services.GetRequiredService<INavigationService>();
         _loggingService = App.Services.GetRequiredService<ILoggingService>();
         _registry = App.Services.GetRequiredService<ComponentRegistry>();

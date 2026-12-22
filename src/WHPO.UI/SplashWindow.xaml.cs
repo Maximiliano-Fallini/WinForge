@@ -96,6 +96,10 @@ public sealed partial class SplashWindow : Window
     /// glitch en vez de como una carga.</summary>
     private const int MinimumVisibleMilliseconds = 1100;
 
+    /// <summary>Duración del fundido de salida (smoothstep, ver OnTick): el splash se
+    /// desvanece parejo en vez de bajar la opacidad a saltos de 0,12 por tick.</summary>
+    private const double FadeOutMilliseconds = 260;
+
     /// <summary>Tope de seguridad: si el arranque queda colgado en silencio, el splash
     /// se va solo en vez de tapar la pantalla para siempre.</summary>
     private const int SafetyTimeoutMilliseconds = 25000;
@@ -127,8 +131,11 @@ public sealed partial class SplashWindow : Window
     /// duración del tramo nuevo.</summary>
     private double _needleTargetAngle = SplashGauge.AngleForPercent(0);
 
-    /// <summary>El arranque terminó: la aguja va a 100 %, se avisa "Listo" y se cierra.</summary>
+    /// <summary>El arranque terminó: la aguja barre hasta 100 %, se avisa "Listo" y se cierra.</summary>
     private bool _completed;
+
+    /// <summary>Instante en que empezó el fundido de salida (ver OnTick).</summary>
+    private DateTime _fadeStartedAt;
 
     /// <summary>Desvanecimiento en curso (evita empezarlo dos veces).</summary>
     private bool _closing;
@@ -381,20 +388,23 @@ public sealed partial class SplashWindow : Window
             await Task.Delay(TickInterval);
     }
 
-    /// <summary>El arranque terminó: la aguja completa el dial, el estado queda en "Listo" y
-    /// la ventana se desvanece y se cierra sola. Es TAMBIÉN la señal del 100 % que el
-    /// usuario ve: App abre la ventana principal exacto acá (ReadyToOpenAppAsync); antes
-    /// de este momento NO — App ya construyó la ventana, oculta, y la deja esperando.</summary>
+    /// <summary>El arranque terminó: el estado queda en "Listo" y el dial barre hasta 100 %
+    /// con la misma animación del tick (sin salto seco); recién con el dial completo se
+    /// prende la señal de apertura de la ventana principal y arranca el fundido. La señal
+    /// es lo que espera App (ReadyToOpenAppAsync); antes de este momento NO — App ya
+    /// construyó la ventana, oculta, y la deja esperando.</summary>
     public void Complete()
     {
         void Apply()
         {
+            if (_completed || _closing) return;
             _completed = true;
             _target = 100;
             StatusText.Text = I18n.T("Listo");
-            // "Listo" ya se ve → cerrar el arranque: asienta el dial completo y prende
-            // la señal de apertura de la ventana principal (FinishClosing).
-            FinishClosing();
+            // La aguja acompaña el barrido del arco (misma duración aproximada que el
+            // avance del tick desde donde esté el dial): el cierre lo dispara OnTick
+            // cuando el % llega al tope, no este método.
+            AnimateNeedleTo(100, (int)Math.Clamp((100 - _shown) * 34, 200, 500));
         }
 
         if (DispatcherQueue.HasThreadAccess)
@@ -418,10 +428,16 @@ public sealed partial class SplashWindow : Window
     {
         if (_closing) return;
         _closing = true;
-        // Estado garantizado antes de desvanecer: dial completo y "100%".
-        _shown = _target = 100;
-        AnimateNeedleTo(100);
-        ApplyPercent(100);
+        _fadeStartedAt = DateTime.UtcNow;
+        // Estado garantizado antes de desvanecer: dial completo y "100%". En el cierre
+        // normal el tick ya lo dejó en 100; esto cubre el tope de seguridad, que cierra
+        // con el dial donde esté.
+        if (_shown < 100 || _target < 100)
+        {
+            _shown = _target = 100;
+            AnimateNeedleTo(100);
+            ApplyPercent(100);
+        }
         // La señal de apertura va acá y no solo en Complete(): si el arranque se
         // colgó y el splash se fue por el tope de seguridad, la app igual debe
         // abrirse (como siempre hizo sin depender del splash).
@@ -745,7 +761,7 @@ public sealed partial class SplashWindow : Window
     /// los packs de idioma y la ventana principal — en vez de quedarse congelada hasta que
     /// la UI se libere. El arco y el % siguen al tick de la UI y se ponen al día enseguida.
     /// </summary>
-    private void AnimateNeedleTo(double percent)
+    private void AnimateNeedleTo(double percent, int minDurationMs = 0)
     {
         double angle = SplashGauge.AngleForPercent(percent);
         double delta = Math.Abs(angle - _needleTargetAngle);
@@ -753,7 +769,7 @@ public sealed partial class SplashWindow : Window
 
         int duration = (int)Math.Clamp(
             Math.Round(delta / 120.0 * NeedleAnimationMaxMs),
-            NeedleAnimationMinMs,
+            Math.Min(NeedleAnimationMaxMs, Math.Max(NeedleAnimationMinMs, minDurationMs)),
             NeedleAnimationMaxMs);
 
         try
@@ -793,8 +809,11 @@ public sealed partial class SplashWindow : Window
     {
         if (_closing)
         {
-            RootGrid.Opacity -= 0.12;
-            if (RootGrid.Opacity <= 0.01)
+            // Fundido de salida parejo (smoothstep) con el reloj del tick: no depende
+            // de un Storyboard y sigue corriendo aunque el hilo de UI esté ocupado.
+            double t = Math.Clamp((DateTime.UtcNow - _fadeStartedAt).TotalMilliseconds / FadeOutMilliseconds, 0, 1);
+            RootGrid.Opacity = 1.0 - t * t * (3 - 2 * t);
+            if (t >= 1)
             {
                 _timer.Stop();
                 Close();
@@ -811,11 +830,11 @@ public sealed partial class SplashWindow : Window
 
         var elapsed = (DateTime.UtcNow - _shownAt).TotalMilliseconds;
 
-        // Terminado el arranque: esperar el tiempo mínimo en pantalla y desvanecerse.
-        // El apagón de estado (dial completo y "100%") ya lo hizo FinishClosing en el
-        // propio Complete(); el tick solo lleva la opacidad a 0 y cierra, así el
-        // desvanecimiento no se congela si el hilo de UI se ocupa (abertura de la app).
-        if (_completed && elapsed >= MinimumVisibleMilliseconds)
+        // Terminado el arranque: el dial termina de barrer hasta el tope con la misma
+        // suavidad del tick (Complete ya no salta a 100). Recién con el % en 100 —y
+        // pasado el tiempo mínimo en pantalla— se cierra: prende la señal que abre la
+        // ventana principal y arranca el fundido.
+        if (_completed && _target - _shown <= 0.01 && elapsed >= MinimumVisibleMilliseconds)
         {
             FinishClosing();
             return;

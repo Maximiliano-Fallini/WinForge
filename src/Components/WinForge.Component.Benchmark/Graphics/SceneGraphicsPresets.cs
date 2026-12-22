@@ -20,6 +20,7 @@ public sealed record SceneGraphicsPreset(
     bool Shadows,
     int ShadowMapSize,
     bool Environment,
+    bool AmbientOcclusion,
     int Width,
     int Height)
 {
@@ -28,7 +29,8 @@ public sealed record SceneGraphicsPreset(
     {
         Shadows = Shadows,
         ShadowMapSize = ShadowMapSize,
-        Environment = Environment
+        Environment = Environment,
+        AmbientOcclusion = AmbientOcclusion
     };
 
     /// <summary>
@@ -47,10 +49,11 @@ public sealed record SceneGraphicsPreset(
     /// El tamaño del mapa de sombras se compara ya NORMALIZADO: el que normaliza es <see cref="Match"/>,
     /// que es el único camino por el que se llega hasta acá.
     /// </summary>
-    public bool Matches(bool shadows, int shadowMapSize, bool environment, int width, int height)
+    public bool Matches(bool shadows, int shadowMapSize, bool environment, bool ambientOcclusion, int width, int height)
         => Shadows == shadows
            && Options.ShadowMapSize == shadowMapSize
            && Environment == environment
+           && AmbientOcclusion == ambientOcclusion
            && Width == width
            && Height == height;
 }
@@ -76,7 +79,7 @@ public static class SceneGraphicsPresets
     /// abajo del desplegable diga algo también cuando no hay ningún nivel elegido.
     /// </summary>
     public const string CustomDescriptionKey =
-        "Deja cada ajuste por separado: abajo se eligen las sombras, la iluminación global y la resolución una por una.";
+        "Deja cada ajuste por separado: abajo se eligen las sombras, la iluminación global, la oclusión ambiental y la resolución una por una.";
 
     /// <summary>
     /// Presets disponibles, en orden de costo creciente. El rótulo es el NOMBRE del nivel —"Bajo",
@@ -87,17 +90,17 @@ public static class SceneGraphicsPresets
     public static IReadOnlyList<SceneGraphicsPreset> All { get; } = new SceneGraphicsPreset[]
     {
         new("bajo", "Bajo",
-            "Lo más liviano: sombras desactivadas, sin iluminación global y con la ventana en 1280 × 720.",
-            Shadows: false, ShadowMapSize: 2048, Environment: false, Width: 1280, Height: 720),
+            "Lo más liviano: sombras y oclusión ambiental desactivadas, sin iluminación global y con la ventana en 1280 × 720.",
+            Shadows: false, ShadowMapSize: 2048, Environment: false, AmbientOcclusion: false, Width: 1280, Height: 720),
         new("medio", "Medio",
-            "Sombras medias e iluminación global, con la ventana en 1600 × 900.",
-            Shadows: true, ShadowMapSize: 1024, Environment: true, Width: 1600, Height: 900),
+            "Sombras medias, iluminación global y oclusión ambiental, con la ventana en 1600 × 900.",
+            Shadows: true, ShadowMapSize: 1024, Environment: true, AmbientOcclusion: true, Width: 1600, Height: 900),
         new("alto", "Alto",
-            "Sombras altas e iluminación global, con la ventana en automático. Es la calidad de siempre y la recomendada.",
-            Shadows: true, ShadowMapSize: 2048, Environment: true, Width: 0, Height: 0),
+            "Sombras altas, iluminación global y oclusión ambiental, con la ventana en automático. Es la calidad de siempre y la recomendada.",
+            Shadows: true, ShadowMapSize: 2048, Environment: true, AmbientOcclusion: true, Width: 0, Height: 0),
         new("maxima", "Ultra",
-            "Sombras ultra e iluminación global, con la ventana al tamaño del monitor. Lo más pesado de la lista.",
-            Shadows: true, ShadowMapSize: 4096, Environment: true, Width: -1, Height: -1)
+            "Sombras ultra, iluminación global y oclusión ambiental, con la ventana al tamaño del monitor. Lo más pesado de la lista.",
+            Shadows: true, ShadowMapSize: 4096, Environment: true, AmbientOcclusion: true, Width: -1, Height: -1)
     };
 
     /// <summary>
@@ -114,6 +117,6 @@ public static class SceneGraphicsPresets
             : All.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Preset cuyos valores coinciden con la configuración dada (null = no es ninguno).</summary>
-    public static SceneGraphicsPreset? Match(bool shadows, int shadowMapSize, bool environment, int width, int height)
-        => All.FirstOrDefault(p => p.Matches(shadows, SceneGraphicsOptions.NormalizeShadowMapSize(shadowMapSize), environment, width, height));
+    public static SceneGraphicsPreset? Match(bool shadows, int shadowMapSize, bool environment, bool ambientOcclusion, int width, int height)
+        => All.FirstOrDefault(p => p.Matches(shadows, SceneGraphicsOptions.NormalizeShadowMapSize(shadowMapSize), environment, ambientOcclusion, width, height));
 }

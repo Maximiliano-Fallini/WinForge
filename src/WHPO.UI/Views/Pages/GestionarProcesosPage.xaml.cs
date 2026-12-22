@@ -4898,6 +4898,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             // que no quede huérfana dentro del host colapsado.
             SafeRestoreGameBoostCardHome();
             CartridgeDockHost.Visibility = Visibility.Collapsed;
+            // El aviso "Arrastrá un cartucho acá" cuelga de MainView (no del host del
+            // dock), así que ocultar la consola no lo retiraba: al pasar a emuladores
+            // quedaba flotando solo. Se saca en el acto, sin fundido.
+            HideDockInvite(immediate: true);
             if (_cards3D) GameRuleStatusBar.Visibility = Visibility.Collapsed;
         }
         else

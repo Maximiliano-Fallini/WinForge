@@ -214,7 +214,6 @@ internal static class SceneHost
         IEnumerable<string> sceneNotes = request.Scene.Id switch
         {
             "neon" => NeonScene.Notes,
-            "aero" => AeroAssets.Notes,
             _ => Array.Empty<string>(),
         };
         foreach (var note in sceneNotes) report.Warnings.Add(BenchmarkNote.Of(note));

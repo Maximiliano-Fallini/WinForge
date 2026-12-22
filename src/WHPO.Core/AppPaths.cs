@@ -23,6 +23,14 @@ public static class AppPaths
     /// <summary>Nombre del mutex de instancia única: una sola app en la máquina.</summary>
     public const string SingleInstanceMutexName = @"Local\WHPO.UI.SingleInstance";
 
+    /// <summary>
+    /// Evento con el que una segunda instancia le pide a la que ya está corriendo que
+    /// muestre su ventana. Lo usa el clic en el icono fijado de la barra de tareas (o un
+    /// acceso directo) cuando la app está oculta en la bandeja: la instancia nueva no
+    /// puede abrir nada porque la ventana es la de la primera.
+    /// </summary>
+    public const string ShowWindowEventName = @"Local\WHPO.UI.ShowWindow";
+
     /// <summary>Nombre de la tarea programada de "Iniciar con Windows".</summary>
     public const string StartupTaskName = "WHPO";
 

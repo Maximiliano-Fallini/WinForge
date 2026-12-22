@@ -1379,7 +1379,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
             OverlaySize = overlaySize,
             InverseViewProjection = inverseViewProjection,
             // El LOOK de la escena viaja como dato (ver D3D11Backend).
-            Style = SceneStyleConstants.From(_scene.Style),
+            Style = SceneStyleConstants.From(_scene.Style, _graphics.AmbientOcclusion),
             // LUCES PUNTUALES de la escena (faroles, carteles, lámparas).
             Lights = SceneLightConstants.From(_scene.PointLights),
             Environment = SceneEnvironmentConstants.From(_scene, _graphics)

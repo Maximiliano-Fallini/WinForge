@@ -25,8 +25,16 @@ internal sealed record SceneGraphicsConfig(
     int ShadowMapSize,
     bool Environment,
     int Width,
-    int Height)
+    int Height,
+    bool? AmbientOcclusion = null)
 {
+    /// <summary>
+    /// Oclusión ambiental efectiva. Es anulable porque las configuraciones guardadas antes de que
+    /// existiera la perilla no traen el campo: sin esto, un JSON viejo la dejaría apagada al
+    /// deserializar en vez de conservar el look de siempre (encendida).
+    /// </summary>
+    public bool AmbientOcclusionEnabled => AmbientOcclusion ?? true;
+
     /// <summary>
     /// Id del preset que se debe mostrar. Es el guardado cuando todavía existe; si no existe (una
     /// configuración escrita por un build con otros presets), uno que describa EXACTAMENTE los valores
@@ -40,7 +48,7 @@ internal sealed record SceneGraphicsConfig(
         if (SceneGraphicsPresets.Find(PresetId) != null) return PresetId;
         if (string.Equals(PresetId, SceneGraphicsPresets.CustomId, StringComparison.OrdinalIgnoreCase))
             return SceneGraphicsPresets.CustomId;
-        return SceneGraphicsPresets.Match(Shadows, ShadowMapSize, Environment, Width, Height)?.Id
+        return SceneGraphicsPresets.Match(Shadows, ShadowMapSize, Environment, AmbientOcclusionEnabled, Width, Height)?.Id
                ?? SceneGraphicsPresets.CustomId;
     }
 }
