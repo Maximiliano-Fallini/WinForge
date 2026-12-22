@@ -574,11 +574,21 @@ public sealed class BenchmarkPage : Page
             VerticalAlignment = VerticalAlignment.Center
         };
 
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        header.Children.Add(chevron);
+        var headerContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        headerContent.Children.Add(chevron);
         var title = SectionTitle(titleKey);
         title.VerticalAlignment = VerticalAlignment.Center;
-        header.Children.Add(title);
+        headerContent.Children.Add(title);
+
+        // El fondo hace que el espacio vacío de la fila también participe del hit test:
+        // sin él, StackPanel solo recibe Tapped encima del chevron o del texto.
+        var header = new Border
+        {
+            Background = AppBridge.Brush("CardBackgroundBrush"),
+            Padding = new Thickness(0, 5, 0, 5),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Child = headerContent
+        };
 
         void SetExpanded(bool expanded)
         {
