@@ -228,12 +228,8 @@ public sealed class ComponentRegistry
         // El hub de optimizaciones es CORE: es el punto de entrada único de los
         // ajustes de Windows y de las herramientas del sistema (TCP, Debloat,
         // Reparación…), que se abren como cards dentro de la misma pantalla.
-        yield return new BuiltinComponent
-        {
-            Id = "sensores", Name = "Monitor de sensores", IconGlyph = "\uE957", Category = ComponentCategory.Monitoreo,
-            Description = "Sensores del equipo en vivo: temperaturas, voltajes y frecuencias.",
-            PageType = typeof(SensoresPage)
-        };
+        // «Monitor de sensores» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.Sensores). Ya no se registra acá.
         // Control de ventiladores: no core (nace sin instalar y se activa desde el
         // Workshop, como el resto de las pestañas de hardware). El navbar y la card
         // del Workshop le ponen el ventilador dibujado a mano en vez del glifo: ver
@@ -250,24 +246,16 @@ public sealed class ComponentRegistry
             Description = "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
             PageType = typeof(ProcesosPage)
         };
-        yield return new BuiltinComponent
-        {
-            Id = "estabilidad", Name = "Test de estabilidad", IconGlyph = "\uE9D2", Category = ComponentCategory.Monitoreo,
-            Description = "Pruebas de estrés para validar la estabilidad del equipo.",
-            PageType = typeof(EstabilidadPage)
-        };
+        // «Test de estabilidad» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.Estabilidad). Ya no se registra acá.
         yield return new BuiltinComponent
         {
             Id = "overlay", Name = "Overlay de métricas", IconGlyph = "\uE95A", Category = ComponentCategory.Monitoreo,
             Description = "Métricas en superposición: FPS, CPU, GPU, RAM, 1% low, etc.",
             PageType = typeof(OverlayPage)
         };
-        yield return new BuiltinComponent
-        {
-            Id = "macros", Name = "Macros", IconGlyph = "\uE70F", Category = ComponentCategory.Juego,
-            Description = "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
-            PageType = typeof(MacrosPage)
-        };
+        // «Macros» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.Macros). Ya no se registra acá.
         // ===== Absorbidos por el hub de Optimizaciones =====
         // Estas páginas ya no son pestañas del navbar ni cards del Workshop:
         // se abren como cards DENTRO del hub (ver HubIntegratedIds). Siguen

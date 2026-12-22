@@ -177,8 +177,6 @@ public sealed partial class MainWindow : Window
             ns.RegisterPage("procesos", typeof(GestionarProcesosPage));
             ns.RegisterPage("procesosvivos", typeof(ProcesosPage));
             ns.RegisterPage("overclockusb", typeof(OverclockUsbPage));
-            ns.RegisterPage("estabilidad", typeof(EstabilidadPage));
-            ns.RegisterPage("sensores", typeof(SensoresPage));
             ns.RegisterPage("overlay", typeof(OverlayPage));
             ns.RegisterPage("ventiladores", typeof(FanControlPage));
             ns.RegisterPage("optimizaciones", typeof(OptimizacionesPage));
@@ -192,7 +190,6 @@ public sealed partial class MainWindow : Window
             ns.RegisterPage("guia", typeof(GuiaPage));
             ns.RegisterPage("configuracion", typeof(ConfiguracionPage));
             ns.RegisterPage("workshop", typeof(WorkshopPage));
-            ns.RegisterPage("macros", typeof(MacrosPage));
         }
         MarkStartup("paginas del navbar registradas");
 

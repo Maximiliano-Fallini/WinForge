@@ -1237,6 +1237,42 @@
             "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
             "sha256": "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
             "sizeBytes": 54955
+        },
+        {
+            "id": "macros",
+            "name": "Macros",
+            "description": "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
+            "icon": "",
+            "category": "Juego",
+            "version": "1.0.0",
+            "minAppVersion": "",
+            "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.0.zip",
+            "sha256": "b4813093b6eb811730569e262e3eaf3e069a941475e429ce56fcdfe73aa1be20",
+            "sizeBytes": 58431
+        },
+        {
+            "id": "sensores",
+            "name": "Monitor de sensores",
+            "description": "Sensores del equipo en vivo: temperaturas, voltajes y frecuencias.",
+            "icon": "",
+            "category": "Monitoreo",
+            "version": "1.0.0",
+            "minAppVersion": "",
+            "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.0.zip",
+            "sha256": "1b92ac7b1351f84f7de6f124a9bc422ed793b26ce22410f5970a6123bb6726ba",
+            "sizeBytes": 56151
+        },
+        {
+            "id": "estabilidad",
+            "name": "Test de estabilidad",
+            "description": "Pruebas de estrés para validar la estabilidad del equipo.",
+            "icon": "",
+            "category": "Monitoreo",
+            "version": "1.0.0",
+            "minAppVersion": "",
+            "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/estabilidad-1.0.0.zip",
+            "sha256": "9ec5cc600c291b1be3991a1150180d0fb82b77554aa3eb1e6daf694e052fe18a",
+            "sizeBytes": 57835
         }
     ]
 }
