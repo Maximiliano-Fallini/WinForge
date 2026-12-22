@@ -28,6 +28,10 @@ public sealed partial class MacrosPage : Page
     private readonly IMacroService _macroService;
     private readonly MacroHotkeyService _macroHotkeys;
     private readonly ILoggingService _loggingService;
+    private readonly ISettingsService _settingsService;
+
+    // Clave donde se guarda el switch "Botones del mouse" para que sobreviva al reinicio.
+    private const string RecordMouseSettingKey = "macros.recordMouse";
 
     private List<MacroDefinition> _macros = new();
     private List<MacroStep>? _recordedSteps;
@@ -56,6 +60,17 @@ public sealed partial class MacrosPage : Page
         _macroService = App.Services.GetRequiredService<IMacroService>();
         _macroHotkeys = App.Services.GetRequiredService<MacroHotkeyService>();
         _loggingService = App.Services.GetRequiredService<ILoggingService>();
+        _settingsService = App.Services.GetRequiredService<ISettingsService>();
+
+        // El switch "Botones del mouse" se guarda al instante (y también al guardar la
+        // macro) y se restaura al abrir la página. Antes era solo memoria de la página:
+        // cada arranque de la app lo dejaba en False.
+        RecordMouseToggle.IsOn = _settingsService.Get(RecordMouseSettingKey, false);
+        RecordMouseToggle.Toggled += (s, e) =>
+        {
+            _settingsService.Set(RecordMouseSettingKey, RecordMouseToggle.IsOn);
+            _settingsService.Save();
+        };
     }
 
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
@@ -309,6 +324,8 @@ public sealed partial class MacrosPage : Page
 
         try
         {
+            _settingsService.Set(RecordMouseSettingKey, RecordMouseToggle.IsOn);
+            _settingsService.Save();
             _macroService.Save(_macros);
             _macroService.UpdateArmedMacros(_macros);
             // Guardar una macro con atajo (con switch prendido) puede ser la primera

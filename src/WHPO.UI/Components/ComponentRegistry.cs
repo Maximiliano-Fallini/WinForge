@@ -223,12 +223,8 @@ public sealed class ComponentRegistry
             Description = "Aumenta la frecuencia de sondeo (polling rate) de los dispositivos USB para reducir la latencia de entrada (input lag).",
             PageType = typeof(OverclockUsbPage)
         };
-        yield return new BuiltinComponent
-        {
-            Id = "memoria", Name = "Memoria", IconGlyph = "\uEEA0", Category = ComponentCategory.Rendimiento,
-            Description = "Limpieza inteligente y automática de la caché en la memoria RAM.",
-            PageType = typeof(MemoriaPage)
-        };
+        // «Memoria» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.Memoria). Ya no se registra acá.
         // El hub de optimizaciones es CORE: es el punto de entrada único de los
         // ajustes de Windows y de las herramientas del sistema (TCP, Debloat,
         // Reparación…), que se abren como cards dentro de la misma pantalla.
@@ -271,12 +267,6 @@ public sealed class ComponentRegistry
             Id = "macros", Name = "Macros", IconGlyph = "\uE70F", Category = ComponentCategory.Juego,
             Description = "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
             PageType = typeof(MacrosPage)
-        };
-        yield return new BuiltinComponent
-        {
-            Id = "autoclicker", Name = "Autoclicker", IconGlyph = "\uE962", Category = ComponentCategory.Juego,
-            Description = "Clics automáticos configurables con hotkey global.",
-            PageType = typeof(AutoclickerPage)
         };
         // ===== Absorbidos por el hub de Optimizaciones =====
         // Estas páginas ya no son pestañas del navbar ni cards del Workshop:

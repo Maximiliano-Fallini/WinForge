@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
     private bool _updateCheckStarted;
 
     private NotifyIcon? _notifyIcon;
+    private ContextMenuStrip? _trayMenu;
     private DispatcherQueueTimer? _trayTooltipTimer;
 
     // ===== Re-traducción diferida de la página actual =====
@@ -172,12 +173,10 @@ public sealed partial class MainWindow : Window
             ns.RegisterPage("sistema", typeof(SistemaPage));
             ns.RegisterPage("red", typeof(RedPage));
             ns.RegisterPage("tcp", typeof(TcpPage));
-            ns.RegisterPage("memoria", typeof(MemoriaPage));
             ns.RegisterPage("nucleos", typeof(NucleosPage));
             ns.RegisterPage("procesos", typeof(GestionarProcesosPage));
             ns.RegisterPage("procesosvivos", typeof(ProcesosPage));
             ns.RegisterPage("overclockusb", typeof(OverclockUsbPage));
-            ns.RegisterPage("autoclicker", typeof(AutoclickerPage));
             ns.RegisterPage("estabilidad", typeof(EstabilidadPage));
             ns.RegisterPage("sensores", typeof(SensoresPage));
             ns.RegisterPage("overlay", typeof(OverlayPage));
@@ -411,10 +410,15 @@ public sealed partial class MainWindow : Window
             // si no, la primera apertura muestra los nombres crudos del exe
             // ("Hemingway" en vez de "SMITE 2"). Después de la primera vez la caché
             // de juegos ya está cargada y el refresco es instantáneo.
-            contextMenu.Opening += async (s, e) =>
+            // El menú se arma SIN esperar nada: si Opening queda async y espera al
+            // refresco de favoritos, el menú se muestra primero con el tamaño viejo y
+            // después, al reconstruirse, Windows lo recoloca: el primer clic derecho
+            // de la sesión aparecía separado del mouse. El refresco sigue en segundo
+            // plano y se aplica en la próxima apertura.
+            contextMenu.Opening += (s, e) =>
             {
-                await RefreshTrayFavNamesAsync();
                 BuildTrayMenu(contextMenu);
+                _ = RefreshTrayFavNamesAsync();
             };
             BuildTrayMenu(contextMenu);
 
@@ -425,7 +429,21 @@ public sealed partial class MainWindow : Window
             // no hay caché, se suma al escaneo de arranque que ya está en curso.
             _ = RefreshTrayFavNamesAsync();
 
+            // El menú lo abre NotifyIcon (así se cierra solo al clickear afuera, como
+            // cualquier menú de Windows). Para que la primera apertura no quede
+            // separada del mouse, el menú se "calienta" una vez fuera de pantalla al
+            // arrancar: el primer Show crea el handle y ajusta escala/tamaño, y Windows
+            // lo recolocaba unos píxeles solo esa vez.
             _notifyIcon.ContextMenuStrip = contextMenu;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    contextMenu.Show(-32000, -32000);
+                    contextMenu.Close();
+                }
+                catch { }
+            });
         }
         catch (Exception ex)
         {

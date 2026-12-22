@@ -1,0 +1,453 @@
+using System;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.System;
+using WHPO.Core.Services.Interfaces;
+
+namespace WinForge.Component.Autoclicker;
+
+/// <summary>Página del componente, armada 100% en código (sin XAML compilado).</summary>
+internal sealed class AutoclickerPage : Page
+{
+    private readonly IAutoClickerService _clicker;
+    private readonly ISettingsService _settings;
+    private readonly ILoggingService _logging;
+    private bool _loaded;
+    private bool _capturingKey;
+    private bool _limitReached;
+    private bool _unloaded;
+
+    private VirtualKey _hkKey = VirtualKey.F6;
+    private bool _hkAlt, _hkCtrl, _hkShift, _hkWin;
+
+    private readonly NumberBox _hoursBox, _minutesBox, _secondsBox, _millisecondsBox;
+    private readonly NumberBox _durationHoursBox, _durationMinutesBox, _durationSecondsBox, _durationMillisecondsBox;
+    private readonly NumberBox _limitBox;
+    private readonly ToggleSwitch _doubleClickSwitch, _cornerStopSwitch, _limitSwitch, _durationSwitch;
+    private readonly TextBox _posXBox, _posYBox, _hotkeyBox;
+    private readonly TextBlock _currentPosText, _hotkeyStatusText, _statusText;
+    private readonly Button _startStopButton;
+
+    private static SolidColorBrush AccentBrush => Bridge.Solid("AccentBrush");
+    private static SolidColorBrush SecondaryBrush => Bridge.Solid("SecondaryTextBrush");
+
+    public AutoclickerPage(IServiceProvider services)
+    {
+        _clicker = (services.GetService(typeof(IAutoClickerService)) as IAutoClickerService)!;
+        _settings = (services.GetService(typeof(ISettingsService)) as ISettingsService)!;
+        _logging = (services.GetService(typeof(ILoggingService)) as ILoggingService)!;
+
+        Bridge.Resolve();
+        var accent = AccentBrush;
+        var accentFg = Bridge.Solid("AccentForegroundBrush");
+        var secondary = SecondaryBrush;
+        var cardBg = Bridge.Brush("CardBackgroundBrush");
+        var cardBorder = Bridge.Brush("CardBorderBrush");
+
+        Border Card(UIElement child) => new()
+        {
+            Background = cardBg, CornerRadius = new CornerRadius(12), Padding = new Thickness(16), Child = child
+        };
+
+        StackPanel CardHeader(string glyph, string title)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            row.Children.Add(new FontIcon { Glyph = glyph, FontSize = 16, Foreground = accent, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = Bridge.T(title), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            return row;
+        }
+        TextBlock Hint(string text) => new() { Text = Bridge.T(text), FontSize = 12, Foreground = secondary, TextWrapping = TextWrapping.Wrap };
+
+        NumberBox NumBox(string label, out StackPanel field, double value, double min, double max, bool enabled = true)
+        {
+            var b = new NumberBox
+            {
+                Value = value, Minimum = min, Maximum = max, SmallChange = 1,
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+                HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = enabled
+            };
+            field = new StackPanel { Spacing = 4 };
+            field.Children.Add(new TextBlock { Text = Bridge.T(label), FontSize = 12, Foreground = secondary });
+            field.Children.Add(b);
+            return b;
+        }
+
+        Grid FourColumns(params FrameworkElement[] cells)
+        {
+            var g = new Grid { ColumnSpacing = 8 };
+            for (int i = 0; i < 4; i++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (int i = 0; i < cells.Length && i < 4; i++) { Grid.SetColumn(cells[i], i); g.Children.Add(cells[i]); }
+            return g;
+        }
+
+        UIElement Separator() => new Rectangle { Height = 1, Fill = cardBorder };
+
+        (Grid row, ToggleSwitch toggle) SwitchRow(string title, string desc, bool isOn, RoutedEventHandler? toggled = null)
+        {
+            var g = new Grid { ColumnSpacing = 12 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var left = new StackPanel { Spacing = 2 };
+            left.Children.Add(new TextBlock { Text = Bridge.T(title), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            left.Children.Add(Hint(desc));
+            g.Children.Add(left);
+            var t = new ToggleSwitch { IsOn = isOn, OnContent = "", OffContent = "", VerticalAlignment = VerticalAlignment.Center };
+            if (toggled != null) t.Toggled += toggled;
+            Grid.SetColumn(t, 1);
+            g.Children.Add(t);
+            return (g, t);
+        }
+
+        // ===== Intervalo por click =====
+        var intervalStack = new StackPanel { Spacing = 12 };
+        intervalStack.Children.Add(CardHeader("\uE823", "Intervalo por click"));
+        intervalStack.Children.Add(Hint("Tiempo entre cada clic. Combiná horas, minutos, segundos y milisegundos."));
+        _hoursBox = NumBox("Horas", out var fH, 0, 0, 23);
+        _minutesBox = NumBox("Minutos", out var fM, 0, 0, 59);
+        _secondsBox = NumBox("Segundos", out var fS, 0, 0, 59);
+        _millisecondsBox = NumBox("Milisegundos", out var fMs, 100, 0, 999);
+        intervalStack.Children.Add(FourColumns(fH, fM, fS, fMs));
+
+        // ===== Opciones =====
+        var optionsStack = new StackPanel { Spacing = 12 };
+        optionsStack.Children.Add(CardHeader("\uE7E8", "Opciones"));
+        var (dcRow, dcSwitch) = SwitchRow("Doble click", "Hace dos clics en lugar de uno.", false);
+        _doubleClickSwitch = dcSwitch;
+        optionsStack.Children.Add(dcRow);
+        optionsStack.Children.Add(Separator());
+        var (csRow, csSwitch) = SwitchRow("Parada en esquina", "Detiene el autoclicker si movés el mouse hasta el borde de la pantalla.", false);
+        _cornerStopSwitch = csSwitch;
+        optionsStack.Children.Add(csRow);
+
+        // ===== Límite =====
+        var limitStack = new StackPanel { Spacing = 16 };
+        limitStack.Children.Add(CardHeader("\uE8EC", "Límite"));
+        var clicksGroup = new StackPanel { Spacing = 8 };
+        var (limitRow, limitSwitch) = SwitchRow("Clicks", "Cantidad máxima de clics generados.", false, (s, e) =>
+        {
+            if (s is ToggleSwitch sw) _limitBox.IsEnabled = sw.IsOn;
+        });
+        _limitSwitch = limitSwitch;
+        clicksGroup.Children.Add(limitRow);
+        _limitBox = new NumberBox
+        {
+            Value = 100, Minimum = 1, Maximum = 1000000, SmallChange = 1,
+            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline,
+            IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        clicksGroup.Children.Add(_limitBox);
+        limitStack.Children.Add(clicksGroup);
+        limitStack.Children.Add(Separator());
+        var durationGroup = new StackPanel { Spacing = 8 };
+        var (durationRow, durationSwitch) = SwitchRow("Tiempo", "Duración máxima del autoclicker.", false, (s, e) =>
+        {
+            bool on = s is ToggleSwitch sw && sw.IsOn;
+            _durationHoursBox.IsEnabled = _durationMinutesBox.IsEnabled = _durationSecondsBox.IsEnabled = _durationMillisecondsBox.IsEnabled = on;
+        });
+        _durationSwitch = durationSwitch;
+        durationGroup.Children.Add(durationRow);
+        _durationHoursBox = NumBox("Horas", out var dfH, 0, 0, 23, false);
+        _durationMinutesBox = NumBox("Minutos", out var dfM, 0, 0, 59, false);
+        _durationSecondsBox = NumBox("Segundos", out var dfS, 0, 0, 59, false);
+        _durationMillisecondsBox = NumBox("Milisegundos", out var dfMs, 0, 0, 999, false);
+        durationGroup.Children.Add(FourColumns(dfH, dfM, dfS, dfMs));
+        limitStack.Children.Add(durationGroup);
+
+        // ===== Posición del cursor =====
+        var posStack = new StackPanel { Spacing = 12 };
+        posStack.Children.Add(CardHeader("\uE96A", "Posición del cursor"));
+        posStack.Children.Add(Hint("Coordenadas de pantalla (X, Y) donde se hará el clic. Dejá vacío para usar la posición actual del cursor."));
+        var posGrid = new Grid { ColumnSpacing = 8 };
+        posGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        posGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        posGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _posXBox = new TextBox { Header = Bridge.T("X"), PlaceholderText = Bridge.T("Ej: 960"), InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
+        Grid.SetColumn(_posXBox, 0);
+        posGrid.Children.Add(_posXBox);
+        _posYBox = new TextBox { Header = Bridge.T("Y"), PlaceholderText = Bridge.T("Ej: 540"), InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
+        Grid.SetColumn(_posYBox, 1);
+        posGrid.Children.Add(_posYBox);
+        var useCurrent = new Button { Content = Bridge.T("Usar posición actual"), VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(16, 8, 16, 8), CornerRadius = new CornerRadius(6) };
+        useCurrent.Click += UseCurrentPositionButton_Click;
+        Grid.SetColumn(useCurrent, 2);
+        posGrid.Children.Add(useCurrent);
+        posStack.Children.Add(posGrid);
+        _currentPosText = new TextBlock { Text = "", FontSize = 12, Foreground = secondary, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+        posStack.Children.Add(_currentPosText);
+
+        // ===== Hotkey global =====
+        var hkStack = new StackPanel { Spacing = 12 };
+        hkStack.Children.Add(CardHeader("\uE770", "Hotkey global"));
+        hkStack.Children.Add(Hint("Inicia o detiene el autoclicker desde cualquier aplicación. Hacé clic en el campo y presioná la tecla que quieras usar."));
+        var hkGrid = new Grid { ColumnSpacing = 12 };
+        hkGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        hkGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _startStopButton = new Button
+        {
+            Content = Bridge.T("Iniciar (F6)"), MinWidth = 160, CornerRadius = new CornerRadius(6), Padding = new Thickness(16, 10, 16, 10),
+            Background = accent, Foreground = accentFg, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+        };
+        _startStopButton.Click += StartStopButton_Click;
+        hkGrid.Children.Add(_startStopButton);
+        _hotkeyBox = new TextBox
+        {
+            PlaceholderText = Bridge.T("Hacé clic acá y presioná una tecla..."), VerticalAlignment = VerticalAlignment.Center,
+            IsReadOnly = true, MaxWidth = 280, HorizontalAlignment = HorizontalAlignment.Left
+        };
+        _hotkeyBox.KeyDown += HotkeyBox_KeyDown;
+        _hotkeyBox.GotFocus += HotkeyBox_GotFocus;
+        _hotkeyBox.LostFocus += HotkeyBox_LostFocus;
+        Grid.SetColumn(_hotkeyBox, 1);
+        hkGrid.Children.Add(_hotkeyBox);
+        hkStack.Children.Add(hkGrid);
+        _hotkeyStatusText = new TextBlock { Text = "F6", FontSize = 12, Foreground = secondary };
+        hkStack.Children.Add(_hotkeyStatusText);
+        _statusText = new TextBlock { Text = "", FontSize = 13, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+        hkStack.Children.Add(_statusText);
+
+        var root = new StackPanel { Spacing = 16, Margin = new Thickness(24) };
+        root.Children.Add(Card(intervalStack));
+        root.Children.Add(Card(optionsStack));
+        root.Children.Add(Card(limitStack));
+        root.Children.Add(Card(posStack));
+        root.Children.Add(Card(hkStack));
+        Content = new ScrollViewer { Background = Bridge.Brush("AppBackgroundBrush"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = root };
+
+        _clicker.StateChanged += OnClickerStateChanged;
+        Loaded += (s, e) =>
+        {
+            if (_unloaded) { _unloaded = false; _clicker.StateChanged += OnClickerStateChanged; }
+            if (!_loaded)
+            {
+                _loaded = true;
+                _hkKey = (VirtualKey)_settings.Get("autoclicker.hotkeyVk", (int)VirtualKey.F6);
+                _hkAlt = _settings.Get("autoclicker.hotkeyAlt", false);
+                _hkCtrl = _settings.Get("autoclicker.hotkeyCtrl", false);
+                _hkShift = _settings.Get("autoclicker.hotkeyShift", false);
+                _hkWin = _settings.Get("autoclicker.hotkeyWin", false);
+            }
+            RegisterHotkey();
+            UpdateHotkeyUi();
+            UpdateStartStopUi();
+        };
+        Unloaded += (s, e) =>
+        {
+            if (_unloaded) return;
+            _unloaded = true;
+            _clicker.StateChanged -= OnClickerStateChanged;
+            _clicker.Stop();
+            _clicker.UnregisterHotKey();
+        };
+    }
+
+    // ===================== Intervalo =====================
+
+    private TimeSpan? GetInterval()
+    {
+        try
+        {
+            var total = TimeSpan.FromHours(_hoursBox.Value) + TimeSpan.FromMinutes(_minutesBox.Value)
+                        + TimeSpan.FromSeconds(_secondsBox.Value) + TimeSpan.FromMilliseconds(_millisecondsBox.Value);
+            if (total < TimeSpan.FromMilliseconds(1))
+            {
+                FeedbackError("El intervalo debe ser de al menos 1 ms.");
+                return null;
+            }
+            return total;
+        }
+        catch (Exception)
+        {
+            FeedbackError("Ingresá valores válidos en el intervalo.");
+            return null;
+        }
+    }
+
+    private int? GetLimit()
+    {
+        if (!_limitSwitch.IsOn) return null;
+        var limit = (int)Math.Round(_limitBox.Value);
+        return limit >= 1 ? limit : null;
+    }
+
+    private TimeSpan? GetMaxDuration()
+    {
+        if (!_durationSwitch.IsOn) return null;
+        var total = TimeSpan.FromHours(_durationHoursBox.Value) + TimeSpan.FromMinutes(_durationMinutesBox.Value)
+                    + TimeSpan.FromSeconds(_durationSecondsBox.Value) + TimeSpan.FromMilliseconds(_durationMillisecondsBox.Value);
+        return total >= TimeSpan.FromMilliseconds(1) ? total : null;
+    }
+
+    private (int? X, int? Y) GetPosition() => (TryParseInt(_posXBox.Text), TryParseInt(_posYBox.Text));
+
+    private static int? TryParseInt(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    // ===================== Acciones =====================
+
+    private void StartStopButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_clicker.IsRunning) { _clicker.Stop(); return; }
+        var interval = GetInterval();
+        if (interval == null) return;
+        var (x, y) = GetPosition();
+        _limitReached = false;
+        var limit = GetLimit();
+        var duration = GetMaxDuration();
+        _clicker.Start(interval.Value, limit, duration, TimeSpan.FromSeconds(3), _doubleClickSwitch.IsOn, _cornerStopSwitch.IsOn, x, y);
+
+        var extra = new StringBuilder();
+        if (limit.HasValue) extra.Append($", {Bridge.T("máx {0} clics", limit)}");
+        if (duration.HasValue) extra.Append($", {Bridge.T("tiempo límite {0}", FormatInterval(duration.Value))}");
+        if (_doubleClickSwitch.IsOn) extra.Append($", {Bridge.T("Doble click")}");
+        if (_cornerStopSwitch.IsOn) extra.Append($", {Bridge.T("Parada en esquina")}");
+        ShowStatus(Bridge.T("▶ Iniciando en 3 segundos — clics cada {0}{1}{2}. Posicioná el mouse y presioná {3} para cancelar.",
+            FormatInterval(interval.Value),
+            x.HasValue ? Bridge.T(" en ({0},{1})", x, y) : "",
+            extra,
+            HotkeyName()), AccentBrush, persistent: true);
+    }
+
+    private void UseCurrentPositionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetCursorPos(out var pt))
+        {
+            _posXBox.Text = pt.X.ToString(CultureInfo.InvariantCulture);
+            _posYBox.Text = pt.Y.ToString(CultureInfo.InvariantCulture);
+            _currentPosText.Text = Bridge.T("Posición actual capturada: X={0} · Y={1}", pt.X, pt.Y);
+            _currentPosText.Foreground = Bridge.Solid("SuccessBrush");
+            _currentPosText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _currentPosText.Text = "✗ " + Bridge.T("No se pudo obtener la posición del cursor.");
+            _currentPosText.Foreground = Bridge.Solid("ErrorBrush");
+            _currentPosText.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void OnClickerStateChanged()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_unloaded) return;
+            UpdateStartStopUi();
+            if (_clicker.IsRunning)
+            {
+                _limitReached = false;
+                if (_clicker.Clicks == 1)
+                    ShowStatus(Bridge.T("✓ Generando clics... {0} generado — presioná {1} para detener.", _clicker.Clicks, HotkeyName()), AccentBrush, persistent: true);
+            }
+            else if (!_limitReached && _clicker.Clicks > 0)
+            {
+                ShowStatus(Bridge.T("✓ Detenido — {0} clics generados.", _clicker.Clicks), Bridge.Solid("SuccessBrush"));
+            }
+        });
+    }
+
+    private void UpdateStartStopUi()
+    {
+        _startStopButton.Content = _clicker.IsRunning
+            ? Bridge.T("Detener ({0})", HotkeyName())
+            : Bridge.T("Iniciar ({0})", HotkeyName());
+    }
+
+    private string HotkeyName()
+    {
+        var sb = new StringBuilder();
+        if (_hkCtrl) sb.Append("Ctrl+");
+        if (_hkAlt) sb.Append("Alt+");
+        if (_hkShift) sb.Append("Shift+");
+        if (_hkWin) sb.Append("Win+");
+        sb.Append(_hkKey.ToString());
+        return sb.ToString();
+    }
+
+    private static string FormatInterval(TimeSpan t)
+    {
+        if (t.TotalHours >= 1) return $"{(int)t.TotalHours}h {t.Minutes}m {t.Seconds}s {t.Milliseconds}ms";
+        if (t.TotalMinutes >= 1) return $"{t.Minutes}m {t.Seconds}s {t.Milliseconds}ms";
+        if (t.TotalSeconds >= 1) return $"{t.Seconds}s {t.Milliseconds}ms";
+        return $"{t.Milliseconds}ms";
+    }
+
+    // ===================== Hotkey =====================
+
+    private void HotkeyBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (!_capturingKey) return;
+        e.Handled = true;
+        var k = e.Key;
+        if (k == VirtualKey.Control || k == VirtualKey.Shift || k == VirtualKey.Menu || k == VirtualKey.LeftWindows || k == VirtualKey.RightWindows)
+            return;
+        _hkKey = k;
+        _hkCtrl = IsDown(VirtualKey.Control) || IsDown(VirtualKey.LeftControl) || IsDown(VirtualKey.RightControl);
+        _hkAlt = IsDown(VirtualKey.Menu) || IsDown(VirtualKey.LeftMenu) || IsDown(VirtualKey.RightMenu);
+        _hkShift = IsDown(VirtualKey.Shift) || IsDown(VirtualKey.LeftShift) || IsDown(VirtualKey.RightShift);
+        _hkWin = IsDown(VirtualKey.LeftWindows) || IsDown(VirtualKey.RightWindows);
+        _capturingKey = false;
+        _hotkeyBox.Text = HotkeyName();
+        _settings.Set("autoclicker.hotkeyVk", (int)_hkKey);
+        _settings.Set("autoclicker.hotkeyAlt", _hkAlt);
+        _settings.Set("autoclicker.hotkeyCtrl", _hkCtrl);
+        _settings.Set("autoclicker.hotkeyShift", _hkShift);
+        _settings.Set("autoclicker.hotkeyWin", _hkWin);
+        _settings.Save();
+        RegisterHotkey();
+        UpdateHotkeyUi();
+        UpdateStartStopUi();
+    }
+
+    private static bool IsDown(VirtualKey key)
+    {
+        var state = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key);
+        return (state & Windows.UI.Core.CoreVirtualKeyStates.Down) == Windows.UI.Core.CoreVirtualKeyStates.Down;
+    }
+
+    private void HotkeyBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        _capturingKey = true;
+        _hotkeyBox.Text = Bridge.T("Presioná una tecla...");
+    }
+
+    private void HotkeyBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_capturingKey) { _capturingKey = false; _hotkeyBox.Text = HotkeyName(); }
+    }
+
+    private void UpdateHotkeyUi()
+        => _hotkeyStatusText.Text = Bridge.T("Hotkey activa: {0} — funciona desde cualquier aplicación", HotkeyName());
+
+    private void RegisterHotkey()
+    {
+        if (!_clicker.RegisterHotKey((uint)_hkKey, _hkAlt, _hkCtrl, _hkShift, _hkWin))
+            ShowStatus("⚠ " + Bridge.T("No se pudo registrar {0}: puede estar en uso por otra aplicación.", HotkeyName()), Bridge.Solid("WarningBrush"));
+    }
+
+    // ===================== Feedback =====================
+
+    private void ShowStatus(string text, SolidColorBrush brush, bool persistent = false)
+    {
+        _statusText.Text = text;
+        _statusText.Foreground = brush;
+        _statusText.Visibility = Visibility.Visible;
+    }
+
+    private void FeedbackError(string message) => ShowStatus("✗ " + Bridge.T(message), Bridge.Solid("ErrorBrush"));
+
+    // ===================== P/Invoke =====================
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X; public int Y; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+}
