@@ -253,19 +253,33 @@ public sealed class BenchmarkPage : Page
 
     private StackPanel BuildHeader()
     {
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        var headerIcon = new FontIcon { Glyph = "\uE9D9", FontSize = 20 };
-        header.Children.Add(headerIcon);
+        // Mismo encabezado que el resto de las páginas de la app: ícono y título
+        // centrados en una fila y el subtítulo debajo, con el ícono en el acento
+        // del tema (cambia con la apariencia clara/oscura).
+        var header = new StackPanel { Spacing = 2, Margin = new Thickness(0, 12, 0, 4) };
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var headerIcon = new FontIcon
+        {
+            Glyph = "\uE9D9",
+            FontSize = 20,
+            Foreground = AppBridge.Brush("AccentBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        titleRow.Children.Add(headerIcon);
         _styled.Add((StylePart.HeaderIcon, headerIcon));
-        var headerTexts = new StackPanel { Spacing = 2 };
-        var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.SemiBold };
-        var subtitle = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        var title = new TextBlock
+        {
+            FontSize = 22,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        titleRow.Children.Add(title);
+        header.Children.Add(titleRow);
+        var subtitle = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap };
         subtitle.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         _styled.Add((StylePart.Title, title));
         _styled.Add((StylePart.Subtitle, subtitle));
-        headerTexts.Children.Add(title);
-        headerTexts.Children.Add(subtitle);
-        header.Children.Add(headerTexts);
+        header.Children.Add(subtitle);
 
         _retranslate.Add(() =>
         {
@@ -685,10 +699,13 @@ public sealed class BenchmarkPage : Page
                     pagePanel.Margin = new Thickness(_style.PageMargin);
                     break;
                 case StylePart.HeaderIcon when element is FontIcon icon:
-                    icon.FontSize = _style.TitleSize + 2;
+                    icon.FontSize = 20;
+                    icon.Foreground = AppBridge.Brush("AccentBrush");
+                    icon.VerticalAlignment = VerticalAlignment.Center;
                     break;
                 case StylePart.Title when element is TextBlock title:
                     title.FontSize = _style.TitleSize;
+                    title.VerticalAlignment = VerticalAlignment.Center;
                     break;
                 case StylePart.Subtitle when element is TextBlock subtitle:
                     subtitle.FontSize = _style.SubtitleSize;

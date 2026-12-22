@@ -29,7 +29,7 @@ internal static class BenchmarkUiStyles
 {
     public static BenchmarkUiStyle Default { get; } = new(
         CardRadius: 8, ControlRadius: 6, CardPadding: 16, PageMargin: 22, PageSpacing: 12, CardSpacing: 10,
-        LabelColumnWidth: 200, TitleSize: 18, SubtitleSize: 12, SectionTitleSize: 14,
+        LabelColumnWidth: 200, TitleSize: 22, SubtitleSize: 13, SectionTitleSize: 14,
         BodySize: 12, HintSize: 12, RowLabelSize: 13, CardBorder: 1,
         StackLabels: false, ButtonPaddingX: 14, ButtonPaddingY: 7);
 }
