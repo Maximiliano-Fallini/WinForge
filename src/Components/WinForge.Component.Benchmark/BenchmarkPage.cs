@@ -536,8 +536,7 @@ public sealed class BenchmarkPage : Page
         {
             CornerRadius = new CornerRadius(_style.CardRadius),
             Padding = new Thickness(_style.CardPadding),
-            BorderThickness = new Thickness(_style.CardBorder),
-            BorderBrush = AppBridge.Brush("CardBorderBrush"),
+            BorderThickness = new Thickness(0),
             Background = AppBridge.Brush("CardBackgroundBrush"),
             Child = child
         };
@@ -713,7 +712,6 @@ public sealed class BenchmarkPage : Page
                 case StylePart.Card when element is Border card:
                     card.CornerRadius = new CornerRadius(_style.CardRadius);
                     card.Padding = new Thickness(_style.CardPadding);
-                    card.BorderThickness = new Thickness(_style.CardBorder);
                     if (card.Child is StackPanel child) child.Spacing = _style.CardSpacing;
                     break;
                 case StylePart.SectionTitle when element is TextBlock sectionTitle:
