@@ -62,8 +62,6 @@ public partial class App : Application
 
         // Registrar implementaciones de UI
         services.AddSingleton<IThemeApplier, ThemeApplier>();
-        services.AddSingleton<MacroHotkeyService>();
-        services.AddSingleton<OverlayService>();
         // Singleton: el keep-alive del bloqueo de escaneo Wi-Fi debe sobrevivir a
         // la navegación entre pestañas (RedPage se recrea al salir/entrar).
         services.AddSingleton<WlanOptimizerService>();

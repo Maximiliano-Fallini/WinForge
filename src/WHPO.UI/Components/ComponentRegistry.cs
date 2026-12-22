@@ -80,8 +80,7 @@ public sealed class ComponentRegistry
     /// los componentes descargados no requieren instalación.
     /// </summary>
     public bool RequiresInstall(string id)
-        => _nonCoreBuiltinIds.Contains(id)
-           && !string.Equals(id, "overclockusb", StringComparison.OrdinalIgnoreCase);
+        => _nonCoreBuiltinIds.Contains(id);
 
     /// <summary>Se dispara al agregar o quitar componentes (el navbar se reconcilia).</summary>
     public event Action? Changed;
@@ -226,12 +225,10 @@ public sealed class ComponentRegistry
         // Reparación…), que se abren como cards dentro de la misma pantalla.
         // «Monitor de sensores» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.Sensores). Ya no se registra acá.
-        // Control de ventiladores: no core (nace sin instalar y se activa desde el
-        // Workshop, como el resto de las pestañas de hardware). El navbar y la card
-        // del Workshop le ponen el ventilador dibujado a mano en vez del glifo: ver
-        // FanIcon y los casos por id en MainWindow.CreateNavItem/WorkshopPage.
         // «Ventiladores» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.Ventiladores). Ya no se registra acá.
+        // El navbar y la card del Workshop le siguen dibujando el ventilador a mano
+        // (ver FanIcon y los casos por id en MainWindow.CreateNavItem/WorkshopPage).
         // «Gestión de procesos» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.ProcesosVivos). Ya no se registra acá.
         // «Test de estabilidad» pasó a ser componente descargable (catálogo:

@@ -1568,12 +1568,12 @@ public sealed partial class ConfiguracionPage : Page
             var bannerDir = GestionarProcesosPage.BannerCacheDir;
             if (Directory.Exists(bannerDir))
                 Directory.Delete(bannerDir, recursive: true);
-                // Íconos de procesos en memoria: apuntan a archivos recién borrados;
-                // invalidar para que se re-extraigan sin reiniciar la app.
-                ProcesosPage.ClearIconCache();
+            // Íconos de procesos en memoria: apuntan a archivos recién borrados;
+            // invalidar para que se re-extraigan sin reiniciar la app.
+            ClearComponentProcessIconCache();
 
- // Componente de Overclock USB: se borra la copia descargada para que la
- // próxima vez que haga falta (reparar/reinstalar) se vuelva a descargar.
+            // Componente de Overclock USB: se borra la copia descargada para que la
+            // próxima vez que haga falta (reparar/reinstalar) se vuelva a descargar.
             _usbOverclockService.ClearComponentCache();
 
             UpdateCacheSize();
@@ -1583,6 +1583,22 @@ public sealed partial class ConfiguracionPage : Page
         {
             _loggingService.LogWarning($"ConfiguracionPage: limpiar caché: {ex.Message}");
             Feedback.Error(ClearCacheFeedbackText, I18n.T("No se pudo limpiar la caché: {0}", ex.Message));
+        }
+    }
+
+    /// <summary>Invalida la caché en memoria de íconos de procesos del componente
+    /// «Gestión de procesos» si está cargado (la página vive en su propio ensamblado).</summary>
+    private static void ClearComponentProcessIconCache()
+    {
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            try
+            {
+                asm.GetType("WinForge.Component.ProcesosVivos.ProcesosPage", false)?
+                   .GetMethod("ClearIconCache", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?
+                   .Invoke(null, null);
+            }
+            catch { }
         }
     }
 

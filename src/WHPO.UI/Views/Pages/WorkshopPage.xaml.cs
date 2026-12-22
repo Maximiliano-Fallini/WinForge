@@ -620,13 +620,10 @@ public sealed partial class WorkshopPage : Page
     // estable. Los componentes descargables no usan esta lista: se marcan con
     // "inDevelopment": true en components.json y los detecta IsInDevelopment vía card.Entry.
     //
-    // «Overlay de métricas» está de vuelta en desarrollo: es un built-in, así que la
-    // única forma de marcarlo es esta lista. Mientras esté acá, la card lleva el badge
-    // "En desarrollo" y no se puede instalar en una build estable.
-    private static readonly HashSet<string> InDevelopmentIds = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "overlay"
-    };
+    // «Overlay de métricas» está de vuelta en desarrollo: se marca con
+    // "inDevelopment": true en components.json (badge "En desarrollo" y sin
+    // instalar en build estable). Esta lista queda para futuros built-ins.
+    private static readonly HashSet<string> InDevelopmentIds = new(StringComparer.OrdinalIgnoreCase);
 
     private static string CategoryName(ComponentCategory category) => category switch
     {

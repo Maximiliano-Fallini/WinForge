@@ -1296,7 +1296,8 @@
             "minAppVersion": "",
             "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.0.zip",
             "sha256": "3add61b171a84a3f7962e247d05a6df11e13f82e713e7ee2d7b80cc4cee82954",
-            "sizeBytes": 97546
+            "sizeBytes": 97546,
+            "inDevelopment": true
         },
         {
             "id": "procesosvivos",

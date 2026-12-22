@@ -9415,7 +9415,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // motor gráfico cuando arrancan, no al launcher. Va antes de los ajustes.
         var emulatorBadge = new Border
         {
-            Background = ThemeBrushes.GetSurface("ChipBackgroundBrush"),
+            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(35, 255, 255, 255)),
             BorderBrush = ThemeBrushes.Get("AccentBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
@@ -9539,8 +9539,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             grid.Children.Add(toggle);
             return new Border
             {
-                Background = ThemeBrushes.GetSurface("ChipBackgroundBrush"),
-                BorderBrush = ThemeBrushes.Get("CardBorderBrush"),
+                // Fila sobre el velo oscuro del panel: fondo translúcido claro fijo
+                // (no el chip del tema, que en apariencia blanca quedaba blanco con
+                // el texto claro encima y no se leía).
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(35, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(60, 255, 255, 255)),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10, 7, 8, 7),
