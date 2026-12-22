@@ -1273,6 +1273,54 @@
             "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/estabilidad-1.0.0.zip",
             "sha256": "9ec5cc600c291b1be3991a1150180d0fb82b77554aa3eb1e6daf694e052fe18a",
             "sizeBytes": 57835
+        },
+        {
+            "id": "ventiladores",
+            "name": "Ventiladores",
+            "description": "Curvas PWM por sensor (CPU/GPU/placa) vía driver PawnIO, con autostart al iniciar sesión.",
+            "icon": "",
+            "category": "Monitoreo",
+            "version": "1.0.0",
+            "minAppVersion": "",
+            "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
+            "sha256": "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
+            "sizeBytes": 78669
+        },
+        {
+            "id": "overlay",
+            "name": "Overlay de métricas",
+            "description": "Métricas en superposición: FPS, CPU, GPU, RAM, 1% low, etc.",
+            "icon": "",
+            "category": "Monitoreo",
+            "version": "1.0.0",
+            "minAppVersion": "",
+            "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.0.zip",
+            "sha256": "3add61b171a84a3f7962e247d05a6df11e13f82e713e7ee2d7b80cc4cee82954",
+            "sizeBytes": 97546
+        },
+        {
+            "id": "procesosvivos",
+            "name": "Gestión de procesos",
+            "description": "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
+            "icon": "",
+            "category": "Monitoreo",
+            "version": "1.0.0",
+            "minAppVersion": "",
+            "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.0.zip",
+            "sha256": "3e315a405571b80a8e6e66724b2668ac9eae4fde07d975901bfe4a6da3f3fd6e",
+            "sizeBytes": 91101
+        },
+        {
+            "id": "overclockusb",
+            "name": "Overclock USB",
+            "description": "Aumenta la frecuencia de sondeo (polling rate) de los dispositivos USB para reducir la latencia de entrada (input lag).",
+            "icon": "",
+            "category": "Latencia",
+            "version": "1.0.0",
+            "minAppVersion": "",
+            "url": "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overclockusb-1.0.0.zip",
+            "sha256": "b51a36ff53acefa92fef5eb35c39889d7d830f68640e3fe4e3c6874a90093b14",
+            "sizeBytes": 80191
         }
     ]
 }

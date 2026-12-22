@@ -175,10 +175,6 @@ public sealed partial class MainWindow : Window
             ns.RegisterPage("tcp", typeof(TcpPage));
             ns.RegisterPage("nucleos", typeof(NucleosPage));
             ns.RegisterPage("procesos", typeof(GestionarProcesosPage));
-            ns.RegisterPage("procesosvivos", typeof(ProcesosPage));
-            ns.RegisterPage("overclockusb", typeof(OverclockUsbPage));
-            ns.RegisterPage("overlay", typeof(OverlayPage));
-            ns.RegisterPage("ventiladores", typeof(FanControlPage));
             ns.RegisterPage("optimizaciones", typeof(OptimizacionesPage));
             ns.RegisterPage("debloat", typeof(DebloatPage));
             ns.RegisterPage("herramientas", typeof(HerramientasPage));

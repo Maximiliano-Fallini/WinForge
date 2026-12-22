@@ -217,12 +217,8 @@ public sealed class ComponentRegistry
         // Juego → Sistema (el orden acá es el orden del navbar).
         // «Resolución del Temporizador» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.Temporizador). Ya no se registra acá.
-        yield return new BuiltinComponent
-        {
-            Id = "overclockusb", Name = "Overclock USB", IconGlyph = "\uE88E", Category = ComponentCategory.Latencia,
-            Description = "Aumenta la frecuencia de sondeo (polling rate) de los dispositivos USB para reducir la latencia de entrada (input lag).",
-            PageType = typeof(OverclockUsbPage)
-        };
+        // «Overclock USB» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.OverclockUsb). Ya no se registra acá.
         // «Memoria» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.Memoria). Ya no se registra acá.
         // El hub de optimizaciones es CORE: es el punto de entrada único de los
@@ -234,26 +230,14 @@ public sealed class ComponentRegistry
         // Workshop, como el resto de las pestañas de hardware). El navbar y la card
         // del Workshop le ponen el ventilador dibujado a mano en vez del glifo: ver
         // FanIcon y los casos por id en MainWindow.CreateNavItem/WorkshopPage.
-        yield return new BuiltinComponent
-        {
-            Id = "ventiladores", Name = "Ventiladores", IconGlyph = "\uE72E", Category = ComponentCategory.Monitoreo,
-            Description = "Curvas PWM por sensor (CPU/GPU/placa) vía driver PawnIO, con autostart al iniciar sesión.",
-            PageType = typeof(FanControlPage)
-        };
-        yield return new BuiltinComponent
-        {
-            Id = "procesosvivos", Name = "Gestión de procesos", IconGlyph = "\uE9F5", Category = ComponentCategory.Monitoreo,
-            Description = "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
-            PageType = typeof(ProcesosPage)
-        };
+        // «Ventiladores» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.Ventiladores). Ya no se registra acá.
+        // «Gestión de procesos» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.ProcesosVivos). Ya no se registra acá.
         // «Test de estabilidad» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.Estabilidad). Ya no se registra acá.
-        yield return new BuiltinComponent
-        {
-            Id = "overlay", Name = "Overlay de métricas", IconGlyph = "\uE95A", Category = ComponentCategory.Monitoreo,
-            Description = "Métricas en superposición: FPS, CPU, GPU, RAM, 1% low, etc.",
-            PageType = typeof(OverlayPage)
-        };
+        // «Overlay de métricas» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.Overlay). Ya no se registra acá.
         // «Macros» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.Macros). Ya no se registra acá.
         // ===== Absorbidos por el hub de Optimizaciones =====
