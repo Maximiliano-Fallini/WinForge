@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Maximiliano-Fallini/WinForge/releases/download/v0.8.0/WinForge-0.8.0.msi">
-    <img src="https://img.shields.io/badge/%E2%AC%87_Download_WinForge-v0.8.0_|_93.8_MB-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download WinForge v0.8.0 (93.8 MB)"/>
+  <a href="https://github.com/Maximiliano-Fallini/WinForge/releases/download/v0.8.1/WinForge-0.8.1.msi">
+    <img src="https://img.shields.io/badge/%E2%AC%87_Download_WinForge-v0.8.1_|_93.8_MB-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download WinForge v0.8.1 (93.8 MB)"/>
   </a>
   <br/>
-  <sub>22/12/2026 - UTC-3</sub>
+  <sub>23/12/2026 - UTC-3</sub>
   <br/>
   <sub>⭐ Beta — found a problem? <a href="https://github.com/Maximiliano-Fallini/WinForge/issues">Open an issue</a></sub>
 </p>

@@ -12979,7 +12979,7 @@
       "fr": "Processeur"
      },
      "icon": "Speedometer",
-     "inputType": "Toggle",
+     "inputType": "Selection",
      "isSubjectivePreference": false,
      "requiresConfirmation": false,
      "requiresRestart": false,
@@ -13029,7 +13029,102 @@
        "lockKeyAccess": false
       }
      ],
-     "options": [],
+     "options": [
+      {
+       "displayName": "10 %",
+       "isDefault": false,
+       "isRecommended": true,
+       "valueMappings": {
+        "SystemResponsiveness": 10
+       },
+       "text": {
+        "es": "10 % (mínimo)",
+        "en": "10% (minimum)",
+        "pt": "10% (mínimo)",
+        "de": "10 % (Minimum)",
+        "fr": "10 % (minimum)"
+       }
+      },
+      {
+       "displayName": "20 %",
+       "isDefault": true,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 20
+       },
+       "text": {
+        "es": "20 % (predeterminado)",
+        "en": "20% (default)",
+        "pt": "20% (padrão)",
+        "de": "20 % (Standard)",
+        "fr": "20 % (par défaut)"
+       }
+      },
+      {
+       "displayName": "30 %",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 30
+       }
+      },
+      {
+       "displayName": "40 %",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 40
+       }
+      },
+      {
+       "displayName": "50 %",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 50
+       }
+      },
+      {
+       "displayName": "60 %",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 60
+       }
+      },
+      {
+       "displayName": "70 %",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 70
+       }
+      },
+      {
+       "displayName": "80 %",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 80
+       }
+      },
+      {
+       "displayName": "90 %",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 90
+       }
+      },
+      {
+       "displayName": "100 %",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "SystemResponsiveness": 100
+       }
+      }
+     ],
      "power": [],
      "tasks": [],
      "scripts": []
@@ -13372,6 +13467,71 @@
        }
       }
      ],
+     "power": [],
+     "tasks": [],
+     "scripts": []
+    },
+    {
+     "id": "gaming-large-system-cache",
+     "group": "Memory",
+     "groupText": {
+      "es": "Memoria",
+      "en": "Memory",
+      "pt": "Memória",
+      "de": "Speicher",
+      "fr": "Mémoire"
+     },
+     "icon": "",
+     "inputType": "Toggle",
+     "isSubjectivePreference": true,
+     "requiresConfirmation": false,
+     "requiresRestart": true,
+     "isWindows11Only": false,
+     "isWindows10Only": false,
+     "resolveUnmatchedToDefault": false,
+     "texts": {
+      "es": {
+       "name": "Caché grande del sistema (LargeSystemCache)",
+       "description": "Hace que Windows use más RAM como caché de archivos (modo servidor) en vez de dejarla para las apps. Puede ayudar con 16 GB de RAM o más; con poca RAM puede causar tirones. Requiere reiniciar."
+      },
+      "en": {
+       "name": "Large System Cache (LargeSystemCache)",
+       "description": "Makes Windows use more RAM as a file cache (server mode) instead of leaving it for apps. Can help with 16 GB of RAM or more; with little RAM it can cause stutters. Requires a restart."
+      },
+      "pt": {
+       "name": "Cache grande do sistema (LargeSystemCache)",
+       "description": "Faz o Windows usar mais RAM como cache de arquivos (modo servidor) em vez de deixá-la para os apps. Pode ajudar com 16 GB de RAM ou mais; com pouca RAM pode causar travamentos. Requer reiniciar."
+      },
+      "de": {
+       "name": "Großer Systemcache (LargeSystemCache)",
+       "description": "Windows nutzt mehr RAM als Dateicache (Servermodus), statt ihn für Apps freizulassen. Kann bei 16 GB RAM oder mehr helfen; bei wenig RAM kann es Ruckler geben. Erfordert einen Neustart."
+      },
+      "fr": {
+       "name": "Grand cache système (LargeSystemCache)",
+       "description": "Demande à Windows d’utiliser plus de RAM comme cache de fichiers (mode serveur) au lieu de la laisser aux applications. Peut aider avec 16 Go de RAM ou plus ; avec peu de RAM, peut causer des saccades. Nécessite un redémarrage."
+      }
+     },
+     "registry": [
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management",
+       "valueName": "LargeSystemCache",
+       "recommendedValue": 1,
+       "enabledValue": [
+        1
+       ],
+       "disabledValue": [
+        0
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": false,
+       "lockKeyAccess": false
+      }
+     ],
+     "options": [],
      "power": [],
      "tasks": [],
      "scripts": []

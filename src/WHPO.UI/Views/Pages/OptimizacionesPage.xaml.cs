@@ -3503,7 +3503,7 @@ public sealed partial class OptimizacionesPage : Page
         ("hard disk", "\uEDA2"), ("disk", "\uEDA2"), ("storage", "\uEDA2"),
         ("internet explorer", "\uE774"), ("wireless", "\uE701"), ("network", "\uE968"),
         ("sleep", "\uE7E8"), ("usb", "\uE88E"), ("battery", "\uE83F"),
-        ("power", "\uE7E8"), ("processor", "\uE950"), ("graphics", "\uE714"),
+        ("power", "\uE7E8"), ("processor", "\uE950"), ("memory", "\uEEA0"), ("graphics", "\uE714"),
         ("gpu", "\uE714"), ("start menu", "\uE80F"), ("xbox", "\uE7FC"),
         ("scheduled task", "\uE823"), ("task", "\uE823"), ("service", "\uE713"),
         ("visual effect", "\uE790"), ("accessibility", "\uE776"),

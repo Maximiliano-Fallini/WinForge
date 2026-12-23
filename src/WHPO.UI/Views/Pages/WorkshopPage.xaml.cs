@@ -441,7 +441,7 @@ public sealed partial class WorkshopPage : Page
 
     /// <summary>
     /// Arma la fila de badges del filtro: "Todos" + una badge por categoría
-    /// (Juego, Rendimiento, Latencia, Monitoreo, Sistema). La badge activa va
+    /// (Juego, Rendimiento, Latencia, Monitoreo). La badge activa va
     /// con fondo de acento y texto sobre acento; las inactivas con el estilo de
     /// badge de las cards (tinte tenue). Clic en una badge = filtrar solo esa
     /// sección; clic en la activa (o en "Todos") = volver a mostrar todo.
@@ -454,8 +454,10 @@ public sealed partial class WorkshopPage : Page
         FilterBar.Children.Clear();
 
         BuildFilterBadges_Add(null, I18n.T("Todos"));
+        // "Sistema" no tiene componentes publicados: un filtro sin resultados no se muestra.
         foreach (var category in CategoryOrder)
-            BuildFilterBadges_Add(category, I18n.T(CategoryName(category)));
+            if (category != ComponentCategory.Sistema)
+                BuildFilterBadges_Add(category, I18n.T(CategoryName(category)));
     }
 
     private void BuildFilterBadges_Add(ComponentCategory? category, string label)

@@ -1082,10 +1082,8 @@ public sealed partial class TcpPage : Page
 
     // ===== Tooltips: reglas de Windows (red) — el servicio pasa la clave, acá va el texto =====
     private const string TtNetNti = "Windows reserva ancho de banda para apps multimedia y limita la red a 10 paquetes por milisegundo (ese es el default, valor 10). Desactivarlo (0xFFFFFFFF) quita el tope: bueno para juegos y streaming cuando el PC además reproduce audio o video. → Sin límite para juegos; default de Windows en otros casos.";
-    private const string TtNetSysResp = "Porcentaje de CPU que Windows reserva para las tareas de fondo cuando una app multimedia está activa (default 20%). Bajarlo a 10 le da más CPU a esa app: es el valor más bajo que Windows acepta, porque los menores a 10 se vuelven a 20 automáticamente —por eso este ajuste NO trae un «0 %»: no haría nada. Solo nota la diferencia si el juego o el reproductor usan el planificador multimedia de Windows, y la mayoría de los juegos no. → 10 para juegos; 20 (default) en cualquier otro caso.";
     private const string TtNetMaxPort = "Puerto más alto del rango dinámico que Windows usa para las conexiones salientes. Desde Windows 10 el rango por defecto ya es 49152-65535 (unos 16 mil puertos), así que este ajuste suele estar de más: el agotamiento de puertos aparece con decenas de miles de conexiones simultáneas, no usando varios juegos. El rango completo se cambia con «netsh int ipv4 set dynamicport tcp» desde la terminal. → Dejalo como está salvo que midas un agotamiento real.";
     private const string TtNetTimedWait = "Segundos que una conexión cerrada sigue ocupando su puerto antes de liberarlo (default 120 s, y Windows no escribe el valor: lo aplica internamente). Bajarlo a 30 libera los puertos antes. Sirve solo si agotás puertos con miles de conexiones cortas; en uso normal no se nota y, si se exagera, un paquete atrasado puede confundir a una conexión nueva. → Dejalo como está salvo que midas un agotamiento real.";
-    private const string TtNetLargeCache = "Le dice a Windows que priorice el caché del sistema de archivos en RAM (modo servidor) en vez de la memoria de las apps (default). Puede mejorar el throughput de red con mucha RAM; con poca RAM puede causar tirones. → ON con 16+ GB de RAM y uso intenso de red; OFF (default) en otros casos.";
     private const string TtNetLso = "El valor que escribe este ajuste es DisableTaskOffload: 1 APAGA toda la descarga al hardware de la interfaz activa (segmentación LSO, checksum y offload de RSS), no solo LSO — por eso la opción se llama «Desactivar la descarga» y no «activar LSO». Con la descarga apagada ese trabajo lo hace la CPU: sube el uso de CPU y en algunos drivers bajan los picos de latencia. → Dejá «Descarga activada» (el predeterminado) salvo que midas micro-tirones en juegos online.";
 
     // ===== Tooltips: plantillas TCP =====
@@ -1102,10 +1100,8 @@ public sealed partial class TcpPage : Page
     private static string RuleTooltip(string key) => key switch
     {
         "TtNetNti" => TtNetNti,
-        "TtNetSysResp" => TtNetSysResp,
         "TtNetMaxPort" => TtNetMaxPort,
         "TtNetTimedWait" => TtNetTimedWait,
-        "TtNetLargeCache" => TtNetLargeCache,
         "TtNetLso" => TtNetLso,
         _ => key
     };

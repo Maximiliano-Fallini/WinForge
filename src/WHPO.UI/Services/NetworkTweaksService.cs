@@ -8,8 +8,8 @@ namespace WHPO_UI.Services;
 
 /// <summary>
 /// Tweaks de red del SO (nivel Windows, no del driver): reserva de ancho de
-/// banda multimedia, throttling de red, SystemResponsiveness (reserva de CPU multimedia),
-/// puertos efimeros, TIME_WAIT, LSO por interfaz y LargeSystemCache.
+/// banda multimedia, throttling de red, puertos efímeros, TIME_WAIT y LSO
+/// por interfaz.
 /// Todo reversible: GetState lee el valor real, Apply escribe solo lo pedido y
 /// RestoreDefaults borra lo escrito (vuelve al default de fabrica).
 /// App elevada: escritura directa al registro, sin UAC extra.
@@ -62,18 +62,6 @@ public static class NetworkTweaksService
         },
         new TweakDef
         {
-            // UNA sola perilla, no un "modo": Windows reserva un % de CPU a las tareas de
-            // fondo durante escenarios multimedia (MMCSS). 20 es el predeterminado y 10 el
-            // mínimo que Windows acepta (valores <10 se devuelven a 20). De ahí que el título
-            // y las opciones hablen de porcentaje, no de "prioridad a juegos" ni "ecológico".
-            Id = "sysresp", Title = "Reserva de CPU multimedia (SystemResponsiveness)",
-            Tooltip = "TtNetSysResp",
-            Path = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile",
-            Name = "SystemResponsiveness", Gaming = "10", Windows = "20", WindowsDefault = "20",
-            GamingLabel = "10 % (mínimo)", WindowsLabel = "20 % (predeterminado)",
-        },
-        new TweakDef
-        {
             Id = "maxport", Title = "Puertos efímeros máximos",
             Tooltip = "TtNetMaxPort",
             Path = @"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters",
@@ -95,13 +83,6 @@ public static class NetworkTweaksService
             // Default real: 120 s (0x78), y Microsoft documenta que el valor NO existe
             // por defecto en el registro. Rango válido 2-300 en Windows 8.1+.
             Gaming = "30", Windows = "", WindowsDefault = "",
-        },
-        new TweakDef
-        {
-            Id = "largecache", Title = "Caché grande del sistema",
-            Tooltip = "TtNetLargeCache",
-            Path = @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management",
-            Name = "LargeSystemCache", Gaming = "1", Windows = "0", WindowsDefault = "0",
         },
         new TweakDef
         {
