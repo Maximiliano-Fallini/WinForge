@@ -620,6 +620,7 @@ public sealed partial class WorkshopPage : Page
         public ComponentCatalogEntry? Entry;          // entrada del catálogo (si existe)
         public InstalledComponentRecord? Installed;   // registro de instalación (descargados)
         public bool IsCore;
+        public bool IsNew;
     }
 
     private List<CardModel> BuildCardModels()
@@ -731,6 +732,12 @@ public sealed partial class WorkshopPage : Page
                 };
             }
         }
+
+        // 7) Badge "Nuevo": lo marca la entrada del catálogo, también en la card ya instalada.
+        if (_catalog != null)
+            foreach (var model in models.Values)
+                model.IsNew = _catalog.Components.Any(e =>
+                    string.Equals(e.Id, model.Id, StringComparison.OrdinalIgnoreCase) && e.IsNew);
 
         return models.Values.ToList();
     }
@@ -899,14 +906,42 @@ public sealed partial class WorkshopPage : Page
         });
         var meta = I18n.T(CategoryName(card.Category)).ToUpperInvariant();
         if (IsInDevelopment(card)) meta += " · " + I18n.T("En desarrollo").ToUpperInvariant();
-        titles.Children.Add(new TextBlock
+        var metaRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        metaRow.Children.Add(new TextBlock
         {
             Text = meta,
             FontSize = 9.5,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             CharacterSpacing = 50,
-            Foreground = catBrush
+            Foreground = catBrush,
+            VerticalAlignment = VerticalAlignment.Center
         });
+        // Badge "Nuevo": pastilla del color de acento al lado de la categoría, sin quitarle
+        // lugar al título de la card.
+        if (card.IsNew)
+        {
+            metaRow.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(accent.Color) { Opacity = 0.16 },
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(6, 1, 6, 2),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = I18n.T("Nuevo").ToUpperInvariant(),
+                    FontSize = 9,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    CharacterSpacing = 40,
+                    Foreground = accent
+                }
+            });
+        }
+        titles.Children.Add(metaRow);
         Grid.SetColumn(titles, 1);
         header.Children.Add(titles);
         panel.Children.Add(header);

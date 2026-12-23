@@ -236,6 +236,7 @@ public static class Translations
         ["No hay componentes que coincidan con la búsqueda."] = ("No components match your search.", "Nenhum componente corresponde à busca.", "Keine Komponenten entsprechen der Suche.", "Aucun composant ne correspond à la recherche."),
         ["Incluido siempre"] = ("Always included", "Sempre incluído", "Immer enthalten", "Toujours inclus"),
         ["En desarrollo"] = ("In development", "Em desenvolvimento", "In Entwicklung", "En développement"),
+        ["Nuevo"] = ("New", "Novo", "Neu", "Nouveau"),
         ["Requiere build de desarrollo"] = ("Requires development build", "Requer build de desenvolvimento", "Benötigt Entwickler-Build", "Nécessite une build de développement"),
         ["Integrado"] = ("Built-in", "Integrado", "Integriert", "Intégré"),
         ["{0} componentes"] = ("{0} components", "{0} componentes", "{0} Komponenten", "{0} composants"),

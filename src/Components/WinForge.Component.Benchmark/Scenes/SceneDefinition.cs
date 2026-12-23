@@ -204,7 +204,7 @@ public sealed class SceneDefinition
 
     /// <summary>
     /// Las escenas en desarrollo aparecen marcadas y solo se pueden correr desde una build de
-    /// desarrollo de la app. El corredor sigue en esta etapa hasta que esté terminado.
+    /// desarrollo de la app. Hoy ninguna escena lleva la marca (el corredor salió de desarrollo).
     /// </summary>
     public bool InDevelopment { get; init; }
 
@@ -671,7 +671,6 @@ public static class SceneCatalog
             Id = "corredor",
             Name = "Corredor infinito",
             Description = "Vuelo hacia adelante sobre un terreno procedural con ~16.000 rocas facetadas de 1.280 caras: mide el trabajo de vértices y de relleno de la placa mientras el escenario avanza.",
-            InDevelopment = true,
             Meshes = new[]
             {
                 new SceneMesh { Name = "rocas", Vertices = vertices, Instances = instances.ToArray() }

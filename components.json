@@ -138,11 +138,11 @@
                            "id":  "benchmark",
                            "icon":  "\\uE9D9",
                            "category":  "Rendimiento",
-                           "version":  "0.1.36",
+                           "version":  "0.1.37",
                            "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.36.zip",
-                           "sha256":  "e07bbdbc46626791331a3289af986a6f2fec8be920c3f3e248f926bea5bb3ae5",
-                           "sizeBytes":  1790493,
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.37.zip",
+                           "sha256":  "abe4bf605b24830cca1f868b552dc8eb29b755e71614a2777da6854d8975a53f",
+                           "sizeBytes":  1790816,
                            "name":  "Benchmark de escenas 3D",
                            "description":  "Escenas 3D propias para medir la placa y el equipo, con las métricas en vivo y un informe comparable (sin puntaje).",
                            "i18n":  {
@@ -1321,7 +1321,7 @@
                                                       "description":  "Cenas 3D próprias para medir a placa gráfica e o sistema, com métricas ao vivo e um relatório comparável (sem pontuação)."
                                                   }
                                     },
-                           "inDevelopment":  true
+                           "isNew":  true
                        }
                    ]
 }

@@ -124,15 +124,18 @@ public sealed class D3D12Backend : IGraphicsBackend
     // ---- Franja de métricas DENTRO del frame (ver OverlayFrame) ----
     // Un uint por píxel (RGBA8 premultiplicado) en un buffer de subida: el CPU lo escribe con una
     // copia de memoria y el shader lo lee como StructuredBuffer (register t1 → SRV de raíz).
-    private ID3D12Resource? _overlayBuffer;
+    // Tres copias, una por frame en vuelo: el CPU escribe la del frame que graba mientras la
+    // placa todavía lee la de un frame ya enviado (ver RenderFrame).
+    private readonly ID3D12Resource?[] _overlayBuffers = new ID3D12Resource?[FramesInFlight];
+    private readonly long[] _overlayWrittenVersion = new long[FramesInFlight];
     // Un uint por píxel: stride de la vista y del shader (el recurso no lo lleva).
     private const uint OverlayPixelStride = 4;
     // D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING: identidad para las cuatro componentes.
     private const uint D3D12DefaultShader4ComponentMapping = 0x1688;
     private ID3D12DescriptorHeap? _overlaySrvHeap;
-    // El heap CBV_SRV_UAV lleva TRES descriptores: el 0 es la franja, el 1 la textura de detalle y el
-    // 2 el arreglo de materiales de la escena. No se puede atar un segundo heap del mismo tipo:
-    // D3D12 admite UNO de cada tipo por frame.
+    // El heap CBV_SRV_UAV lleva SEIS descriptores: 0..2 son las tres copias de la franja (una por
+    // frame en vuelo), 3 la textura de detalle, 4 el arreglo de materiales y 5 el shadow map. No se
+    // puede atar un segundo heap del mismo tipo: D3D12 admite UNO de cada tipo por frame.
     private uint _srvDescriptorSize;
     // Textura de detalle (register t0). Vive en heap Default: un SRV Texture2D NO puede apuntar
     // a un buffer de upload (medido: el descriptor se crea bien pero la placa se cae al usarlo).
@@ -153,7 +156,6 @@ public sealed class D3D12Backend : IGraphicsBackend
     private int _overlayY;
     private long _overlayVersion = -1;
     private byte[]? _overlayPending;
-    private bool _overlayDirty;
 
     // Una entrada por MALLA de la escena (ver D3D11Backend): el cañón sube terreno y cazas.
     private ID3D12Resource[] _vertexBuffers = Array.Empty<ID3D12Resource>();
@@ -219,7 +221,6 @@ public sealed class D3D12Backend : IGraphicsBackend
         if (frame == null)
         {
             _overlayPending = null;
-            _overlayDirty = true;
             _overlayWidth = 0;
             _overlayHeight = 0;
             return;
@@ -237,7 +238,6 @@ public sealed class D3D12Backend : IGraphicsBackend
         _overlayY = frame.Y;
         _overlayPending = frame.Pixels;
         _overlayVersion = frame.Version;
-        _overlayDirty = true;
     }
 
     /// <summary>False si el monitor rechazó la pantalla completa exclusiva (el informe lo aclara).</summary>
@@ -320,8 +320,9 @@ public sealed class D3D12Backend : IGraphicsBackend
         CreateSwapChain(options.WindowHandle);
         CreateDepthBuffer();
         CreatePipelines();
-        CreateGeometryBuffers();
+        // La valla va ANTES de la geometría: subir los buffers a VRAM espera a la copia.
         CreateFence();
+        CreateGeometryBuffers();
         CreateTiming();
         // Buffer (mínimo) de la franja desde el arranque: los shaders del fondo declaran el t1 y los
         // root arguments se atan siempre, así que tiene que haber un descriptor válido aunque el
@@ -683,44 +684,51 @@ public sealed class D3D12Backend : IGraphicsBackend
         if (_device == null) return;
         WaitForGpuIdle();
 
-        DxgiShared.SafeDispose(_overlayBuffer);
+        for (int i = 0; i < FramesInFlight; i++)
+        {
+            DxgiShared.SafeDispose(_overlayBuffers[i]);
+            _overlayBuffers[i] = null;
+        }
         _overlayPixelCount = Math.Max(1, pixelCount);
-        _overlayBuffer = CreateUploadBuffer((ulong)_overlayPixelCount * OverlayPixelStride);
 
         // La vista tiene que declarar el stride (4 = un uint por píxel) y cuántos elementos hay:
         // es lo que el descriptor de raíz no podía decir y por eso el shader no podía indexar.
         if (_overlaySrvHeap == null)
         {
-            // CUATRO ranuras: la franja (0), la textura de detalle (1, la escribe
-            // CreateDetailTexture), el arreglo de materiales de la escena (2, la escribe
-            // CreateMaterialTextures) y el shadow map (3, lo escribe CreateShadowResources).
+            // SEIS ranuras: las tres copias de la franja (0..2), la textura de detalle (3, la escribe
+            // CreateDetailTexture), el arreglo de materiales de la escena (4, la escribe
+            // CreateMaterialTextures) y el shadow map (5, lo escribe CreateShadowResources).
             _overlaySrvHeap = _device.CreateDescriptorHeap(new DescriptorHeapDescription
             {
                 Type = DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView,
-                DescriptorCount = 4,
+                DescriptorCount = FramesInFlight + 3,
                 Flags = DescriptorHeapFlags.ShaderVisible
             });
             _srvDescriptorSize = _device.GetDescriptorHandleIncrementSize(
                 DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView);
         }
-        _device.CreateShaderResourceView(_overlayBuffer, new ShaderResourceViewDescription
+        for (int i = 0; i < FramesInFlight; i++)
         {
-            // Obligatorio: Direct3D 12 valida este campo y el cero por defecto es una llamada
-            // inválida (medido: la placa se cayó justo al crear la vista, sin mensaje). El valor
-            // documental D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING es 0x1688 = componentes 0,1,2,3.
-            Shader4ComponentMapping = D3D12DefaultShader4ComponentMapping,
-            Format = DxgiFormat.Unknown,
-            // Nombre completo: Vortice.Direct3D (el de los feature levels) tiene uno igual.
-            ViewDimension = Vortice.Direct3D12.ShaderResourceViewDimension.Buffer,
-            Buffer = new BufferShaderResourceView
+            _overlayBuffers[i] = CreateUploadBuffer((ulong)_overlayPixelCount * OverlayPixelStride);
+            _overlayWrittenVersion[i] = -1;
+            _device.CreateShaderResourceView(_overlayBuffers[i]!, new ShaderResourceViewDescription
             {
-                FirstElement = 0,
-                NumElements = (uint)_overlayPixelCount,
-                StructureByteStride = OverlayPixelStride,
-                Flags = BufferShaderResourceViewFlags.None
-            }
-        }, _overlaySrvHeap.GetCPUDescriptorHandleForHeapStart());
-        _overlayDirty = true;
+                // Obligatorio: Direct3D 12 valida este campo y el cero por defecto es una llamada
+                // inválida (medido: la placa se cayó justo al crear la vista, sin mensaje). El valor
+                // documental D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING es 0x1688 = componentes 0,1,2,3.
+                Shader4ComponentMapping = D3D12DefaultShader4ComponentMapping,
+                Format = DxgiFormat.Unknown,
+                // Nombre completo: Vortice.Direct3D (el de los feature levels) tiene uno igual.
+                ViewDimension = Vortice.Direct3D12.ShaderResourceViewDimension.Buffer,
+                Buffer = new BufferShaderResourceView
+                {
+                    FirstElement = 0,
+                    NumElements = (uint)_overlayPixelCount,
+                    StructureByteStride = OverlayPixelStride,
+                    Flags = BufferShaderResourceViewFlags.None
+                }
+            }, _overlaySrvHeap.GetCPUDescriptorHandleForHeapStart().Offset(i, _srvDescriptorSize));
+        }
     }
 
     /// <summary>
@@ -760,7 +768,7 @@ public sealed class D3D12Backend : IGraphicsBackend
                 PlaneSlice = 0,
                 ResourceMinLODClamp = 0f
             }
-        }, _overlaySrvHeap!.GetCPUDescriptorHandleForHeapStart().Offset(1, _srvDescriptorSize));
+        }, _overlaySrvHeap!.GetCPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 0, _srvDescriptorSize));
 
         // El sampler vive en un heap de tipo Sampler: D3D12 exige UN heap de cada tipo atado por
         // frame, y el CBV_SRV_UAV ya está ocupado por la franja y el atlas.
@@ -885,7 +893,7 @@ public sealed class D3D12Backend : IGraphicsBackend
                 PlaneSlice = 0,
                 ResourceMinLODClamp = 0f
             }
-        }, _overlaySrvHeap!.GetCPUDescriptorHandleForHeapStart().Offset(2, _srvDescriptorSize));
+        }, _overlaySrvHeap!.GetCPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 1, _srvDescriptorSize));
 
         var materialSamplerDescription = new SamplerDescription
         {
@@ -1012,7 +1020,7 @@ public sealed class D3D12Backend : IGraphicsBackend
                 PlaneSlice = 0,
                 ResourceMinLODClamp = 0f
             }
-        }, _overlaySrvHeap!.GetCPUDescriptorHandleForHeapStart().Offset(3, _srvDescriptorSize));
+        }, _overlaySrvHeap!.GetCPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 2, _srvDescriptorSize));
 
         // Ranura 2 del heap de samplers (la 0 es el detalle y la 1 los materiales).
         var samplerDescription = new SamplerDescription
@@ -1037,15 +1045,18 @@ public sealed class D3D12Backend : IGraphicsBackend
     }
 
     /// <summary>Copia los píxeles pendientes al buffer (una vez por cambio, no por frame).</summary>
-    private void UpdateOverlayBuffer()
+    private void UpdateOverlayBuffer(int slot)
     {
-        if (!_overlayDirty || _overlayPending == null || _overlayBuffer == null) return;
-        _overlayDirty = false;
+        var buffer = _overlayBuffers[slot];
+        if (_overlayPending == null || buffer == null) return;
+        // Cada copia recuerda qué versión tiene: un frame nuevo solo escribe la suya si cambió.
+        if (_overlayWrittenVersion[slot] == _overlayVersion) return;
+        _overlayWrittenVersion[slot] = _overlayVersion;
 
         int bytes = Math.Min(_overlayPending.Length, _overlayPixelCount * 4);
         // El mismo camino que la geometría: el buffer vive en el heap Upload, así que escribirlo
         // desde el CPU es un SetData (mapa + copia) del tramo que cambió.
-        Write(_overlayBuffer, _overlayPending.AsSpan(0, bytes));
+        Write(buffer, _overlayPending.AsSpan(0, bytes));
     }
 
     /// <summary>
@@ -1082,6 +1093,13 @@ public sealed class D3D12Backend : IGraphicsBackend
         _instanceBuffers = new ID3D12Resource[_scene.Meshes.Count];
         _vertexBufferSizes = new ulong[_scene.Meshes.Count];
         _instanceBufferSizes = new ulong[_scene.Meshes.Count];
+
+        // La geometría vive en VRAM (heap Default), NO en el heap Upload. Un buffer de vértices
+        // en Upload está en memoria del sistema y la placa lo lee por PCIe en CADA frame: con
+        // esta escena eso costaba ~13 ms de GPU contra 2 ms de Direct3D 11 (medido). Se crea en
+        // Default, se sube una vez desde un buffer de paso y se pasa a lectura de vértices.
+        var staging = new List<ID3D12Resource>();
+        _commandList.Reset(_allocators[0], null);
         for (int mesh = 0; mesh < _scene.Meshes.Count; mesh++)
         {
             var geometry = _scene.Meshes[mesh];
@@ -1090,14 +1108,39 @@ public sealed class D3D12Backend : IGraphicsBackend
             var instances = geometry.RenderInstances;
             _vertexBufferSizes[mesh] = (ulong)geometry.Vertices.Length * VertexStride;
             _instanceBufferSizes[mesh] = (ulong)instances.Length * InstanceStride;
-            _vertexBuffers[mesh] = CreateUploadBuffer(_vertexBufferSizes[mesh]);
-            _instanceBuffers[mesh] = CreateUploadBuffer(_instanceBufferSizes[mesh]);
-            Write(_vertexBuffers[mesh], MemoryMarshal.AsBytes(geometry.Vertices.AsSpan()));
-            Write(_instanceBuffers[mesh], MemoryMarshal.AsBytes(instances.AsSpan()));
+            _vertexBuffers[mesh] = CreateDeviceLocalBuffer(_vertexBufferSizes[mesh], MemoryMarshal.AsBytes(geometry.Vertices.AsSpan()), staging);
+            _instanceBuffers[mesh] = CreateDeviceLocalBuffer(_instanceBufferSizes[mesh], MemoryMarshal.AsBytes(instances.AsSpan()), staging);
         }
+        _commandList.Close();
+        _queue.ExecuteCommandLists(new ID3D12CommandList[] { _commandList });
+        WaitForGpuIdle();
+        foreach (var buffer in staging) DxgiShared.SafeDispose(buffer);
 
         // Constantes: dos rebanadas por frame en vuelo (sombras y pasada principal), alineadas a 256.
         _constantBuffer = CreateUploadBuffer((ulong)(ConstantBufferSlice * FramesInFlight * ConstantSlicesPerFrame));
+    }
+
+    /// <summary>
+    /// Buffer de VÉRTICES del dispositivo (heap Default, VRAM): se crea en estado de copia, se
+    /// llena desde un buffer de paso que queda anotado en <paramref name="staging"/> para soltarlo
+    /// cuando la copia terminó, y queda listo para el input assembler. Los datos los graba el
+    /// llamador en la lista de comandos y esta se ejecuta al final (ver CreateGeometryBuffers).
+    /// </summary>
+    private ID3D12Resource CreateDeviceLocalBuffer(ulong size, ReadOnlySpan<byte> data, List<ID3D12Resource> staging)
+    {
+        var buffer = _device.CreateCommittedResource(
+            HeapType.Default,
+            HeapFlags.None,
+            ResourceDescription.Buffer(size, ResourceFlags.None, 0),
+            ResourceStates.CopyDest,
+            null);
+        var upload = CreateUploadBuffer(size);
+        staging.Add(upload);
+        Write(upload, data);
+        _commandList.CopyBufferRegion(buffer, 0, upload, 0, size);
+        _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+            buffer, ResourceStates.CopyDest, ResourceStates.VertexAndConstantBuffer, 0, ResourceBarrierFlags.None));
+        return buffer;
     }
 
     // El tercer argumento de ResourceDescription.Buffer es la ALINEACIÓN del recurso (no el stride):
@@ -1202,21 +1245,18 @@ public sealed class D3D12Backend : IGraphicsBackend
 
         int slot = (int)(_backBufferIndex % FramesInFlight);
 
-        // Un frame en vuelo: esperar a que la GPU TERMINE el frame anterior antes de grabar el
-        // próximo. En un benchmark esto es a propósito: con 3 en vuelo el CPU se adelanta, el
-        // present satura y los frametimes quedan en ráfagas (0,1 ms, 0,1 ms, 21 ms…): hitches
-        // falsos y un FPS "máx" que no significa nada. Serializando, el frametime ES el tiempo
-        // de GPU: mediana estable, hitches reales, y el límite detectado dice GPU cuando la
-        // placa es el cuello. La espera se mide aparte (no es trabajo del CPU).
+        // Tres frames en vuelo, como en un juego (y como ya hace Direct3D 11 solo): el CPU graba
+        // el frame N mientras la placa todavía dibuja N-1 y N-2. Solo se espera a la ranura que se
+        // va a reusar (el frame N-3, que usó este mismo allocador, estas constantes y esta copia
+        // de la franja). La espera se mide aparte (no es trabajo del CPU).
         long waitStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        WaitForPreviousFrame();
+        WaitForSlot(slot);
         LastQueueWaitMs = (System.Diagnostics.Stopwatch.GetTimestamp() - waitStart) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
         CollectGpuTiming(slot);
 
-        // La franja: la placa terminó el frame anterior (la espera de arriba), así que copiar los
-        // píxeles nuevos no puede pisar una lectura en curso.
-        if (HasOverlay) UpdateOverlayBuffer();
+        // La franja: se escribe en la copia de ESTE frame, que la placa todavía no empezó a leer.
+        if (HasOverlay) UpdateOverlayBuffer(slot);
 
         _allocators[slot].Reset();
         _commandList.Reset(_allocators[slot], null);
@@ -1272,16 +1312,17 @@ public sealed class D3D12Backend : IGraphicsBackend
             // acceso (medido: 0xC0000005 dentro de SetGraphicsRootDescriptorTable). El heap se
             // vuelve a atar por frame porque el estado no sobrevive al Reset de la lista.
             _commandList.SetDescriptorHeaps(new[] { _overlaySrvHeap, _detailSamplerHeap! });
-            _commandList.SetGraphicsRootDescriptorTable(1, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart());
+            // Tabla del registro t1: la copia de la franja de ESTE frame.
+            _commandList.SetGraphicsRootDescriptorTable(1, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(slot, _srvDescriptorSize));
             // Tabla del registro t0: la ranura 1 del mismo heap (la franja está en la 0).
-            _commandList.SetGraphicsRootDescriptorTable(2, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(1, _srvDescriptorSize));
+            _commandList.SetGraphicsRootDescriptorTable(2, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 0, _srvDescriptorSize));
             // Tabla del registro s0: el heap de samplers.
             if (_detailSamplerHeap != null)
             {
                 _commandList.SetGraphicsRootDescriptorTable(3, _detailSamplerHeap.GetGPUDescriptorHandleForHeapStart());
                 // Tabla del registro t4: el arreglo de materiales (ranura 2 del heap de SRV).
                 _commandList.SetGraphicsRootDescriptorTable(
-                    4, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(2, _srvDescriptorSize));
+                    4, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 1, _srvDescriptorSize));
                 // Tabla del registro s1: el sampler del arreglo (ranura 1 del heap de samplers).
                 _commandList.SetGraphicsRootDescriptorTable(
                     5, _detailSamplerHeap.GetGPUDescriptorHandleForHeapStart().Offset(1, _samplerDescriptorSize));
@@ -1291,7 +1332,7 @@ public sealed class D3D12Backend : IGraphicsBackend
                 // mapa aunque el shader no lo lea): un registro declarado en el HLSL tiene que estar
                 // cubierto en TODO frame, y atarlo siempre es más simple que atarlo "si hace falta".
                 _commandList.SetGraphicsRootDescriptorTable(
-                    6, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(3, _srvDescriptorSize));
+                    6, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 2, _srvDescriptorSize));
                 // Tabla 7 (s3, su sampler de comparación): ranura 2 del heap de samplers.
                 _commandList.SetGraphicsRootDescriptorTable(
                     7, _detailSamplerHeap.GetGPUDescriptorHandleForHeapStart().Offset(2, _samplerDescriptorSize));
@@ -1324,7 +1365,7 @@ public sealed class D3D12Backend : IGraphicsBackend
         // ---- Franja de métricas (dentro del frame) ----
         // Última pasada: va SOBRE la escena, con los mismos shaders del fondo, sin profundidad y
         // con el blend premultiplicado. Los píxeles llegan por la tabla de descriptores atada arriba.
-        if (HasOverlay && _overlayBuffer != null)
+        if (HasOverlay && _overlayBuffers[slot] != null)
         {
             _commandList.SetPipelineState(_overlayPipeline);
             // 6 vértices desde el 0: el quad lo arma VSSkyOverlay (ver SceneShaders).
@@ -1506,16 +1547,17 @@ public sealed class D3D12Backend : IGraphicsBackend
     }
 
     /// <summary>
-    /// Espera a que la GPU termine TODO lo encolado (un frame en vuelo; ver RenderFrame).
-    /// Con la espera global garantizada, la ranura a reusar quedó libre hace 3 frames: el Reset
-    /// del allocador de esa ranura es seguro sin esperar su valla individual.
+    /// Espera a que la GPU termine el último frame que usó esta ranura (tres frames atrás). Es la
+    /// espera normal de un juego con frames en vuelo: los otros dos frames siguen dibujándose en
+    /// la placa mientras el CPU graba el nuevo, que es lo que ya pasa solo en Direct3D 11.
     /// </summary>
-    private void WaitForPreviousFrame()
+    private void WaitForSlot(int slot)
     {
-        if (_fenceCounter == 0) return;
-        if (_fence.CompletedValue >= _fenceCounter) return;
+        ulong value = _fenceValues[slot];
+        if (value == InvalidFenceValue) return;
+        if (_fence.CompletedValue >= value) return;
 
-        _fence.SetEventOnCompletion(_fenceCounter, _fenceEvent);
+        _fence.SetEventOnCompletion(value, _fenceEvent);
         if (!_fenceEvent.WaitOne(TimeSpan.FromSeconds(5)))
         {
             // Un driver colgado no puede colgar la corrida para siempre: se marca la pérdida del
@@ -1535,7 +1577,11 @@ public sealed class D3D12Backend : IGraphicsBackend
                 _fence.SetEventOnCompletion(_fenceCounter, _fenceEvent);
                 _fenceEvent.WaitOne(TimeSpan.FromSeconds(5));
             }
-            for (int i = 0; i < FramesInFlight; i++) _fenceValues[i] = InvalidFenceValue;
+            for (int i = 0; i < FramesInFlight; i++)
+            {
+                _fenceValues[i] = InvalidFenceValue;
+                _timingPending[i] = false;
+            }
         }
         catch
         {
@@ -1602,7 +1648,7 @@ public sealed class D3D12Backend : IGraphicsBackend
         DxgiShared.SafeDispose(_shadowPipeline);
         DxgiShared.SafeDispose(_shadowTexture);
         DxgiShared.SafeDispose(_shadowDsvHeap);
-        DxgiShared.SafeDispose(_overlayBuffer);
+        foreach (var buffer in _overlayBuffers) DxgiShared.SafeDispose(buffer);
         DxgiShared.SafeDispose(_overlaySrvHeap);
         DxgiShared.SafeDispose(_detailTexture);
         DxgiShared.SafeDispose(_detailUpload);

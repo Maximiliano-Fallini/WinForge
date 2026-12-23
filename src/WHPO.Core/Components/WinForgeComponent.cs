@@ -83,6 +83,12 @@ public sealed class ComponentCatalogEntry
     public bool InDevelopment { get; set; }
 
     /// <summary>
+    /// Componente recién publicado: la card del Workshop muestra la badge "Nuevo".
+    /// Es solo una marca visual; no cambia la instalación.
+    /// </summary>
+    public bool IsNew { get; set; }
+
+    /// <summary>
     /// Traducciones de los textos de esta entrada, por código de idioma ("en-US",
     /// "pt-BR", "de-DE"…). El texto fuente está SIEMPRE en español (Name y
     /// Description): acá va solo lo traducido, y lo que falte cae al español.
