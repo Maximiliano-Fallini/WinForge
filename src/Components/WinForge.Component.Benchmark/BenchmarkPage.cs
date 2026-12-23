@@ -32,7 +32,9 @@ public sealed class BenchmarkPage : Page
     // la misma duración recorren exactamente el mismo camino, sin importar el FPS de la placa.
     private static readonly (string LabelKey, int Seconds)[] DurationPresets =
     {
+        ("Muy corta (15 segundos)", 15),
         ("Corta (30 segundos)", 30),
+        ("Media (45 segundos)", 45),
         ("Estándar (60 segundos)", 60),
         ("Larga (120 segundos)", 120)
     };
@@ -978,7 +980,8 @@ public sealed class BenchmarkPage : Page
         {
             _durationCombo.Items.Add(new ComboBoxItem { Content = AppBridge.T(labelKey), Tag = seconds });
         }
-        _durationCombo.SelectedIndex = 1;
+        // 15 segundos por defecto: es el preset más corto.
+        _durationCombo.SelectedIndex = 0;
     }
 
     /// <summary>

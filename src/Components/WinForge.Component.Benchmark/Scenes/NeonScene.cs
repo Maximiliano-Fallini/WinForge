@@ -164,7 +164,7 @@ public static class NeonScene
             // la calle sigue iluminado (con la luna de costado, una fachada de 20 m sombreaba todo).
             LightDirection = Vector3.Normalize(new Vector3(0.05f, -0.34f, -0.94f)),
             FarPlane = 260f,
-            DefaultDurationSeconds = 60,
+            DefaultDurationSeconds = 15,
             WarmupSeconds = 2.5,
             PointLights = NeonLights(),
             ShadowCasters = NeonShadowCasters()

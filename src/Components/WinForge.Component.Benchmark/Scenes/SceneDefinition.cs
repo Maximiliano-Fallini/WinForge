@@ -258,7 +258,7 @@ public sealed class SceneDefinition
     public double WarmupSeconds { get; init; } = 2.0;
 
     /// <summary>Duración medida por defecto de la corrida, en segundos.</summary>
-    public int DefaultDurationSeconds { get; init; } = 30;
+    public int DefaultDurationSeconds { get; init; } = 15;
 
     /// <summary>Malla principal (compatibilidad: los informes y el probador hablan de "la" malla).</summary>
     public SceneVertex[] Vertices => Meshes[0].Vertices;
