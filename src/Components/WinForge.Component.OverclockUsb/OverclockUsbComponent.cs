@@ -11,7 +11,7 @@ public sealed class OverclockUsbComponent : IWinForgeComponent
     public string Description => "Aumenta la frecuencia de sondeo (polling rate) de los dispositivos USB para reducir la latencia de entrada (input lag).";
     public string IconGlyph => "\uE88E";
     public ComponentCategory Category => ComponentCategory.Latencia;
-    public string Version => "1.0.0";
+    public string Version => "1.0.2";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

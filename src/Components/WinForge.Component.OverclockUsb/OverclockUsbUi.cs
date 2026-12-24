@@ -301,31 +301,43 @@ internal sealed partial class OverclockUsbPage
 
         MainPanel = new Grid { Children = { new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = rootStack } } };
 
-        // ===== GatePanel =====
-        GateTitleText = new TextBlock { Text = Bridge.T("Falta el driver hidusbf"), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-        GateDescriptionText = Lbl("Es un motor de polling del sistema (software libre y de código abierto). Se descarga solo desde su repositorio oficial por HTTPS, se instala una única vez y no se envía ningún dato.");
+        // ===== GatePanel (mismo patrón visual que la puerta de Monitor de sensores) =====
+        GateTitleText = new TextBlock { Text = Bridge.T("Falta el driver hidusbf"), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 22, 0, 0) };
+        GateDescriptionText = new TextBlock
+        {
+            Text = Bridge.T("Overclock USB necesita el driver hidusbf para cambiar la tasa de sondeo de tus periféricos. Se administra desde Configuración → Drivers."),
+            FontSize = 13, Foreground = secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0)
+        };
         OpenDriversButton = new Button { Content = Bridge.T("Abrir Configuración → Drivers"), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 7, 14, 7), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
         OpenDriversButton.Click += OpenDriversButton_Click;
         RetryDriverButton = new Button { Content = Bridge.T("Reintentar"), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 7, 14, 7) };
         RetryDriverButton.Click += RetryDriverButton_Click;
-        GateRetryStatusText = new TextBlock { Text = "", FontSize = 12, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-        HidusbfAdvancedLink = new HyperlinkButton { Content = Bridge.T("¿Cómo funciona esta sección?"), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center };
+        GateRetryStatusText = new TextBlock { Text = "", FontSize = 12, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+        HidusbfAdvancedLink = new HyperlinkButton { Content = Bridge.T("¿Cómo funciona esta sección?"), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
         HidusbfAdvancedLink.Click += HowItWorksLink_Click;
-        HowItWorksDetail = new TextBlock { Text = "", FontSize = 11, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        HowItWorksDetail = new TextBlock { Text = "", FontSize = 12, Foreground = secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
 
-        var gateButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center };
+        var gateButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 0) };
         gateButtons.Children.Add(OpenDriversButton);
         gateButtons.Children.Add(RetryDriverButton);
-        var gateStack = new StackPanel { Spacing = 10, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(24) };
-        gateStack.Children.Add(new FontIcon { Glyph = "\uE88E", FontSize = 24, Foreground = accent, HorizontalAlignment = HorizontalAlignment.Center });
-        gateStack.Children.Add(new TextBlock { Text = Bridge.T("Overclock USB"), FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+        var gateStack = new StackPanel { Spacing = 0, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(24) };
+        var gateTitleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        gateTitleRow.Children.Add(new FontIcon { Glyph = "\uE88E", FontSize = 20, Foreground = accent, VerticalAlignment = VerticalAlignment.Center });
+        gateTitleRow.Children.Add(new TextBlock { Text = Bridge.T("Overclock USB"), FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        gateStack.Children.Add(gateTitleRow);
         gateStack.Children.Add(GateTitleText);
         gateStack.Children.Add(GateDescriptionText);
         gateStack.Children.Add(gateButtons);
         gateStack.Children.Add(GateRetryStatusText);
         gateStack.Children.Add(HidusbfAdvancedLink);
         gateStack.Children.Add(HowItWorksDetail);
-        GateScroll = new ScrollViewer { Content = gateStack, VerticalContentAlignment = VerticalAlignment.Center };
+        var gateCard = new Border
+        {
+            Background = cardBg, CornerRadius = new CornerRadius(10),
+            MaxWidth = 600, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(24), Child = gateStack
+        };
+        GateScroll = new ScrollViewer { Content = gateCard, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Center };
         GatePanel = new Grid { Visibility = Visibility.Collapsed, Children = { GateScroll } };
 
         Content = new Grid { Background = Bridge.Brush("AppBackgroundBrush"), Children = { MainPanel, GatePanel } };

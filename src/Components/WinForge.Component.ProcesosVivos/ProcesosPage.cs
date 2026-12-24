@@ -46,6 +46,7 @@ internal sealed partial class ProcesosPage : Page
     private bool _skeletonActive;
     private long _skeletonShownAtMs;
     private readonly List<Storyboard> _skeletonPulse = new();
+    private SkeletonShimmer.Handle? _rowsShimmer;
     private const int MinSkeletonVisibleMs = 450;
     private const int SkeletonRows = 12;
 
@@ -404,6 +405,8 @@ internal sealed partial class ProcesosPage : Page
             RowsScroll.ChangeView(null, Math.Clamp(e.NewValue, 0, maxOff), null, true);
         };
         UpdateScrollbarInsets();
+        Loaded += (_, _) => ActivatePage();
+        Unloaded += (_, _) => DeactivatePage();
     }
 
     private void OnScrollableChanged(DependencyObject sender, DependencyProperty dp)
@@ -422,9 +425,13 @@ internal sealed partial class ProcesosPage : Page
         _ = RefreshAsync();
     }
 
-    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    // La página vive embebida en ComponentHostPage (el host de componentes
+    // descargados): el Frame nunca navega a esta Page, así que OnNavigatedTo y
+    // OnNavigatedFrom no se disparan. Se usa Loaded/Unloaded, que sí corren al
+    // entrar y salir de la pestaña (la página queda cacheada en el host).
+    private void ActivatePage()
     {
-        base.OnNavigatedTo(e);
+        I18n.LanguageChanged -= OnLanguageChanged;
         I18n.LanguageChanged += OnLanguageChanged;
         if (_timer == null)
         {
@@ -444,14 +451,13 @@ internal sealed partial class ProcesosPage : Page
         _ = RefreshAsync();
     }
 
-    protected override void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    private void DeactivatePage()
     {
-        base.OnNavigatedFrom(e);
         I18n.LanguageChanged -= OnLanguageChanged;
         PauseBackgroundTimers();
         ClearRows();
         // La animación del skeleton no debe seguir corriendo fuera de pantalla: al volver,
-        // OnNavigatedTo lo retoma desde cero.
+        // ActivatePage lo retoma desde cero.
         _skeletonActive = false;
         RowsSkeleton.Visibility = Visibility.Collapsed;
         StopRowsSkeletonPulse();
@@ -564,30 +570,13 @@ internal sealed partial class ProcesosPage : Page
         }
     }
 
-    /// <summary>Pulso suave de las filas fantasma (1.0 → 0.35 en 900 ms, ida y vuelta, como el
-    /// resto de la app). Se anima cada FILA y no cada bloque: son 12 animaciones en vez de ~150,
-    /// y las filas no tienen fondo propio (el fondo lo pone el panel).</summary>
+    /// <summary>Barrido de luz sobre las filas fantasma (el mismo de los demás skeletons).</summary>
     private void StartRowsSkeletonPulse()
     {
         try
         {
             StopRowsSkeletonPulse();
-            foreach (var child in RowsSkeleton.Children)
-            {
-                if (child is not FrameworkElement fe) continue;
-                var sb = new Storyboard { RepeatBehavior = RepeatBehavior.Forever, AutoReverse = true };
-                var anim = new DoubleAnimation
-                {
-                    From = 1.0,
-                    To = 0.35,
-                    Duration = new Duration(TimeSpan.FromMilliseconds(900))
-                };
-                Storyboard.SetTarget(anim, fe);
-                Storyboard.SetTargetProperty(anim, "Opacity");
-                sb.Children.Add(anim);
-                _skeletonPulse.Add(sb);
-                sb.Begin();
-            }
+            _rowsShimmer = SkeletonShimmer.Attach(RowsSkeleton);
         }
         catch (Exception ex)
         {
@@ -597,6 +586,8 @@ internal sealed partial class ProcesosPage : Page
 
     private void StopRowsSkeletonPulse()
     {
+        SkeletonShimmer.Detach(_rowsShimmer);
+        _rowsShimmer = null;
         foreach (var sb in _skeletonPulse)
         {
             try { sb.Stop(); } catch { }
