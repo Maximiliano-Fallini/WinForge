@@ -104,11 +104,11 @@
                            "description":  "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
                            "icon":  "",
                            "category":  "Monitoreo",
-                           "version":  "1.0.1",
+                           "version":  "1.0.2",
                            "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.1.zip",
-                           "sha256":  "9680d3e2353e523d8d9c73eeb3f929599c1d9771d6f037b4b71f6360623ce1d1",
-                           "sizeBytes":  92169
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.2.zip",
+                           "sha256":  "1e131252e6b34486b09bb65d6e3b15973c736820899b8ccd8c217243de3d176c",
+                           "sizeBytes":  93770
                        },
                        {
                            "id":  "overclockusb",
@@ -116,11 +116,11 @@
                            "description":  "Aumenta la frecuencia de sondeo (polling rate) de los dispositivos USB para reducir la latencia de entrada (input lag).",
                            "icon":  "",
                            "category":  "Latencia",
-                           "version":  "1.0.2",
+                           "version":  "1.0.4",
                            "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overclockusb-1.0.2.zip",
-                           "sha256":  "1c2baaa07d69c5cd357a692544a9a5fdbc67fa89f63d87f7558d099a7d6e0849",
-                           "sizeBytes":  80174
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overclockusb-1.0.4.zip",
+                           "sha256":  "0eaf4cb0b74c5a435885923b8d7ee19c6c771735798f2035843cbbebe5172341",
+                           "sizeBytes":  79851
                        },
                        {
                            "id":  "benchmark",

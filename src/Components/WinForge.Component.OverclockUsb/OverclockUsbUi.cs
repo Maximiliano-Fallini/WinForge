@@ -129,13 +129,12 @@ internal sealed partial class OverclockUsbPage
         var accent = Bridge.Solid("AccentBrush");
         var secondary = Bridge.Solid("SecondaryTextBrush");
         var cardBg = Bridge.Brush("CardBackgroundBrush");
-        var cardBorder = Bridge.Brush("CardBorderBrush");
         var line = Bridge.Brush("SensorGridLineBrush");
 
         TextBlock Lbl(string text) => new() { Text = Bridge.T(text), FontSize = 12, Foreground = secondary, TextWrapping = TextWrapping.Wrap };
         Border Card(FrameworkElement child) => new()
         {
-            Background = cardBg, BorderBrush = cardBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Background = cardBg, CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14), Margin = new Thickness(0, 0, 0, 10), Child = child
         };
 
@@ -168,7 +167,7 @@ internal sealed partial class OverclockUsbPage
         guardRow.Children.Add(GuardOpenButton);
         GuardBanner = new Border
         {
-            Background = cardBg, BorderBrush = cardBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
+            Background = cardBg, CornerRadius = new CornerRadius(8),
             Padding = new Thickness(14, 12, 14, 12), Visibility = Visibility.Collapsed, Child = guardRow
         };
         rootStack.Children.Add(GuardBanner);
@@ -199,9 +198,25 @@ internal sealed partial class OverclockUsbPage
         rootStack.Children.Add(SelectedDevicePanel);
 
         // Card de test de latencia
-        LatencyTestTitle = new TextBlock { Text = Bridge.T("Test de latencia de entrada"), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-        LatencyTestDeviceSelector = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = Bridge.T("Elegí un dispositivo") };
+        LatencyTestTitle = new TextBlock { Text = Bridge.T("Test de latencia de entrada"), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        var latencyTitleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        latencyTitleRow.Children.Add(new FontIcon { Glyph = "\uE916", FontSize = 18, Foreground = accent, VerticalAlignment = VerticalAlignment.Center });
+        latencyTitleRow.Children.Add(LatencyTestTitle);
+        var latencySubtitle = new TextBlock
+        {
+            Text = Bridge.T("Corré el test para ver si cada periférico sostiene su tasa."),
+            FontSize = 12, Foreground = secondary, TextWrapping = TextWrapping.Wrap
+        };
+        var selectorLabel = new TextBlock { Text = Bridge.T("Dispositivo"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = secondary };
+        LatencyTestDeviceSelector = new ComboBox
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            CornerRadius = new CornerRadius(8), PlaceholderText = Bridge.T("Elegí un dispositivo")
+        };
         LatencyTestDeviceSelector.SelectionChanged += LatencyTestDeviceSelector_SelectionChanged;
+        var selectorBlock = new StackPanel { Spacing = 6 };
+        selectorBlock.Children.Add(selectorLabel);
+        selectorBlock.Children.Add(LatencyTestDeviceSelector);
         LatencyTestRunButtonIcon = new FontIcon { Glyph = "\uE768", FontSize = 13 };
         LatencyTestRunButtonLabel = new TextBlock { Text = Bridge.T("Iniciar test") };
         var runContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -253,9 +268,10 @@ internal sealed partial class OverclockUsbPage
         LatencyTestStatusText = Lbl("");
         LatencyTestResultsHost = new StackPanel { Spacing = 8 };
 
-        var latencyStack = new StackPanel { Spacing = 10 };
-        latencyStack.Children.Add(LatencyTestTitle);
-        latencyStack.Children.Add(LatencyTestDeviceSelector);
+        var latencyStack = new StackPanel { Spacing = 12 };
+        latencyStack.Children.Add(latencyTitleRow);
+        latencyStack.Children.Add(latencySubtitle);
+        latencyStack.Children.Add(selectorBlock);
         latencyStack.Children.Add(runRow);
         latencyStack.Children.Add(LatencyTestHint);
         latencyStack.Children.Add(LatencyDemoHost);
@@ -294,7 +310,7 @@ internal sealed partial class OverclockUsbPage
         Grid.SetRow(VScrollBar, 1); Grid.SetColumn(VScrollBar, 1); tableGrid.Children.Add(VScrollBar);
         var tableBorder = new Border
         {
-            Background = cardBg, BorderBrush = line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Background = cardBg, CornerRadius = new CornerRadius(6),
             Height = 360, Child = tableGrid
         };
         rootStack.Children.Add(tableBorder);

@@ -501,9 +501,6 @@ internal sealed partial class OverclockUsbPage : Page
         // El desplegable de dispositivos se dimensiona con lo que muestra y con el ancho de la card:
         // hay que rehacerlo cuando ese ancho cambia (ventana), cuando cambia el texto del botón
         // ("Iniciar test" / "Cancelar") o aparece el spinner de la corrida.
-        LatencyTestCard.SizeChanged += (_, _) => FitLatencySelectorWidth();
-        LatencyTestRunButton.SizeChanged += (_, _) => FitLatencySelectorWidth();
-        LatencyTestProgress.SizeChanged += (_, _) => FitLatencySelectorWidth();
         I18n.LanguageChanged += OnLanguageChanged;
     }
 
@@ -684,9 +681,7 @@ internal sealed partial class OverclockUsbPage : Page
         // selección no cambió (el evento no vuelve a avisar si la clave era la misma).
         if (!_latencyTestRunning) SetLatencyTestRunningUi(false);
 
-        // La lista recién armada ya tiene ítems: el ancho de la caja sigue al dispositivo elegido y
-        // el del popup queda listo ANTES de abrirlo (si no, se vería crecer en la animación).
-        FitLatencySelectorWidth();
+        // La caja ocupa todo el ancho de la card; el popup se ajusta al ítem más ancho antes de abrirlo.
         FitLatencyPopupWidth();
     }
 
@@ -704,7 +699,12 @@ internal sealed partial class OverclockUsbPage : Page
         // El estado Disabled del ComboBoxItem solo cambia el fondo y el Foreground del
         // ContentPresenter; como nuestros textos e íconos llevan color propio, el apagado se
         // aplica a la fila completa: los colores se mantienen, solo bajan de intensidad.
-        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Opacity = testable ? 1.0 : 0.65 };
+        // Tres columnas: ícono, nombre (se recorta si no entra) y badges (siempre visibles
+        // a la derecha). Antes todo iba en un StackPanel horizontal y las badges se cortaban.
+        var line = new Grid { ColumnSpacing = 8, Opacity = testable ? 1.0 : 0.65 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         line.Children.Add(new FontIcon
         {
             Glyph = audio is not null
@@ -714,30 +714,19 @@ internal sealed partial class OverclockUsbPage : Page
             Foreground = ThemeBrushes.Get("AccentBrush"),
             VerticalAlignment = VerticalAlignment.Center
         });
+        var nameText = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        ToolTipService.SetToolTip(nameText, label);
+        Grid.SetColumn(nameText, 1);
+        line.Children.Add(nameText);
+        var badges = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(badges, 2);
+        line.Children.Add(badges);
         if (audio is not null)
         {
-            var meta = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 6,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            meta.Children.Add(LatencyBadge(I18n.T(audio.IsInput ? "Entrada" : "Salida")));
-            meta.Children.Add(new TextBlock
-            {
-                Text = "·",
-                FontSize = 13,
-                Foreground = (Brush)ThemeBrushes.Get("MutedBrush"),
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            line.Children.Add(meta);
-        }
-        line.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        if (audio is not null)
-        {
+            badges.Children.Add(LatencyBadge(I18n.T(audio.IsInput ? "Entrada" : "Salida")));
             if (audio.IsDefault)
-                line.Children.Add(LatencyBadge(I18n.T("predeterminado")));
-            return new ComboBoxItem { Content = line, Tag = tag, IsEnabled = false };
+                badges.Children.Add(LatencyBadge(I18n.T("predeterminado")));
+            return new ComboBoxItem { Content = line, Tag = tag, IsEnabled = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         }
 
         // Conexión del periférico, sin afirmar más de lo que se sabe:
@@ -750,25 +739,25 @@ internal sealed partial class OverclockUsbPage : Page
         switch (option.Transport)
         {
             case InputTransport.Usb:
-                line.Children.Add(LatencyBadge("USB", glyph: "\uE88E"));
+                badges.Children.Add(LatencyBadge("USB", glyph: "\uE88E"));
                 break;
             case InputTransport.Bluetooth:
                 // Los dos badges INALÁMBRICOS comparten el mismo ícono (WirelessGlyph), así
                 // de un vistazo se ve que la medición no va por cable. El texto sigue
                 // diciendo el enlace real.
-                line.Children.Add(LatencyBadge(I18n.T("Bluetooth"), glyph: WirelessGlyph));
+                badges.Children.Add(LatencyBadge(I18n.T("Bluetooth"), glyph: WirelessGlyph));
                 break;
             case InputTransport.Wireless24:
                 // Nombres que no se traducen: son siglas y una frecuencia.
-                line.Children.Add(LatencyBadge("2,4 GHz", glyph: WirelessGlyph));
+                badges.Children.Add(LatencyBadge("2,4 GHz", glyph: WirelessGlyph));
                 break;
         }
 
         // Indicador de DISPONIBILIDAD (verde), no un veredicto de calidad. Solo se dibuja en
         // los ítems habilitados, así que nunca hay badge verde en una fila apagada.
         if (testable)
-            line.Children.Add(LatencyBadge(I18n.T("Sondeo disponible"), success: true));
-        return new ComboBoxItem { Content = line, Tag = tag, IsEnabled = testable };
+            badges.Children.Add(LatencyBadge(I18n.T("Sondeo disponible"), success: true));
+        return new ComboBoxItem { Content = line, Tag = tag, IsEnabled = testable, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     }
 
     /// <summary>
@@ -829,67 +818,6 @@ internal sealed partial class OverclockUsbPage : Page
 
     /// <summary>Borde del popup (1 px por lado) + el scrollbar vertical de la lista.</summary>
     private const double LatencyPopupChrome = 16;
-
-    private bool _fittingLatencySelector;
-
-    /// <summary>
-    /// La caja del desplegable crece con lo que MUESTRA: el ítem elegido (nombre + sus badges) fija
-    /// su ancho y el tope es el ancho del contenido de la card. Antes el tope era un valor FIJO
-    /// (420 px), así que un nombre largo con sus badges se cortaba contra el borde.
-    ///
-    /// Por qué el recorte era DURO y no unos puntos suspensivos: el contenido de cada ítem es un
-    /// StackPanel HORIZONTAL, que mide a sus hijos con ancho INFINITO; su TextBlock nunca recibe un
-    /// ancho finito, así que el TextTrimming no llega a activarse y el sobrante se recorta contra el
-    /// borde. Por eso el arreglo es el ancho (y no alcanza con pedir elipsis).
-    /// </summary>
-    private void FitLatencySelectorWidth()
-    {
-        if (_fittingLatencySelector) return;
-        _fittingLatencySelector = true;
-        try
-        {
-            // Sin ancho propio: WinUI mide la caja por contenido y el tope lo pone MaxWidth, que se
-            // recalcula en cada ajuste porque la fila no es constante.
-            LatencyTestDeviceSelector.Width = double.NaN;
-            LatencyTestDeviceSelector.MaxWidth = Math.Max(LatencySelectorMinWidth, LatencySelectorFreeWidth());
-        }
-        catch (Exception ex)
-        {
-            _logging.LogWarning($"Test de latencia: no se pudo ajustar el ancho del desplegable ({ex.Message}).");
-        }
-        finally { _fittingLatencySelector = false; }
-    }
-
-    /// <summary>
-    /// Espacio que le queda al desplegable: el ancho del contenido de la card —que es el límite real,
-    /// porque la fila del selector está CENTRADA y mide lo que mide su contenido, así que su ancho no
-    /// sirve como tope— menos lo que viaje en esa misma línea (hoy nada: el selector va solo) y las
-    /// separaciones. Si todavía no se midió (primer layout) devuelve uno provisorio: el SizeChanged de
-    /// la card lo corrige en cuanto hay ancho real.
-    /// </summary>
-    private double LatencySelectorFreeWidth()
-    {
-        if (LatencyTestDeviceSelector.Parent is not Panel row) return 520;
-
-        // El tope es la línea de contenido de la card, no la fila del selector.
-        double line = (LatencyTestCard.Child as FrameworkElement)?.ActualWidth ?? 0;
-        if (line <= 0) line = row.ActualWidth;
-        if (line <= 0) return 520;
-
-        double reserved = 0;
-        int siblings = 0;
-        foreach (var child in row.Children)
-        {
-            if (ReferenceEquals(child, LatencyTestDeviceSelector)) continue;
-            if (child is not FrameworkElement fe || fe.Visibility != Visibility.Visible) continue;
-            reserved += fe.ActualWidth;
-            siblings++;
-        }
-        // Una separación (Spacing) entre cada par de controles de la línea.
-        double spacing = (row as StackPanel)?.Spacing ?? 0;
-        double free = line - reserved - spacing * siblings;
-        return free > 0 ? free : LatencySelectorMinWidth;
-    }
 
     /// <summary>
     /// El popup: WinUI lo abre con el ANCHO DEL CONTROL (su ScrollViewer interno lleva
@@ -975,9 +903,6 @@ internal sealed partial class OverclockUsbPage : Page
 
     private void LatencyTestDeviceSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // El ancho de la caja sigue al ítem elegido (nombre + badges), antes de cualquier salida
-        // temprana: también en la selección que hace la propia página al armar la lista.
-        FitLatencySelectorWidth();
         if (LatencyTestDeviceSelector.SelectedItem is not ComboBoxItem item || item.Tag is not string key) return;
         // Red de seguridad: si algún camino de teclado intenta dejar elegido un ítem
         // deshabilitado, se vuelve a la selección anterior (o a ninguna). Los ítems sin
