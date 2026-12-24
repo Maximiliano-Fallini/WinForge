@@ -50,18 +50,6 @@
                            "sizeBytes":  54955
                        },
                        {
-                           "id":  "macros",
-                           "name":  "Macros",
-                           "description":  "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
-                           "icon":  "",
-                           "category":  "Juego",
-                           "version":  "1.0.0",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.0.zip",
-                           "sha256":  "b4813093b6eb811730569e262e3eaf3e069a941475e429ce56fcdfe73aa1be20",
-                           "sizeBytes":  58431
-                       },
-                       {
                            "id":  "sensores",
                            "name":  "Monitor de sensores",
                            "description":  "Sensores del equipo en vivo: temperaturas, voltajes y frecuencias.",
@@ -1334,6 +1322,18 @@
                                                   }
                                     },
                            "isNew":  true
+                       },
+                       {
+                           "id":  "macros",
+                           "icon":  "",
+                           "category":  "Juego",
+                           "version":  "1.0.1",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.1.zip",
+                           "sha256":  "8edd9082db67e4a1974e2c7bcb93d88bf121b36ed2fa9fc77a22c0065c5ed2e4",
+                           "sizeBytes":  59826,
+                           "name":  "Macros",
+                           "description":  "Grabá secuencias de teclas y clics y reproducilas con un atajo global."
                        }
                    ]
 }
