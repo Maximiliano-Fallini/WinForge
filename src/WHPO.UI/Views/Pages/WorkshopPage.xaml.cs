@@ -762,6 +762,7 @@ public sealed partial class WorkshopPage : Page
     private const double BadgeCornerRadius = 12;
     private const double ActionFontSize = 13.5;
     private const double FooterFontSize = 12.5;
+    private const double SplitButtonHeight = 32;
 
     // Componentes marcados como "En desarrollo": la card muestra un badge amarillo
     // adicional junto al de categoría hasta que el componente salga de esa etapa.
@@ -1322,14 +1323,25 @@ public sealed partial class WorkshopPage : Page
                 // Split button (opción 05): [Instalar] instala la última y el chevron
                 // abre la lista de versiones publicadas para instalar una anterior.
                 var split = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                // Mismo alto (32) en los dos tramos y sin borde derecho en "Instalar":
+                // el tramo del chevron aporta la línea del medio, como en la vista previa 05.
+                installBtn.Height = SplitButtonHeight;
+                installBtn.MinHeight = SplitButtonHeight;
+                installBtn.Padding = new Thickness(12, 0, 12, 0);
+                installBtn.VerticalContentAlignment = VerticalAlignment.Center;
                 installBtn.CornerRadius = new CornerRadius(6, 0, 0, 6);
+                installBtn.BorderThickness = new Thickness(1, 1, 0, 1);
                 split.Children.Add(installBtn);
                 var chevron = new Button
                 {
                     Content = new FontIcon { Glyph = "\uE70D", FontSize = 11 },
-                    Padding = new Thickness(8, 8, 8, 8),
+                    Height = SplitButtonHeight,
+                    MinHeight = SplitButtonHeight,
+                    Padding = new Thickness(9, 0, 9, 0),
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
                     CornerRadius = new CornerRadius(0, 6, 6, 0),
-                    BorderThickness = new Thickness(0, 1, 1, 1),
+                    BorderThickness = new Thickness(1),
                     VerticalAlignment = VerticalAlignment.Center,
                     Flyout = BuildVersionsFlyout(card, split, installed: false)
                 };
@@ -1381,7 +1393,12 @@ public sealed partial class WorkshopPage : Page
         var chevron = new Button
         {
             Content = new FontIcon { Glyph = "\uE70D", FontSize = 11 },
-            Padding = new Thickness(8, 8, 8, 8),
+            Height = SplitButtonHeight,
+            MinHeight = SplitButtonHeight,
+            Width = SplitButtonHeight,
+            Padding = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
             CornerRadius = new CornerRadius(6),
             VerticalAlignment = VerticalAlignment.Center
         };
