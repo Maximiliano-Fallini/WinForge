@@ -1327,13 +1327,39 @@
                            "id":  "macros",
                            "icon":  "",
                            "category":  "Juego",
-                           "version":  "1.0.1",
+                           "version":  "1.0.2",
                            "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.1.zip",
-                           "sha256":  "8edd9082db67e4a1974e2c7bcb93d88bf121b36ed2fa9fc77a22c0065c5ed2e4",
-                           "sizeBytes":  59826,
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.2.zip",
+                           "sha256":  "d9a74902dbda9faba9e0f01eb665228e5e8cce97789fd55a182714570df685c1",
+                           "sizeBytes":  60124,
                            "name":  "Macros",
-                           "description":  "Grabá secuencias de teclas y clics y reproducilas con un atajo global."
+                           "description":  "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
+                           "i18n":  {
+                                        "en-US":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro saved",
+                                                                      "{0} macros guardadas":  "{0} macros saved"
+                                                                  }
+                                                  },
+                                        "pt-BR":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro salva",
+                                                                      "{0} macros guardadas":  "{0} macros salvas"
+                                                                  }
+                                                  },
+                                        "de-DE":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 Makro gespeichert",
+                                                                      "{0} macros guardadas":  "{0} Makros gespeichert"
+                                                                  }
+                                                  },
+                                        "fr-FR":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro enregistrée",
+                                                                      "{0} macros guardadas":  "{0} macros enregistrées"
+                                                                  }
+                                                  }
+                                    }
                        }
                    ]
 }

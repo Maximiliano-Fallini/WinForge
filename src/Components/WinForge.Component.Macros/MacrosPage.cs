@@ -30,16 +30,23 @@ internal sealed class MacrosPage : Page
 
     private const string RecordMouseSettingKey = "macros.recordMouse";
 
-    // Lista de macros
-    private readonly Border _listCard;
+    // Lista de macros (estilo 05: cards sueltas con acento lateral)
+    private readonly StackPanel _listSection;
+    private readonly StackPanel _macrosList = new() { Spacing = 8 };
     private readonly Button _newButton;
-    private readonly ListView _macrosList = new() { MaxHeight = 300, SelectionMode = ListViewSelectionMode.None };
     private readonly TextBlock _emptyText;
+    private readonly TextBlock _countText;
     private readonly TextBlock _listStatus = new() { Text = "", FontSize = 12, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
 
     // Encabezado
     private readonly ToggleSwitch _enabledToggle;
     private readonly TextBlock _disabledHint;
+    private readonly Border _stateDot;
+    private readonly TextBlock _stateText;
+    // Atajo global para activar/desactivar las macros, al lado del interruptor.
+    private readonly Button _toggleHotkeyButton;
+    private readonly Button _toggleHotkeyClear;
+    private readonly TextBlock _toggleHotkeyStatus;
 
     // Editor
     private readonly Border _editorCard;
@@ -67,6 +74,9 @@ internal sealed class MacrosPage : Page
     private int _editingHotkeyVk;
     private int _editingHotkeyMods;
     private bool _capturingHotkey;
+    private bool _capturingToggleHotkey;
+    private int _toggleHotkeyVk;
+    private int _toggleHotkeyMods;
     private int _capturePrevMouseState;
     private DispatcherQueueTimer? _captureTimer;
 
@@ -110,36 +120,92 @@ internal sealed class MacrosPage : Page
         }
         TextBlock Hint(string text) => new() { Text = Bridge.T(text), FontSize = 12, Foreground = _secondary, TextWrapping = TextWrapping.Wrap };
 
-        // ===== Card 1: estado =====
-        _enabledToggle = new ToggleSwitch { Header = Bridge.T("Macros"), OnContent = Bridge.T("Activadas"), OffContent = Bridge.T("Desactivadas") };
+        // ===== Encabezado (estilo 05): título + interruptor + Crear macro =====
+        var title = new TextBlock
+        {
+            Text = Bridge.T("Macros"), FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _enabledToggle = new ToggleSwitch
+        {
+            OnContent = Bridge.T("Activadas"), OffContent = Bridge.T("Desactivadas"),
+            MinWidth = 0, VerticalAlignment = VerticalAlignment.Center
+        };
+        _newButton = MakeButton("Crear macro", accent: true);
+        var headActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        headActions.Children.Add(_enabledToggle);
+        headActions.Children.Add(_newButton);
+        var headRow = new Grid { ColumnSpacing = 16 };
+        headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headRow.Children.Add(title);
+        Grid.SetColumn(headActions, 1);
+        headRow.Children.Add(headActions);
+
+        // ===== Barra de activación: estado + atajo para activar o desactivar =====
+        _stateDot = new Border
+        {
+            Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = _success,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _stateText = new TextBlock
+        {
+            Text = Bridge.T("Activado"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = _success, VerticalAlignment = VerticalAlignment.Center
+        };
+        var stateLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        stateLeft.Children.Add(_stateDot);
+        stateLeft.Children.Add(_stateText);
+        stateLeft.Children.Add(new TextBlock
+        {
+            Text = Bridge.T("Atajo para activar o desactivar"), FontSize = 12, Foreground = _secondary,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        _toggleHotkeyButton = new Button
+        {
+            Content = Bridge.T("Atajo: {0}", Bridge.T("Sin atajo")),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7), FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _toggleHotkeyClear = new Button
+        {
+            Content = Bridge.T("Quitar atajo"), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7),
+            FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
+        };
+        _toggleHotkeyStatus = new TextBlock { Text = "", FontSize = 11, Foreground = _secondary, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+        var toggleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        toggleButtons.Children.Add(_toggleHotkeyButton);
+        toggleButtons.Children.Add(_toggleHotkeyClear);
+        var actRow = new Grid { ColumnSpacing = 16 };
+        actRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actRow.Children.Add(stateLeft);
+        Grid.SetColumn(toggleButtons, 1);
+        actRow.Children.Add(toggleButtons);
         _disabledHint = Hint("Las macros están desactivadas. Activá el interruptor para usarlas.");
         _disabledHint.Visibility = Visibility.Collapsed;
-        var stateStack = new StackPanel { Spacing = 8 };
-        stateStack.Children.Add(_enabledToggle);
-        stateStack.Children.Add(_disabledHint);
-        var stateCard = Card(stateStack);
+        var actStack = new StackPanel { Spacing = 6 };
+        actStack.Children.Add(actRow);
+        actStack.Children.Add(_toggleHotkeyStatus);
+        actStack.Children.Add(_disabledHint);
+        var actBar = new Border
+        {
+            Background = _cardBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Child = actStack
+        };
 
-        // ===== Card 2: lista =====
-        _newButton = MakeButton("Crear macro", accent: true);
-        var listHeader = new Grid { ColumnSpacing = 12 };
-        listHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        listHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var listTitle = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        listTitle.Children.Add(new FontIcon { Glyph = "\uE70F", FontSize = 16, Foreground = _accent, VerticalAlignment = VerticalAlignment.Center });
-        listTitle.Children.Add(new TextBlock { Text = Bridge.T("Macros"), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        listHeader.Children.Add(listTitle);
-        Grid.SetColumn(_newButton, 1);
-        listHeader.Children.Add(_newButton);
-
+        // ===== Lista de macros (estilo 05): cards con acento lateral =====
         _emptyText = Hint("Todavía no hay macros. Creá la primera con “Nueva macro”.");
         _emptyText.Visibility = Visibility.Collapsed;
-        var listStack = new StackPanel { Spacing = 12 };
-        listStack.Children.Add(listHeader);
-        listStack.Children.Add(Hint("Grabá secuencias de teclas y clics del mouse y reproducilas con un atajo global, igual que una macro clásica de juegos."));
-        listStack.Children.Add(_macrosList);
-        listStack.Children.Add(_emptyText);
-        listStack.Children.Add(_listStatus);
-        _listCard = Card(listStack);
+        _countText = new TextBlock
+        {
+            Text = "", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Foreground = _secondary, CharacterSpacing = 40
+        };
+        _listSection = new StackPanel { Spacing = 8 };
+        _listSection.Children.Add(_macrosList);
+        _listSection.Children.Add(_emptyText);
+        _listSection.Children.Add(_listStatus);
+        _listSection.Children.Add(_countText);
 
         // ===== Card 3: editor =====
         _editorTitle = new TextBlock { Text = Bridge.T("Crear macro"), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
@@ -242,8 +308,9 @@ internal sealed class MacrosPage : Page
         _editorCard.Visibility = Visibility.Collapsed;
 
         var root = new StackPanel { Spacing = 16, Margin = new Thickness(24) };
-        root.Children.Add(stateCard);
-        root.Children.Add(_listCard);
+        root.Children.Add(headRow);
+        root.Children.Add(actBar);
+        root.Children.Add(_listSection);
         root.Children.Add(_editorCard);
         Content = new Grid { Background = Bridge.Brush("AppBackgroundBrush"), Children = { new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = root } } };
 
@@ -251,8 +318,18 @@ internal sealed class MacrosPage : Page
         _enabledToggle.Toggled += (s, e) =>
         {
             _hotkeys.Enabled = _enabledToggle.IsOn;
+            if (_enabledToggle.IsOn) _hotkeys.EnsureStarted();
             ApplyEnabledState();
         };
+        _toggleHotkeyButton.Click += ToggleHotkeyButton_Click;
+        _toggleHotkeyClear.Click += (s, e) =>
+        {
+            _toggleHotkeyVk = 0;
+            _toggleHotkeyMods = 0;
+            _hotkeys.SetToggleHotkey(0, 0);
+            UpdateToggleHotkeyDisplay();
+        };
+        _hotkeys.EnabledChanged += OnHotkeysEnabledChanged;
         _newButton.Click += (s, e) => OpenEditor(null);
         saveButton.Click += SaveMacroButton_Click;
         cancelButton.Click += (s, e) => CloseEditor();
@@ -283,6 +360,9 @@ internal sealed class MacrosPage : Page
         {
             _macros = _macroService.Load();
             _macroService.UpdateArmedMacros(_macros);
+            _toggleHotkeyVk = _settingsService.Get(MacroHotkeys.ToggleHotkeyVkKey, 0);
+            _toggleHotkeyMods = _settingsService.Get(MacroHotkeys.ToggleHotkeyModsKey, 0);
+            UpdateToggleHotkeyDisplay();
             _hotkeys.EnsureStarted();
             if (_enabledToggle.IsOn != _hotkeys.Enabled)
                 _enabledToggle.IsOn = _hotkeys.Enabled;
@@ -299,26 +379,39 @@ internal sealed class MacrosPage : Page
     // ===== Lista =====
     private void RebuildMacroList()
     {
-        _macrosList.Items.Clear();
+        _macrosList.Children.Clear();
         foreach (var macro in _macros)
-            _macrosList.Items.Add(BuildMacroRow(macro));
+            _macrosList.Children.Add(BuildMacroRow(macro));
         _emptyText.Visibility = _macros.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _countText.Visibility = _macros.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _countText.Text = _macros.Count == 1 ? Bridge.T("1 macro guardada") : Bridge.T("{0} macros guardadas", _macros.Count);
     }
 
-    private ListViewItem BuildMacroRow(MacroDefinition macro)
+    private Border BuildMacroRow(MacroDefinition macro)
     {
         var name = new TextBlock
         {
-            Text = macro.Name, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextTrimming = TextTrimming.CharacterEllipsis
+            Text = macro.Name.ToUpperInvariant(), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            CharacterSpacing = 100, TextTrimming = TextTrimming.CharacterEllipsis
         };
         var sub = new TextBlock
         {
             Text = MacroSubtitle(macro), FontSize = 12, Foreground = _secondary, TextTrimming = TextTrimming.CharacterEllipsis
         };
-        var info = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var info = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         info.Children.Add(name);
         info.Children.Add(sub);
+
+        var icon = new Grid { Width = 40, Height = 40, VerticalAlignment = VerticalAlignment.Center };
+        icon.Children.Add(new Border
+        {
+            Width = 40, Height = 40, CornerRadius = new CornerRadius(20), Background = _accent, Opacity = 0.14
+        });
+        icon.Children.Add(new FontIcon
+        {
+            Glyph = "\uE945", FontSize = 16, Foreground = _accent,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        });
 
         var editBtn = new Button
         {
@@ -333,17 +426,21 @@ internal sealed class MacrosPage : Page
         };
         delBtn.Click += (s, e) => DeleteMacro(macro);
 
-        var grid = new Grid { ColumnSpacing = 8 };
+        var grid = new Grid { ColumnSpacing = 12 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.Children.Add(info);
-        Grid.SetColumn(editBtn, 1); grid.Children.Add(editBtn);
-        Grid.SetColumn(delBtn, 2); grid.Children.Add(delBtn);
+        grid.Children.Add(icon);
+        Grid.SetColumn(info, 1); grid.Children.Add(info);
+        Grid.SetColumn(editBtn, 2); grid.Children.Add(editBtn);
+        Grid.SetColumn(delBtn, 3); grid.Children.Add(delBtn);
 
-        return new ListViewItem
+        return new Border
         {
-            Content = grid, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(4, 8, 4, 8)
+            Background = _cardBg, CornerRadius = new CornerRadius(12),
+            BorderBrush = _accent, BorderThickness = new Thickness(3, 0, 0, 0),
+            Padding = new Thickness(18), Child = grid
         };
     }
 
@@ -415,8 +512,11 @@ internal sealed class MacrosPage : Page
             _hotkeys.Stop();
             if (_editorCard.Visibility == Visibility.Visible) CloseEditor();
         }
-        _listCard.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        _listSection.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         _disabledHint.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        _stateText.Text = Bridge.T(on ? "Activado" : "Desactivado");
+        _stateText.Foreground = on ? _success : _secondary;
+        _stateDot.Background = on ? _success : _secondary;
         UpdateNewMacroButton();
     }
 
@@ -674,17 +774,53 @@ internal sealed class MacrosPage : Page
     private void AssignHotkeyButton_Click(object sender, RoutedEventArgs e)
     {
         if (_capturingHotkey) { StopHotkeyCapture(); return; }
+        _capturingToggleHotkey = false;
+        BeginHotkeyCapture();
+    }
 
+    private void ToggleHotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_capturingHotkey) { StopHotkeyCapture(); return; }
+        _capturingToggleHotkey = true;
+        BeginHotkeyCapture();
+    }
+
+    private void BeginHotkeyCapture()
+    {
         _capturingHotkey = true;
-        _assignHotkey.Content = Bridge.T("Cancelar captura");
-        _hotkeyStatus.Text = Bridge.T("Capturando atajo... presioná una tecla o un botón del mouse. Esc para cancelar.");
-        _hotkeyStatus.Visibility = Visibility.Visible;
+        if (_capturingToggleHotkey)
+        {
+            _toggleHotkeyButton.Content = Bridge.T("Cancelar captura");
+            _toggleHotkeyStatus.Text = Bridge.T("Capturando atajo... presioná una tecla o un botón del mouse. Esc para cancelar.");
+            _toggleHotkeyStatus.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _assignHotkey.Content = Bridge.T("Cancelar captura");
+            _hotkeyStatus.Text = Bridge.T("Capturando atajo... presioná una tecla o un botón del mouse. Esc para cancelar.");
+            _hotkeyStatus.Visibility = Visibility.Visible;
+        }
         _capturePrevMouseState = CurrentMouseState();
 
         _captureTimer = DispatcherQueue.CreateTimer();
         _captureTimer.Interval = TimeSpan.FromMilliseconds(60);
         _captureTimer.Tick += HotkeyCaptureTick;
         _captureTimer.Start();
+    }
+
+    /// <summary>El atajo global cambió el estado de las macros: sincroniza el interruptor.</summary>
+    private void OnHotkeysEnabledChanged()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            try
+            {
+                bool on = _hotkeys.Enabled;
+                if (_enabledToggle.IsOn != on) _enabledToggle.IsOn = on;
+                else ApplyEnabledState();
+            }
+            catch { }
+        });
     }
 
     private void HotkeyCaptureTick(object sender, object e)
@@ -698,10 +834,9 @@ internal sealed class MacrosPage : Page
         {
             int vk = (rising & 1) != 0 ? 0x01 : (rising & 2) != 0 ? 0x02 : (rising & 4) != 0 ? 0x04
                 : (rising & 8) != 0 ? 0x05 : 0x06;
-            _editingHotkeyVk = vk;
-            _editingHotkeyMods = 0;
-            UpdateHotkeyDisplay();
-            StopHotkeyCapture();
+            if (_capturingToggleHotkey) { _toggleHotkeyVk = vk; _toggleHotkeyMods = 0; }
+            else { _editingHotkeyVk = vk; _editingHotkeyMods = 0; }
+            FinishHotkeyCapture();
             return;
         }
 
@@ -716,12 +851,24 @@ internal sealed class MacrosPage : Page
             if (KeyIsDown(0x12)) mods |= ModAlt;
             if (KeyIsDown(0x5B) || KeyIsDown(0x5C)) mods |= ModWin;
 
-            _editingHotkeyVk = vk;
-            _editingHotkeyMods = mods;
-            UpdateHotkeyDisplay();
-            StopHotkeyCapture();
+            if (_capturingToggleHotkey) { _toggleHotkeyVk = vk; _toggleHotkeyMods = mods; }
+            else { _editingHotkeyVk = vk; _editingHotkeyMods = mods; }
+            FinishHotkeyCapture();
             return;
         }
+    }
+
+    /// <summary>Termina una captura exitosa: guarda el atajo según el destino.</summary>
+    private void FinishHotkeyCapture()
+    {
+        bool toggle = _capturingToggleHotkey;
+        StopHotkeyCapture();
+        if (toggle)
+        {
+            _hotkeys.SetToggleHotkey(_toggleHotkeyVk, _toggleHotkeyMods);
+            UpdateToggleHotkeyDisplay();
+        }
+        else UpdateHotkeyDisplay();
     }
 
     private static int CurrentMouseState()
@@ -738,12 +885,22 @@ internal sealed class MacrosPage : Page
     private void StopHotkeyCapture()
     {
         _capturingHotkey = false;
+        _capturingToggleHotkey = false;
         _captureTimer?.Stop();
         _captureTimer = null;
         if (_assignHotkey != null)
             _assignHotkey.Content = Bridge.T("Asignar a: {0}", _editingHotkeyVk == 0 ? Bridge.T("Sin atajo") : HotkeyName(_editingHotkeyVk, _editingHotkeyMods));
         if (_hotkeyStatus != null)
             _hotkeyStatus.Visibility = Visibility.Collapsed;
+        if (_toggleHotkeyButton != null) UpdateToggleHotkeyDisplay();
+        if (_toggleHotkeyStatus != null)
+            _toggleHotkeyStatus.Visibility = Visibility.Collapsed;
+    }
+
+    private void UpdateToggleHotkeyDisplay()
+    {
+        _toggleHotkeyButton.Content = Bridge.T("Atajo: {0}", _toggleHotkeyVk == 0 ? Bridge.T("Sin atajo") : HotkeyName(_toggleHotkeyVk, _toggleHotkeyMods));
+        _toggleHotkeyClear.Visibility = _toggleHotkeyVk == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void UpdateHotkeyDisplay()
