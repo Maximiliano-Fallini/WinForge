@@ -9,6 +9,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using WHPO.Core.Components;
 using WHPO.Core.Services;
 using WHPO_UI.Components;
@@ -54,6 +55,14 @@ public sealed partial class WorkshopPage : Page
     // placeholder de "sin conexión" en vez de las cards (ver BuildOfflinePlaceholder).
     private bool _offline;
     private bool _fetching;
+    // Catálogo en camino: la página muestra el esqueleto de carga en vez de la grilla.
+    private bool _loading;
+    // El esqueleto se queda un mínimo en pantalla: con el catálogo en caché la carga
+    // termina en milisegundos y el barrido de luz no llegaba a verse.
+    private const int MinSkeletonVisibleMs = 950;
+    private long _loadingShownAtMs;
+    // Barrido de brillo del esqueleto (se detiene al reconstruir la página).
+    private readonly List<WHPO_UI.Controls.SkeletonShimmer.Handle> _loadingShimmers = new();
     private CancellationTokenSource? _installCts;
 
     // Instalados actuales (id → record), refrescado en cada render.
@@ -123,15 +132,17 @@ public sealed partial class WorkshopPage : Page
         // viejas hasta salir y volver a entrar al Workshop.
         _registry.Changed -= OnRegistryChanged;
         _registry.Changed += OnRegistryChanged;
-        RefreshInstalledRecords();
-        RebuildSections();
-
         // Se reintenta al volver a la página si la última carga quedó sin conexión.
-        if (!_loaded || _offline)
+        bool fetch = !_loaded || _offline;
+        if (fetch)
         {
             _loaded = true;
-            _ = FetchCatalogAsync();
+            _loading = true;
+            _loadingShownAtMs = Environment.TickCount64;
         }
+        RefreshInstalledRecords();
+        RebuildSections();
+        if (fetch) _ = FetchCatalogAsync();
     }
 
     protected override void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
@@ -181,9 +192,14 @@ public sealed partial class WorkshopPage : Page
     {
         if (_fetching) return;
         _fetching = true;
+        if (!_loading)
+        {
+            _loading = true;
+            _loadingShownAtMs = Environment.TickCount64;
+            RebuildSections();
+        }
         try
         {
-            SetStatus(I18n.T("Cargando catálogo..."), false);
             var result = await _catalogService.FetchCatalogAsync();
             _catalog = result.Catalog;
             _catalogFromCache = result.FromCache;
@@ -221,6 +237,13 @@ public sealed partial class WorkshopPage : Page
             else
                 SetStatus(null, false);
 
+            // El esqueleto no se va antes de MinSkeletonVisibleMs: si no, con el catálogo en
+            // caché desaparece en milisegundos y el barrido de luz no llega a verse.
+            long skeletonShownMs = Environment.TickCount64 - _loadingShownAtMs;
+            if (skeletonShownMs < MinSkeletonVisibleMs)
+                await Task.Delay((int)(MinSkeletonVisibleMs - skeletonShownMs));
+
+            _loading = false;
             RebuildSections();
 
             // El navbar se armó al arrancar, cuando el catálogo todavía no existía: con los
@@ -229,7 +252,11 @@ public sealed partial class WorkshopPage : Page
         }
         finally
         {
+            // Si algo falló antes del Rebuild normal, el esqueleto no puede quedar pegado.
+            bool stuckLoading = _loading;
+            _loading = false;
             _fetching = false;
+            if (stuckLoading) RebuildSections();
         }
     }
 
@@ -253,8 +280,35 @@ public sealed partial class WorkshopPage : Page
 
     private void RebuildSections()
     {
+        DetachLoadingShimmers();
         SectionsHost.Children.Clear();
         _cardRoots.Clear();
+
+        // Catálogo en camino: la cabecera queda con el buscador y chips fantasma, y el contenido
+        // con el esqueleto de dos secciones (encabezado + tres cards cada una). No se arma nada
+        // que después haya que tirar (ni cards reales, ni el aviso de búsqueda).
+        if (_loading)
+        {
+            SearchHost.Visibility = Visibility.Visible;
+            FilterBar.Visibility = Visibility.Visible;
+            BuildSkeletonFilterChips();
+            SetStatus(null, false);
+            var placeholder = BuildLoadingPlaceholder();
+            bool shimmerAttached = false;
+            void AttachShimmers()
+            {
+                // Recién con el placeholder cargado en la ventana: antes de eso los
+                // elementos no tienen Parent y el barrido no se puede enganchar.
+                if (shimmerAttached || !_loading) return;
+                shimmerAttached = true;
+                _loadingShimmers.AddRange(WHPO_UI.Controls.SkeletonShimmer.AttachContent(placeholder));
+            }
+            placeholder.Loaded += (_, _) => AttachShimmers();
+            SectionsHost.Children.Add(placeholder);
+            if (placeholder.IsLoaded) AttachShimmers();
+            return;
+        }
+
         BuildFilterBadges();
 
         // Sin conexión no hay catálogo que buscar o filtrar: la cabecera queda solo con el
@@ -320,14 +374,6 @@ public sealed partial class WorkshopPage : Page
                 grid.Children.Add(element);
             section.Children.Add(grid);
 
-            // Separador entre categorías, como una línea suave al pie de la sección.
-            section.Children.Add(new Border
-            {
-                Height = 1,
-                Background = ThemeBrushes.Get("CardBorderBrush"),
-                Margin = new Thickness(0, 4, 0, 0)
-            });
-
             SectionsHost.Children.Add(section);
         }
 
@@ -343,6 +389,132 @@ public sealed partial class WorkshopPage : Page
 
         // Ajusta el ancho de las cards al contenedor (3 columnas como la Biblioteca).
         UpdateCardWidth();
+    }
+
+    /// <summary>
+    /// Estado de carga del catálogo (propuesta "esqueleto por secciones"): chips de filtro
+    /// fantasma en la cabecera y, en el contenido, dos secciones con su encabezado (punto de
+    /// categoría + título + contador) y tres cards fantasma cada una. Un único barrido de brillo
+    /// recorre todo el esqueleto; los bloques usan los pinceles del tema.
+    /// </summary>
+    private FrameworkElement BuildLoadingPlaceholder()
+    {
+        var root = new Grid();
+
+        var content = new StackPanel { Spacing = 18 };
+        content.Children.Add(BuildSkeletonSection(ComponentCategory.Rendimiento));
+        content.Children.Add(new Border { Height = 1, Background = ThemeBrushes.Get("CardBorderBrush"), Margin = new Thickness(0, 4, 0, 0) });
+        content.Children.Add(BuildSkeletonSection(ComponentCategory.Juego));
+        root.Children.Add(content);
+
+        // El barrido se engancha cuando el placeholder carga en la ventana (ver RebuildSections):
+        // antes de eso los elementos todavía no tienen Parent.
+
+        // Mismo ajuste de ancho que las cards reales (y se re-mide en cada resize vía _cardRoots).
+        UpdateCardWidth();
+        return root;
+    }
+
+    private void DetachLoadingShimmers()
+    {
+        foreach (var handle in _loadingShimmers)
+            WHPO_UI.Controls.SkeletonShimmer.Detach(handle);
+        _loadingShimmers.Clear();
+    }
+
+    /// <summary>Chips de filtro fantasma de la cabecera mientras carga el catálogo.</summary>
+    private void BuildSkeletonFilterChips()
+    {
+        FilterBar.Children.Clear();
+        foreach (double width in new[] { 96d, 104d, 152d, 100d, 138d })
+        {
+            FilterBar.Children.Add(new Border
+            {
+                Width = width,
+                Height = 30,
+                CornerRadius = new CornerRadius(15),
+                Background = ThemeBrushes.Get("ChipBackgroundBrush")
+            });
+        }
+    }
+
+    /// <summary>Una sección fantasma: encabezado con el color de su categoría + tres cards.</summary>
+    private UIElement BuildSkeletonSection(ComponentCategory category)
+    {
+        var section = new StackPanel { Spacing = 12 };
+
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        header.Children.Add(new Border
+        {
+            Width = 9,
+            Height = 9,
+            CornerRadius = new CornerRadius(5),
+            Background = CategoryColor(category),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 3, 0, 0)
+        });
+        header.Children.Add(SkeletonBar(150, 17));
+        header.Children.Add(SkeletonBar(82, 10));
+        section.Children.Add(header);
+
+        var grid = new WrapPanel { Spacing = CardSpacing };
+        for (int i = 0; i < 3; i++) grid.Children.Add(BuildSkeletonCard());
+        section.Children.Add(grid);
+
+        return section;
+    }
+
+    /// <summary>Barra redondeada del esqueleto. Con doble.NaN se estira a lo ancho del contenedor.</summary>
+    private static Border SkeletonBar(double width, double height) => new()
+    {
+        Width = width,
+        Height = height,
+        CornerRadius = new CornerRadius(height / 2),
+        Background = ThemeBrushes.Get("CardBorderBrush"),
+        HorizontalAlignment = double.IsNaN(width) ? HorizontalAlignment.Stretch : HorizontalAlignment.Left
+    };
+
+    /// <summary>Card fantasma del estado de carga: la silueta de una card real, sin contenido.</summary>
+    private Border BuildSkeletonCard()
+    {
+        var titles = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        titles.Children.Add(SkeletonBar(140, 13));
+        titles.Children.Add(SkeletonBar(70, 9));
+
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 11 };
+        header.Children.Add(new Border
+        {
+            Width = 36,
+            Height = 36,
+            CornerRadius = new CornerRadius(9),
+            Background = ThemeBrushes.Get("CardBorderBrush")
+        });
+        header.Children.Add(titles);
+
+        var panel = new StackPanel { Spacing = 10, Margin = new Thickness(15, 15, 16, 14) };
+        panel.Children.Add(header);
+        panel.Children.Add(SkeletonBar(double.NaN, 10));
+        panel.Children.Add(SkeletonBar(double.NaN, 10));
+        panel.Children.Add(SkeletonBar(160, 10));
+        panel.Children.Add(new Border { Height = 1, Background = ThemeBrushes.Get("CardBorderBrush"), Margin = new Thickness(0, 2, 0, 0) });
+        panel.Children.Add(new Border
+        {
+            Width = 74,
+            Height = 26,
+            CornerRadius = new CornerRadius(6),
+            Background = ThemeBrushes.Get("CardBorderBrush"),
+            HorizontalAlignment = HorizontalAlignment.Right
+        });
+
+        var card = new Border
+        {
+            Width = _cardWidth,
+            Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
+            CornerRadius = new CornerRadius(12),
+            Child = panel
+        };
+        _cardRoots.Add(card);
+        return card;
     }
 
     /// <summary>
@@ -927,20 +1099,37 @@ public sealed partial class WorkshopPage : Page
         // lugar al título de la card.
         if (card.IsNew)
         {
+            var badgeContent = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 3,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            // Estrella de texto plano (U+2605): se dibuja con la fuente del sistema, sin
+            // depender de Segoe Fluent Icons (el rayo E945 salía vacío en algunos equipos).
+            badgeContent.Children.Add(new TextBlock
+            {
+                Text = "★",
+                FontSize = 8,
+                Foreground = ThemeBrushes.Get("AccentForegroundBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            badgeContent.Children.Add(new TextBlock
+            {
+                Text = I18n.T("Nuevo").ToUpperInvariant(),
+                FontSize = 10,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                CharacterSpacing = 60,
+                Foreground = ThemeBrushes.Get("AccentForegroundBrush"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
             metaRow.Children.Add(new Border
             {
-                Background = new SolidColorBrush(accent.Color) { Opacity = 0.16 },
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(6, 1, 6, 2),
+                Background = accent,
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(8, 2, 8, 3),
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock
-                {
-                    Text = I18n.T("Nuevo").ToUpperInvariant(),
-                    FontSize = 9,
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    CharacterSpacing = 40,
-                    Foreground = accent
-                }
+                Child = badgeContent
             });
         }
         titles.Children.Add(metaRow);
@@ -960,7 +1149,7 @@ public sealed partial class WorkshopPage : Page
             MinHeight = CardDescMinHeight
         });
 
-        // ===== Separador =====
+        // ===== Pie: separación entre el texto y el pie de la card =====
         panel.Children.Add(new Border
         {
             Height = 1,
@@ -1023,19 +1212,32 @@ public sealed partial class WorkshopPage : Page
         // 2) Descargado e instalado: estado + desinstalar.
         else if (card.Instance != null && card.Installed != null)
         {
-            left = new TextBlock
+            // La versión instalada se ve siempre al lado de "Instalado", sin abrir nada.
+            // Si esa versión está marcada como estable en el catálogo, lleva la badge.
+            var installedStatus = new StackPanel
             {
-                Text = I18n.T("Instalado"),
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            installedStatus.Children.Add(new TextBlock
+            {
+                Text = I18n.T("Instalado · v{0}", card.Installed.Version),
                 FontSize = FooterFontSize,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = Feedback.SuccessBrush,
                 VerticalAlignment = VerticalAlignment.Center
-            };
+            });
+            if (IsStableVersion(card.Entry, card.Installed.Version))
+                installedStatus.Children.Add(BuildStableBadge());
+            left = installedStatus;
 
             // Sin botón "Actualizar" propio: los componentes se actualizan con la app
-            // (viajan en su instalador). El catálogo ya no define un canal de
-            // actualización por componente: solo instala/desinstala, con el piso de
-            // compatibilidad (minAppVersion) como resguardo al instalar.
+            // (viajan en su instalador). El catálogo solo instala/desinstala (y permite
+            // cambiar a otra versión publicada), con el piso de compatibilidad
+            // (minAppVersion) como resguardo al instalar.
+            if ((card.Entry?.AllVersions().Count ?? 0) > 1)
+                right.Children.Add(BuildVersionsChevron(card, installed: true));
             var uninstallBtn = CreateActionButton(I18n.T("Desinstalar"));
             uninstallBtn.Foreground = Feedback.ErrorBrush; // acción destructiva: en rojo
             uninstallBtn.Click += async (s, e) => await UninstallAsync(card, uninstallBtn);
@@ -1113,6 +1315,29 @@ public sealed partial class WorkshopPage : Page
             // El peso del paquete va al lado del botón Instalar.
             AddWeight(right, card);
             var installBtn = CreateActionButton(I18n.T("Instalar"));
+            var versions = card.Entry.AllVersions();
+            FrameworkElement installSlot = installBtn;
+            if (versions.Count > 1)
+            {
+                // Split button (opción 05): [Instalar] instala la última y el chevron
+                // abre la lista de versiones publicadas para instalar una anterior.
+                var split = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                installBtn.CornerRadius = new CornerRadius(6, 0, 0, 6);
+                split.Children.Add(installBtn);
+                var chevron = new Button
+                {
+                    Content = new FontIcon { Glyph = "\uE70D", FontSize = 11 },
+                    Padding = new Thickness(8, 8, 8, 8),
+                    CornerRadius = new CornerRadius(0, 6, 6, 0),
+                    BorderThickness = new Thickness(0, 1, 1, 1),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Flyout = BuildVersionsFlyout(card, split, installed: false)
+                };
+                ToolTipService.SetToolTip(chevron, I18n.T("Instalar versión"));
+                if (IsInDevelopment(card) && !IsDevBuild()) chevron.IsEnabled = false;
+                split.Children.Add(chevron);
+                installSlot = split;
+            }
             if (!ComponentCatalogService.IsVersionCompatible(card.Entry.MinAppVersion))
             {
                 installBtn.IsEnabled = false;
@@ -1135,9 +1360,9 @@ public sealed partial class WorkshopPage : Page
             }
             else
             {
-                installBtn.Click += async (s, e) => await InstallAsync(card, installBtn);
+                installBtn.Click += async (s, e) => await InstallAsync(card, installSlot);
             }
-            right.Children.Add(installBtn);
+            right.Children.Add(installSlot);
         }
 
         Grid.SetColumn(left, 0);
@@ -1145,6 +1370,173 @@ public sealed partial class WorkshopPage : Page
         Grid.SetColumn(right, 1);
         footer.Children.Add(right);
         return footer;
+    }
+
+    /// <summary>
+    /// Botón chico con chevron para cambiar la versión de un componente ya instalado.
+    /// La versión instalada ya se ve en el texto "Instalado · vX.Y.Z" del pie.
+    /// </summary>
+    private Button BuildVersionsChevron(CardModel card, bool installed)
+    {
+        var chevron = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE70D", FontSize = 11 },
+            Padding = new Thickness(8, 8, 8, 8),
+            CornerRadius = new CornerRadius(6),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        // El ancla para el estado de descarga es el propio botón.
+        chevron.Flyout = BuildVersionsFlyout(card, chevron, installed);
+        ToolTipService.SetToolTip(chevron, I18n.T("Cambiar versión"));
+        return chevron;
+    }
+
+    /// <summary>True si la versión indicada está marcada como estable en el catálogo.</summary>
+    private static bool IsStableVersion(ComponentCatalogEntry? entry, string version)
+        => entry != null && entry.AllVersions().Any(v =>
+            v.Stable && string.Equals(v.Version, version, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Badge verde "Estable" que confirma que esa versión fue probada y funciona.</summary>
+    private static Border BuildStableBadge() => new()
+    {
+        Background = ThemeBrushes.Get("SuccessTintBrush"),
+        CornerRadius = new CornerRadius(999),
+        Padding = new Thickness(6, 2, 6, 2),
+        VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock
+        {
+            Text = I18n.T("Estable").ToUpperInvariant(),
+            FontSize = 9,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            CharacterSpacing = 40,
+            Foreground = Feedback.SuccessBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        }
+    };
+
+    /// <summary>
+    /// Desplegable de versiones con el estilo visual de la opción 05: panel oscuro de
+    /// 232 px con título, versión a la izquierda y meta (Última / Instalada / peso) a la
+    /// derecha. La versión marcada como estable lleva la badge verde "Estable".
+    /// </summary>
+    private Flyout BuildVersionsFlyout(CardModel card, FrameworkElement anchor, bool installed)
+    {
+        var secondary = ThemeBrushes.Get("SecondaryTextBrush");
+        var primary = ThemeBrushes.Get("PrimaryTextBrush");
+        var accentBrush = ThemeBrushes.Get("AccentBrush");
+        var accentColor = accentBrush.Color;
+
+        var list = new StackPanel { Spacing = 0 };
+        list.Children.Add(new TextBlock
+        {
+            Text = I18n.T(installed ? "Cambiar versión" : "Instalar versión").ToUpperInvariant(),
+            FontSize = 10,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            CharacterSpacing = 50,
+            Foreground = secondary,
+            Margin = new Thickness(9, 6, 9, 4)
+        });
+
+        var flyout = new Flyout();
+        var entry = card.Entry;
+        string installedVersion = card.Installed?.Version ?? "";
+        if (entry != null)
+        {
+            foreach (var v in entry.AllVersions())
+            {
+                bool isLatest = string.Equals(v.Version, entry.Version, StringComparison.OrdinalIgnoreCase);
+                bool isInstalledHere = installed && string.Equals(v.Version, installedVersion, StringComparison.OrdinalIgnoreCase);
+                bool compatible = ComponentCatalogService.IsVersionCompatible(v.MinAppVersion);
+
+                var left = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 6,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                left.Children.Add(new TextBlock
+                {
+                    Text = $"v{v.Version}",
+                    FontSize = 12.5,
+                    FontWeight = isInstalledHere ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+                    Foreground = isInstalledHere ? accentBrush : primary,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                if (v.Stable) left.Children.Add(BuildStableBadge());
+
+                string metaText = isInstalledHere
+                    ? I18n.T("Instalada")
+                    : isLatest
+                        ? I18n.T("Última")
+                        : v.SizeBytes > 0 ? I18n.T("{0} KB", Math.Max(1, (int)Math.Round(v.SizeBytes / 1024.0))) : "";
+                if (!compatible) metaText = I18n.T("Requiere WinForge {0} o superior", v.MinAppVersion);
+
+                var right = new TextBlock
+                {
+                    Text = metaText,
+                    FontSize = 10.5,
+                    Foreground = isInstalledHere ? accentBrush : secondary,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(12, 0, 0, 0),
+                    MaxWidth = 120,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+
+                var grid = new Grid();
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                Grid.SetColumn(left, 0);
+                Grid.SetColumn(right, 1);
+                grid.Children.Add(left);
+                grid.Children.Add(right);
+
+                var row = new Button
+                {
+                    Content = grid,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Background = isInstalledHere
+                        ? new SolidColorBrush(Windows.UI.Color.FromArgb(28, accentColor.R, accentColor.G, accentColor.B))
+                        : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(9, 7, 9, 7),
+                    CornerRadius = new CornerRadius(5),
+                    IsEnabled = compatible && !isInstalledHere
+                };
+                var chosen = v;
+                row.Click += async (_, _) =>
+                {
+                    flyout.Hide();
+                    await InstallAsync(card, anchor, chosen);
+                };
+                list.Children.Add(row);
+            }
+        }
+
+        var panel = new Border
+        {
+            Width = 232,
+            Background = ThemeBrushes.Get("CardBackgroundFillColorSecondaryBrush"),
+            BorderBrush = ThemeBrushes.Get("CardBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(5),
+            Child = list
+        };
+
+        // El Flyout por defecto trae su propio fondo/borde/padding: se anula para que
+        // el panel de arriba sea el que se ve, igual que en la vista previa 05.
+        var presenterStyle = new Style(typeof(FlyoutPresenter));
+        presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        presenterStyle.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(Microsoft.UI.Colors.Transparent)));
+        presenterStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        presenterStyle.Setters.Add(new Setter(Control.MinWidthProperty, 0d));
+        presenterStyle.Setters.Add(new Setter(Control.MaxWidthProperty, double.PositiveInfinity));
+
+        flyout.Content = panel;
+        flyout.FlyoutPresenterStyle = presenterStyle;
+        flyout.Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight;
+        return flyout;
     }
 
     private static Button CreateActionButton(string text) => new()
@@ -1179,7 +1571,7 @@ public sealed partial class WorkshopPage : Page
     // Instalar / desinstalar
     // =====================================================================
 
-    private async Task InstallAsync(CardModel card, Button button)
+    private async Task InstallAsync(CardModel card, FrameworkElement anchor, ComponentVersion? version = null)
     {
         var entry = card.Entry;
         if (entry == null)
@@ -1192,8 +1584,8 @@ public sealed partial class WorkshopPage : Page
         // El Workshop NO instala drivers: cada componente explica su dependencia en su
         // propia puerta y el driver se administra (e instala) desde Configuración →
         // Drivers, que es el único lugar que puede reiniciar la app sin cortar nada.
-        var owner = button.Parent as Panel;
-        button.IsEnabled = false;
+        var owner = anchor.Parent as Panel;
+        if (anchor is Control anchorControl) anchorControl.IsEnabled = false;
 
         // Estado de progreso dentro de la card: porcentaje de descarga + barra fina.
         var progressText = new TextBlock
@@ -1216,11 +1608,18 @@ public sealed partial class WorkshopPage : Page
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed
         };
-        var busy = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        // Mismo alto que el botón que reemplaza: si el pie se achica, el alto de la card
+        // cambia y toda la grilla salta al empezar la descarga.
+        double slotHeight = anchor.ActualHeight > 0 ? anchor.ActualHeight : 32;
+        var busy = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
+            MinHeight = slotHeight
+        };
         busy.Children.Add(progressText);
         busy.Children.Add(bar);
 
-        int actionsIndex = owner == null ? -1 : owner.Children.IndexOf(button);
+        int actionsIndex = owner == null ? -1 : owner.Children.IndexOf(anchor);
         if (owner != null && actionsIndex >= 0)
             owner.Children[actionsIndex] = busy;
 
@@ -1246,10 +1645,10 @@ public sealed partial class WorkshopPage : Page
             }
         });
 
-        var outcome = await _catalogService.InstallAsync(entry, progress, _installCts.Token);
+        var outcome = await _catalogService.InstallAsync(entry, progress, _installCts.Token, version);
 
         if (owner != null && actionsIndex >= 0)
-            owner.Children[actionsIndex] = button;
+            owner.Children[actionsIndex] = anchor;
 
         if (outcome.Success && outcome.Component != null)
         {
@@ -1260,7 +1659,7 @@ public sealed partial class WorkshopPage : Page
             Feedback.Error(StatusText, I18n.T(outcome.Error ?? "No se pudo instalar el componente."));
         }
 
-        button.IsEnabled = true;
+        if (anchor is Control anchorControl2) anchorControl2.IsEnabled = true;
         RebuildSections();
     }
 

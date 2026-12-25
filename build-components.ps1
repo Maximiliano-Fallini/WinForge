@@ -140,6 +140,23 @@ if ($previous) {
         }
     }
 }
+# Historial de versiones (bloque "versions" de components.json): la versión nueva va
+# al frente, se saca la repetida y se conservan las últimas 5. Es la lista que usa el
+# desplegable de versiones del Workshop para instalar una versión anterior.
+$newVersion = [pscustomobject]@{
+    version       = $Version
+    url           = $entry.url
+    sha256        = $hash
+    sizeBytes     = $size
+    minAppVersion = $MinAppVersion
+    stable        = $false
+}
+$oldVersions = @()
+if ($previous -and $previous.PSObject.Properties['versions'] -and $previous.versions) {
+    $oldVersions = @($previous.versions | Where-Object { $_.version -ne $Version })
+}
+$mergedVersions = @(@($newVersion) + $oldVersions | Select-Object -First 5)
+$entry | Add-Member -NotePropertyName versions -NotePropertyValue $mergedVersions -Force
 
 $components = @($catalog.components | Where-Object { $_.id -ne $Component }) + @($entry)
 $catalog | Add-Member -NotePropertyName components -NotePropertyValue $components -Force

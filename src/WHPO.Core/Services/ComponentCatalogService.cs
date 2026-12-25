@@ -4,7 +4,9 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
@@ -88,8 +90,78 @@ public sealed class ComponentCatalogService
     {
         _settings = settings;
         _logging = logging;
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        // Descompresión automática: el catálogo viaja comprimido (gzip) desde GitHub y pesa
+        // menos de la mitad; el JSON se lee igual. La conexión usa ConnectAsync para no
+        // quedar esperando ~10 s cuando la red anuncia IPv6 pero no tiene salida IPv6.
+        _http = new HttpClient(new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            ConnectCallback = ConnectAsync,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+        })
+        {
+            Timeout = TimeSpan.FromSeconds(30)
+        };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("WinForge-Workshop/1.0");
+    }
+
+    private static readonly TimeSpan ConnectAttemptTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Conecta el socket priorizando IPv4. En algunas redes Windows anuncia IPv6 pero no
+    /// hay ruta real: si se intenta IPv6 primero, la descarga tarda ~10 s en empezar hasta
+    /// caer a IPv4. Se prueba cada dirección con un tope corto y se pasa a la siguiente.
+    /// </summary>
+    private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken ct)
+    {
+        var host = context.DnsEndPoint.Host;
+        var port = context.DnsEndPoint.Port;
+        IPAddress[] addresses;
+        if (IPAddress.TryParse(host, out var literal))
+        {
+            addresses = new[] { literal };
+        }
+        else
+        {
+            addresses = await Dns.GetHostAddressesAsync(host, ct).ConfigureAwait(false);
+        }
+
+        var ordered = addresses
+            .Where(a => a.AddressFamily == AddressFamily.InterNetwork)
+            .Concat(addresses.Where(a => a.AddressFamily == AddressFamily.InterNetworkV6))
+            .ToArray();
+        if (ordered.Length == 0)
+            throw new HttpRequestException($"No se pudo resolver el host '{host}'.");
+
+        Exception? lastError = null;
+        foreach (var address in ordered)
+        {
+            ct.ThrowIfCancellationRequested();
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
+            {
+                NoDelay = true
+            };
+            try
+            {
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                attempt.CancelAfter(ConnectAttemptTimeout);
+                await socket.ConnectAsync(new IPEndPoint(address, port), attempt.Token).ConfigureAwait(false);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                socket.Dispose();
+                lastError = new TimeoutException($"Tiempo de conexión agotado con {address}.");
+            }
+            catch (Exception ex)
+            {
+                socket.Dispose();
+                lastError = ex;
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        throw lastError ?? new HttpRequestException($"No se pudo conectar con '{host}'.");
     }
 
     // =====================================================================
@@ -137,14 +209,16 @@ public sealed class ComponentCatalogService
     {
         try
         {
-            var json = await GetStringAsync(CatalogUrl, ct);
+            // ConfigureAwait(false): el parseo del JSON y la escritura de la copia local corren
+            // en un hilo de trabajo; la UI solo recibe el resultado final.
+            var json = await GetStringAsync(CatalogUrl, ct).ConfigureAwait(false);
             var catalog = JsonSerializer.Deserialize<ComponentCatalog>(json, _json);
             if (catalog == null) throw new InvalidDataException("components.json vacío o inválido.");
             DropRetiredComponents(catalog);
             try
             {
                 Directory.CreateDirectory(RootDir);
-                await File.WriteAllTextAsync(CachePath, json, ct);
+                await File.WriteAllTextAsync(CachePath, json, ct).ConfigureAwait(false);
             }
             catch (Exception ex) { _logging.LogWarning($"Workshop: no se pudo cachear el catálogo: {ex.Message}"); }
             return new CatalogFetchResult { Catalog = catalog };
@@ -157,7 +231,7 @@ public sealed class ComponentCatalogService
             {
                 if (File.Exists(CachePath))
                 {
-                    var cached = JsonSerializer.Deserialize<ComponentCatalog>(await File.ReadAllTextAsync(CachePath, ct), _json);
+                    var cached = JsonSerializer.Deserialize<ComponentCatalog>(await File.ReadAllTextAsync(CachePath, ct).ConfigureAwait(false), _json);
                     var cachedAt = File.GetLastWriteTime(CachePath);
                     if (cached != null)
                     {
@@ -362,6 +436,50 @@ public sealed class ComponentCatalogService
     }
 
     // =====================================================================
+    // Actualización de componentes instalados
+    // =====================================================================
+
+    /// <summary>
+    /// Busca versiones nuevas en el catálogo y actualiza los componentes YA instalados.
+    /// Cada actualización se valida igual que una instalación (SHA-256, extracción atómica,
+    /// compatibilidad con la app). El registro de modules.json queda apuntando a la versión
+    /// nueva, así el próximo arranque carga el componente actualizado.
+    /// Se llama desde el botón "Actualizar" de la app, antes de lanzar el instalador.
+    /// Devuelve true si el catálogo se pudo leer de la red (aunque no hubiera nada para
+    /// actualizar); false si se usó la copia cacheada o no hubo conexión.
+    /// </summary>
+    public async Task<bool> UpdateInstalledComponentsAsync(CancellationToken ct = default)
+    {
+        var installed = GetInstalled();
+        if (installed.Count == 0) return true;
+
+        var fetch = await FetchCatalogAsync(ct).ConfigureAwait(false);
+        var catalog = fetch.Catalog;
+        if (catalog == null || fetch.FromCache) return false;
+
+        foreach (var record in installed)
+        {
+            try
+            {
+                var entry = catalog.Components.FirstOrDefault(c => string.Equals(c.Id, record.Id, StringComparison.OrdinalIgnoreCase));
+                if (entry == null || string.IsNullOrWhiteSpace(entry.Url)) continue;
+                if (CompareVersions(entry.Version, record.Version) <= 0) continue;
+                if (!IsVersionCompatible(entry.MinAppVersion)) continue;
+
+                _logging.LogInfo($"Workshop: actualización automática de '{entry.Id}': v{record.Version} → v{entry.Version}.");
+                var outcome = await InstallAsync(entry, null, ct).ConfigureAwait(false);
+                if (outcome.Success)
+                    _logging.LogInfo($"Workshop: componente actualizado: {entry.Id} v{entry.Version}.");
+                else
+                    _logging.LogWarning($"Workshop: no se pudo actualizar '{entry.Id}': {outcome.Error}");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { _logging.LogWarning($"Workshop: error actualizando '{record.Id}': {ex.Message}"); }
+        }
+        return true;
+    }
+
+    // =====================================================================
     // Instalación / desinstalación
     // =====================================================================
 
@@ -369,8 +487,14 @@ public sealed class ComponentCatalogService
     /// Descarga e instala el componente del catálogo. Reporta progreso (etapa +
     /// porcentaje). Al terminar, el componente queda registrado en modules.json.
     /// </summary>
-    public async Task<InstallOutcome> InstallAsync(ComponentCatalogEntry entry, IProgress<ComponentProgress>? progress, CancellationToken ct = default)
+    /// <param name="version">
+    /// Versión concreta a instalar (para elegir una anterior desde el desplegable del
+    /// Workshop). Null = la versión actual de la entrada del catálogo.
+    /// </param>
+    public async Task<InstallOutcome> InstallAsync(ComponentCatalogEntry entry, IProgress<ComponentProgress>? progress, CancellationToken ct = default, ComponentVersion? version = null)
     {
+        var target = version != null ? entry.WithVersion(version) : entry;
+        entry = target;
         if (string.IsNullOrWhiteSpace(entry.Url))
             return new InstallOutcome { Success = false, Error = "La entrada del catálogo no tiene URL de descarga." };
         if (!IsVersionCompatible(entry.MinAppVersion))
@@ -422,9 +546,20 @@ public sealed class ComponentCatalogService
 
             // 5) Persistir en modules.json (reemplaza si ya estaba).
             var all = GetInstalled();
+            var previous = all.FirstOrDefault(r => string.Equals(r.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
             all.RemoveAll(r => string.Equals(r.Id, entry.Id, StringComparison.OrdinalIgnoreCase));
             all.Add(record);
             SaveInstalled(all);
+
+            // Si se cambió de versión, la carpeta anterior queda cargada en memoria: se
+            // renombra a *.uninstalled-* y el arranque siguiente la borra (igual que
+            // Desinstalar).
+            if (previous != null && !string.Equals(previous.Path, destDir, StringComparison.OrdinalIgnoreCase)
+                && Directory.Exists(previous.Path))
+            {
+                try { Directory.Move(previous.Path, previous.Path + ".uninstalled-" + DateTime.UtcNow.Ticks); }
+                catch (Exception ex) { _logging.LogWarning($"Workshop: no se pudo renombrar la versión anterior de '{entry.Id}': {ex.Message}"); }
+            }
 
             _logging.LogInfo($"Workshop: componente instalado: {entry.Id} v{entry.Version} ({actualHash[..12]}…).");
             progress?.Report(new ComponentProgress(ComponentStage.Done, 100));
@@ -488,18 +623,18 @@ public sealed class ComponentCatalogService
 
     private async Task DownloadToFileAsync(string url, string destPath, long expectedSize, IProgress<ComponentProgress>? progress, CancellationToken ct)
     {
-        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
-        await using var src = await resp.Content.ReadAsStreamAsync(ct);
+        await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         await using var dst = File.Create(destPath);
         var buffer = new byte[64 * 1024];
         long total = expectedSize > 0 ? expectedSize : resp.Content.Headers.ContentLength ?? 0;
         long read = 0;
         int lastReported = -1;
         int n;
-        while ((n = await src.ReadAsync(buffer, ct)) > 0)
+        while ((n = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
         {
-            await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+            await dst.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
             read += n;
             if (total > 0)
             {
@@ -523,9 +658,9 @@ public sealed class ComponentCatalogService
 
     private async Task<string> GetStringAsync(string url, CancellationToken ct)
     {
-        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
-        return await resp.Content.ReadAsStringAsync(ct);
+        return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>

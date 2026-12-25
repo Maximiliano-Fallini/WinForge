@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 
 namespace WHPO.Core.Components;
@@ -101,6 +102,56 @@ public sealed class ComponentCatalogEntry
     public Dictionary<string, ComponentLocalizedText> I18n { get; set; } = new();
 
     /// <summary>
+    /// Versiones publicadas de este componente (bloque "versions" de components.json):
+    /// la actual y las anteriores que siguen disponibles en la Release. Vacío en
+    /// catálogos viejos: en ese caso la única versión elegible es la actual.
+    /// </summary>
+    public List<ComponentVersion> Versions { get; set; } = new();
+
+    /// <summary>
+    /// Lista de versiones elegibles, de la más nueva a la más vieja. Si "versions" no
+    /// trae la versión actual, se agrega a partir de los campos de la entrada (así una
+    /// entrada vieja del catálogo sigue funcionando).
+    /// </summary>
+    public List<ComponentVersion> AllVersions()
+    {
+        var list = (Versions ?? new List<ComponentVersion>())
+            .Where(v => v != null && !string.IsNullOrWhiteSpace(v.Version) && !string.IsNullOrWhiteSpace(v.Url))
+            .ToList();
+        var current = list.FirstOrDefault(v => string.Equals(v.Version, Version, StringComparison.OrdinalIgnoreCase));
+        if (current == null)
+        {
+            current = new ComponentVersion
+            {
+                Version = Version, Url = Url, Sha256 = Sha256, SizeBytes = SizeBytes, MinAppVersion = MinAppVersion
+            };
+            list.Insert(0, current);
+        }
+        else
+        {
+            // La versión actual manda sobre la lista: url/SHA/tamaño siempre al día.
+            current.Url = Url;
+            current.Sha256 = Sha256;
+            current.SizeBytes = SizeBytes;
+            current.MinAppVersion = MinAppVersion;
+        }
+        // Orden: la actual primero y después de mayor a menor versión.
+        return list
+            .OrderByDescending(v => string.Equals(v.Version, Version, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(v => v.Version, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>Copia la entrada apuntando a una versión concreta (para instalar una anterior).</summary>
+    public ComponentCatalogEntry WithVersion(ComponentVersion version) => new()
+    {
+        Id = Id, Name = Name, Description = Description, Icon = Icon, Category = Category,
+        Version = version.Version, MinAppVersion = version.MinAppVersion, Url = version.Url,
+        Sha256 = version.Sha256, SizeBytes = version.SizeBytes,
+        InDevelopment = InDevelopment, IsNew = false, I18n = I18n, Versions = Versions
+    };
+
+    /// <summary>
     /// Pares (idioma, texto fuente en español, traducción) de esta entrada, para que
     /// el motor de traducciones los registre igual que cualquier otro texto.
     /// </summary>
@@ -126,6 +177,24 @@ public sealed class ComponentCatalogEntry
             }
         }
     }
+}
+
+/// <summary>
+/// Una versión publicada de un componente: el asset zip de la Release con su hash.
+/// Bloque "versions" de components.json.
+/// </summary>
+public sealed class ComponentVersion
+{
+    public string Version { get; set; } = "";
+    public string Url { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public long SizeBytes { get; set; }
+    public string MinAppVersion { get; set; } = "";
+    /// <summary>
+    /// Versión confirmada como estable por el autor ("stable": true en components.json):
+    /// el Workshop muestra la badge "Estable" al lado de esa versión.
+    /// </summary>
+    public bool Stable { get; set; }
 }
 
 /// <summary>

@@ -11,7 +11,17 @@
                            "sha256":  "13c55bd6d083cea81d3c26ba37201c3f23e365f6cafa536c08fa0940d888a12b",
                            "sizeBytes":  52829,
                            "name":  "Resolución del Temporizador",
-                           "description":  "Ajuste de latencia: habilita la regla de Windows GlobalTimerResolutionRequest para reducir la latencia de entrada (input lag)."
+                           "description":  "Ajuste de latencia: habilita la regla de Windows GlobalTimerResolutionRequest para reducir la latencia de entrada (input lag).",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.0.zip",
+                                                "sha256":  "13c55bd6d083cea81d3c26ba37201c3f23e365f6cafa536c08fa0940d888a12b",
+                                                "sizeBytes":  52829,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "teclado",
@@ -23,7 +33,17 @@
                            "sha256":  "9d4b88b03ad41dda9c5e3c40a8bc035352dd3acb20b2acc8c8f4f92916e2ea02",
                            "sizeBytes":  49001,
                            "name":  "Filtro de teclas",
-                           "description":  "Repetición del teclado en milisegundos y filtro de pulsaciones (FilterKeys)."
+                           "description":  "Repetición del teclado en milisegundos y filtro de pulsaciones (FilterKeys).",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/teclado-1.0.0.zip",
+                                                "sha256":  "9d4b88b03ad41dda9c5e3c40a8bc035352dd3acb20b2acc8c8f4f92916e2ea02",
+                                                "sizeBytes":  49001,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "autoclicker",
@@ -35,7 +55,17 @@
                            "sha256":  "6fbacb2105e2f1314a4824faa4ff70d9fb173f98fcfe8c7cf944468dae0aa06c",
                            "sizeBytes":  52228,
                            "name":  "Autoclicker",
-                           "description":  "Clics automáticos configurables con hotkey global."
+                           "description":  "Clics automáticos configurables con hotkey global.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/autoclicker-1.0.0.zip",
+                                                "sha256":  "6fbacb2105e2f1314a4824faa4ff70d9fb173f98fcfe8c7cf944468dae0aa06c",
+                                                "sizeBytes":  52228,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "memoria",
@@ -47,7 +77,17 @@
                            "minAppVersion":  "",
                            "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
                            "sha256":  "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
-                           "sizeBytes":  54955
+                           "sizeBytes":  54955,
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
+                                                "sha256":  "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
+                                                "sizeBytes":  54955,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "sensores",
@@ -59,7 +99,17 @@
                            "minAppVersion":  "",
                            "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.0.zip",
                            "sha256":  "1b92ac7b1351f84f7de6f124a9bc422ed793b26ce22410f5970a6123bb6726ba",
-                           "sizeBytes":  56151
+                           "sizeBytes":  56151,
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.0.zip",
+                                                "sha256":  "1b92ac7b1351f84f7de6f124a9bc422ed793b26ce22410f5970a6123bb6726ba",
+                                                "sizeBytes":  56151,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "estabilidad",
@@ -71,7 +121,17 @@
                            "minAppVersion":  "",
                            "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/estabilidad-1.0.0.zip",
                            "sha256":  "9ec5cc600c291b1be3991a1150180d0fb82b77554aa3eb1e6daf694e052fe18a",
-                           "sizeBytes":  57835
+                           "sizeBytes":  57835,
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/estabilidad-1.0.0.zip",
+                                                "sha256":  "9ec5cc600c291b1be3991a1150180d0fb82b77554aa3eb1e6daf694e052fe18a",
+                                                "sizeBytes":  57835,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "ventiladores",
@@ -83,7 +143,17 @@
                            "minAppVersion":  "",
                            "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
                            "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
-                           "sizeBytes":  78669
+                           "sizeBytes":  78669,
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
+                                                "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
+                                                "sizeBytes":  78669,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "overlay",
@@ -96,7 +166,17 @@
                            "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.0.zip",
                            "sha256":  "3add61b171a84a3f7962e247d05a6df11e13f82e713e7ee2d7b80cc4cee82954",
                            "sizeBytes":  97546,
-                           "inDevelopment":  true
+                           "inDevelopment":  true,
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.0.zip",
+                                                "sha256":  "3add61b171a84a3f7962e247d05a6df11e13f82e713e7ee2d7b80cc4cee82954",
+                                                "sizeBytes":  97546,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "procesosvivos",
@@ -108,7 +188,33 @@
                            "minAppVersion":  "",
                            "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.2.zip",
                            "sha256":  "1e131252e6b34486b09bb65d6e3b15973c736820899b8ccd8c217243de3d176c",
-                           "sizeBytes":  93770
+                           "sizeBytes":  93770,
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.2.zip",
+                                                "sha256":  "1e131252e6b34486b09bb65d6e3b15973c736820899b8ccd8c217243de3d176c",
+                                                "sizeBytes":  93770,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.1.zip",
+                                                "sha256":  "9680d3e2353e523d8d9c73eeb3f929599c1d9771d6f037b4b71f6360623ce1d1",
+                                                "sizeBytes":  92169,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.0.zip",
+                                                "sha256":  "3e315a405571b80a8e6e66724b2668ac9eae4fde07d975901bfe4a6da3f3fd6e",
+                                                "sizeBytes":  91101,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "overclockusb",
@@ -120,7 +226,33 @@
                            "minAppVersion":  "",
                            "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overclockusb-1.0.4.zip",
                            "sha256":  "0eaf4cb0b74c5a435885923b8d7ee19c6c771735798f2035843cbbebe5172341",
-                           "sizeBytes":  79851
+                           "sizeBytes":  79851,
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.4",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overclockusb-1.0.4.zip",
+                                                "sha256":  "0eaf4cb0b74c5a435885923b8d7ee19c6c771735798f2035843cbbebe5172341",
+                                                "sizeBytes":  79851,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overclockusb-1.0.2.zip",
+                                                "sha256":  "1c2baaa07d69c5cd357a692544a9a5fdbc67fa89f63d87f7558d099a7d6e0849",
+                                                "sizeBytes":  80174,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overclockusb-1.0.0.zip",
+                                                "sha256":  "b51a36ff53acefa92fef5eb35c39889d7d830f68640e3fe4e3c6874a90093b14",
+                                                "sizeBytes":  80191,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "benchmark",
@@ -1321,7 +1453,49 @@
                                                       "description":  "Cenas 3D próprias para medir a placa gráfica e o sistema, com métricas ao vivo e um relatório comparável (sem pontuação)."
                                                   }
                                     },
-                           "isNew":  true
+                           "isNew":  true,
+                           "versions":  [
+                                            {
+                                                "version":  "0.1.38",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.38.zip",
+                                                "sha256":  "8fb86260e4236a31a8d216b688f6c812f38a1195bccc4b5f0813808d5f7c9d98",
+                                                "sizeBytes":  1790840,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "0.1.37",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.37.zip",
+                                                "sha256":  "abe4bf605b24830cca1f868b552dc8eb29b755e71614a2777da6854d8975a53f",
+                                                "sizeBytes":  1790816,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "0.1.36",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.36.zip",
+                                                "sha256":  "e07bbdbc46626791331a3289af986a6f2fec8be920c3f3e248f926bea5bb3ae5",
+                                                "sizeBytes":  1790493,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "0.1.35",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.35.zip",
+                                                "sha256":  "f8863d916342e15fbe77ef937c615627713a1b4c8085366588f0ab381a4de5f5",
+                                                "sizeBytes":  1790454,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "0.1.34",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.34.zip",
+                                                "sha256":  "913f51112991750c5486a495f9a906f549c2f24ce1187fa34f4900e9dcbdbbc4",
+                                                "sizeBytes":  1790018,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        },
                        {
                            "id":  "macros",
@@ -1359,7 +1533,49 @@
                                                                       "{0} macros guardadas":  "{0} macros enregistrées"
                                                                   }
                                                   }
-                                    }
+                                    },
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.4",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.4.zip",
+                                                "sha256":  "b19abcfe229fa8e389ed1d1464748a25dee8dc2656cc7c49f5e1032f8e8129cb",
+                                                "sizeBytes":  60047,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.3",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.3.zip",
+                                                "sha256":  "723c98973fec10a7d2f12e7e1e7f31c6a0db213b713239c4476c8a2b9cf0c134",
+                                                "sizeBytes":  60033,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.2.zip",
+                                                "sha256":  "d9a74902dbda9faba9e0f01eb665228e5e8cce97789fd55a182714570df685c1",
+                                                "sizeBytes":  60124,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.1.zip",
+                                                "sha256":  "8edd9082db67e4a1974e2c7bcb93d88bf121b36ed2fa9fc77a22c0065c5ed2e4",
+                                                "sizeBytes":  59826,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.0.zip",
+                                                "sha256":  "b4813093b6eb811730569e262e3eaf3e069a941475e429ce56fcdfe73aa1be20",
+                                                "sizeBytes":  58431,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
                        }
                    ]
 }
