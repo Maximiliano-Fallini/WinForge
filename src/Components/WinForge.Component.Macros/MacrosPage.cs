@@ -41,8 +41,6 @@ internal sealed class MacrosPage : Page
     // Encabezado
     private readonly ToggleSwitch _enabledToggle;
     private readonly TextBlock _disabledHint;
-    private readonly Border _stateDot;
-    private readonly TextBlock _stateText;
     // Atajo global para activar/desactivar las macros, al lado del interruptor.
     private readonly Button _toggleHotkeyButton;
     private readonly Button _toggleHotkeyClear;
@@ -120,7 +118,7 @@ internal sealed class MacrosPage : Page
         }
         TextBlock Hint(string text) => new() { Text = Bridge.T(text), FontSize = 12, Foreground = _secondary, TextWrapping = TextWrapping.Wrap };
 
-        // ===== Encabezado (estilo 05): título + interruptor + Crear macro =====
+        // ===== Encabezado (estilo 05): título + Crear macro =====
         var title = new TextBlock
         {
             Text = Bridge.T("Macros"), FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
@@ -133,7 +131,6 @@ internal sealed class MacrosPage : Page
         };
         _newButton = MakeButton("Crear macro", accent: true);
         var headActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        headActions.Children.Add(_enabledToggle);
         headActions.Children.Add(_newButton);
         var headRow = new Grid { ColumnSpacing = 16 };
         headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -142,20 +139,9 @@ internal sealed class MacrosPage : Page
         Grid.SetColumn(headActions, 1);
         headRow.Children.Add(headActions);
 
-        // ===== Barra de activación: estado + atajo para activar o desactivar =====
-        _stateDot = new Border
-        {
-            Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = _success,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        _stateText = new TextBlock
-        {
-            Text = Bridge.T("Activado"), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = _success, VerticalAlignment = VerticalAlignment.Center
-        };
-        var stateLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        stateLeft.Children.Add(_stateDot);
-        stateLeft.Children.Add(_stateText);
+        // ===== Barra de activación: el interruptor de macros + el atajo global =====
+        var stateLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        stateLeft.Children.Add(_enabledToggle);
         stateLeft.Children.Add(new TextBlock
         {
             Text = Bridge.T("Atajo para activar o desactivar"), FontSize = 12, Foreground = _secondary,
@@ -514,9 +500,6 @@ internal sealed class MacrosPage : Page
         }
         _listSection.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         _disabledHint.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        _stateText.Text = Bridge.T(on ? "Activado" : "Desactivado");
-        _stateText.Foreground = on ? _success : _secondary;
-        _stateDot.Background = on ? _success : _secondary;
         UpdateNewMacroButton();
     }
 
