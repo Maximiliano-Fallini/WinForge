@@ -118,7 +118,7 @@ internal static class SceneShaders
             float4 StyleCloudShape;   // x/y = peso de forma y detalle, z/w = umbral y contraste
             float4 StyleCloudLight;   // x = peso de fase, y = sesgo, z = peso del ambiente, w = absorción
             float4 StyleCloudNoise;   // x/y/z = escala del ruido, del detalle y vertical del detalle
-            float4 StyleMisc;         // x = nubes en el reflejo, y = campo de altura del terreno, z = oclusión ambiental activa
+            float4 StyleMisc;         // x = nubes en el reflejo, y = fuerza de la viñeta (post), z = oclusión ambiental activa
             float4 StyleGroundTint;   // rgb = tinte del material de roca, w = fuerza
 
             // =================================================================
@@ -191,17 +191,26 @@ internal static class SceneShaders
         SamplerState DetailSampler : register(s0);
 
         // ---- Texturas de MATERIAL (ver Scenes.MaterialAtlas) ----
-        // TODOS los materiales de la escena en UN arreglo de texturas: tres rebanadas por material
-        // (albedo, normales y ARM) y la ranura del material viaja por instancia. Se ata una vez por
-        // frame —igual que el atlas de detalle— y el material es un índice: así una escena con doce
-        // materiales no cuesta doce ataduras por dibujo ni un descriptor por material y por frame en
-        // Vulkan, que es exactamente lo que haría una textura por material.
+        // TODOS los materiales de la escena en DOS arreglos de texturas: MaterialMaps (RGBA8, dos
+        // rebanadas por material: albedo y ARM) y NormalMaps (BC5, una rebanada por material). La
+        // ranura del material viaja por instancia. Se atan una vez por frame —igual que el atlas de
+        // detalle— y el material es un índice: así una escena con doce materiales no cuesta doce
+        // ataduras por dibujo ni un descriptor por material y por frame en Vulkan, que es exactamente
+        // lo que haría una textura por material.
         //
         // t4/s1 y no t2/s2: en Vulkan el número de registro se corre con -fvk-t-shift/-fvk-s-shift y
         // los bindings 0..4 ya están tomados (cbuffer, detalle, franja, sampler del detalle); con t4
         // la imagen cae en el binding 6 y con s1 el sampler en el 5.
         Texture2DArray MaterialMaps : register(t4);
         SamplerState MaterialSampler : register(s1);
+
+        // ---- Mapas de NORMALES en BC5 (RG, sin la Z) ----
+        // Una rebanada por material (la misma ranura que MaterialMaps) y el mismo sampler. BC5 guarda
+        // solo U y V en dos bloques BC4 por bloque de 4×4 (1 byte por téxel, la mitad que RGBA8) y la
+        // Z se reconstruye acá: es lo que hacen los juegos con sus mapas de normales.
+        // t7 y no t5: en Vulkan t5 cae en el binding 7, que ya es el sampler de sombras (s3), y el
+        // layout no admite dos tipos en un binding. t7 cae en el 9, libre.
+        Texture2DArray NormalMaps : register(t7);
 
         // ---- Shadow map (ver README-SOMBRAS.md) ----
         // La profundidad de la escena vista DESDE EL SOL (1 cascada, 2048² fijo), más un sampler de
@@ -569,6 +578,16 @@ internal static class SceneShaders
             // El back buffer es UNORM (no sRGB): la transferencia la hace el shader.
             return pow(color, 1.0 / 2.2);
         }
+
+        // Post de pantalla: VIÑETA. Oscurece las esquinas sin tocar el centro, con la posición
+        // normalizada del píxel (NDC, de -1 a 1 en los dos ejes). Se aplica sobre el color YA en
+        // pantalla (después del tonemap), igual en la geometría y en el cielo, así no hay costura
+        // entre el horizonte y el fondo. El panel de métricas no pasa por acá (es UI terminada).
+        float3 Vignette(float3 display, float2 ndc)
+        {
+            float amount = smoothstep(0.55, 1.30, length(ndc)) * StyleMisc.y;
+            return display * (1.0 - saturate(amount));
+        }
         """;
 
     /// <summary>Vertex shader de la geometría: una rama por tipo de malla.</summary>
@@ -591,6 +610,7 @@ internal static class SceneShaders
             float2 Uv            : TEXCOORD3;   // textura del material
             float4 MaterialTint  : TEXCOORD4;   // tinta y escala de UV (ver InstanceData)
             float4 MaterialParams : TEXCOORD5;  // fuerzas del material (ver InstanceData)
+            noperspective float2 Ndc : TEXCOORD6;   // posición de pantalla normalizada (-1..1), para la viñeta
         };
 
         VSOutput VSMain(VSInput input, InstanceData instance)
@@ -658,6 +678,9 @@ internal static class SceneShaders
             }
             VSOutput output;
             output.Position = mul(float4(world, 1.0), ViewProjection);
+            // Posición normalizada de pantalla para la viñeta. Si el vértice queda detrás de la
+            // cámara (w <= 0) se deja en cero: el recorte del triángulo ya no lo dibuja.
+            output.Ndc = output.Position.xy * (output.Position.w > 0.00001 ? 1.0 / output.Position.w : 0.0);
             output.Normal = normal;
             output.WorldPosition = world;
             output.Local = local;
@@ -1145,12 +1168,15 @@ internal static class SceneShaders
             float slot = input.Params.w;
             float2 uv = input.Uv;
 
-            // El albedo se decodifica a mano: el atlas es UN arreglo de texturas para todos los
-            // materiales, así que no puede ser sRGB por rebanada (la normal y el ARM van lineales).
-            float3 albedo = pow(saturate(MaterialMaps.Sample(MaterialSampler, float3(uv, slot)).rgb), 2.2)
+            // El albedo se decodifica a mano: el arreglo RGBA8 es UNO para todos los materiales, así
+            // que no puede ser sRGB por rebanada (el ARM va lineal). El albedo es la rebanada par de
+            // la ranura y el ARM la impar (ver MaterialAtlas.RgbaMapsPerSlot).
+            float rgbaSlice = slot * 2.0;
+            float3 albedo = pow(saturate(MaterialMaps.Sample(MaterialSampler, float3(uv, rgbaSlice)).rgb), 2.2)
                           * input.MaterialTint.rgb;
-            float3 packed = MaterialMaps.Sample(MaterialSampler, float3(uv, slot + 1.0)).rgb;
-            float3 arm = MaterialMaps.Sample(MaterialSampler, float3(uv, slot + 2.0)).rgb;
+            float3 arm = MaterialMaps.Sample(MaterialSampler, float3(uv, rgbaSlice + 1.0)).rgb;
+            // El normal llega en BC5 (U,V): la Z se reconstruye del par, que la normal es unitaria.
+            float2 normalPacked = NormalMaps.Sample(MaterialSampler, float3(uv, slot)).rg;
 
             float3 dpdx = ddx(input.WorldPosition);
             float3 dpdy = ddy(input.WorldPosition);
@@ -1160,7 +1186,8 @@ internal static class SceneShaders
             float3 bitangent = dpdy * duvdx.x - dpdx * duvdy.x;
             float inverse = rsqrt(max(1e-12, max(dot(tangent, tangent), dot(bitangent, bitangent))));
 
-            float3 mapped = packed * 2.0 - 1.0;
+            float2 normalXY = normalPacked * 2.0 - 1.0;
+            float3 mapped = float3(normalXY, sqrt(saturate(1.0 - dot(normalXY, normalXY))));
             mapped.xy *= input.MaterialParams.x;
             n = normalize(mul(float3x3(tangent * inverse, bitangent * inverse, n), mapped));
 
@@ -1189,11 +1216,12 @@ internal static class SceneShaders
             float2 uv = input.Uv;
 
             // Mismo muestreo y mismo marco tangente que ShadeTextured: el material conserva su textura
-            // y su grano debajo del agua.
-            float3 albedo = pow(saturate(MaterialMaps.Sample(MaterialSampler, float3(uv, slot)).rgb), 2.2)
+            // y su grano debajo del agua (albedo y ARM en el arreglo RGBA8, normal en BC5).
+            float rgbaSlice = slot * 2.0;
+            float3 albedo = pow(saturate(MaterialMaps.Sample(MaterialSampler, float3(uv, rgbaSlice)).rgb), 2.2)
                           * input.MaterialTint.rgb;
-            float3 packed = MaterialMaps.Sample(MaterialSampler, float3(uv, slot + 1.0)).rgb;
-            float3 arm = MaterialMaps.Sample(MaterialSampler, float3(uv, slot + 2.0)).rgb;
+            float3 arm = MaterialMaps.Sample(MaterialSampler, float3(uv, rgbaSlice + 1.0)).rgb;
+            float2 normalPacked = NormalMaps.Sample(MaterialSampler, float3(uv, slot)).rg;
 
             float3 dpdx = ddx(input.WorldPosition);
             float3 dpdy = ddy(input.WorldPosition);
@@ -1203,7 +1231,8 @@ internal static class SceneShaders
             float3 bitangent = dpdy * duvdx.x - dpdx * duvdy.x;
             float inverse = rsqrt(max(1e-12, max(dot(tangent, tangent), dot(bitangent, bitangent))));
 
-            float3 mapped = packed * 2.0 - 1.0;
+            float2 normalXY = normalPacked * 2.0 - 1.0;
+            float3 mapped = float3(normalXY, sqrt(saturate(1.0 - dot(normalXY, normalXY))));
             mapped.xy *= input.MaterialParams.x;
             float3 surfaceNormal = normalize(mul(float3x3(tangent * inverse, bitangent * inverse, n), mapped));
 
@@ -1399,7 +1428,7 @@ internal static class SceneShaders
             // El polen se entrega PREMULTIPLICADO y en espacio de PANTALLA: la mezcla ocurre DESPUÉS
             // del tonemap, así que el alfa tiene que multiplicar al color ya convertido. En lineal
             // el borde de la mota cambiaría de brillo al desvanecerse.
-            float3 display = Tonemap(color);
+            float3 display = Vignette(Tonemap(color), input.Ndc);
             return float4(display * alpha, alpha);
         }
         """;
@@ -1512,7 +1541,7 @@ internal static class SceneShaders
             float4 clouds = CloudLayer(CameraPositionWS.xyz, direction);
             sky = CompositeClouds(sky, clouds);
 
-            return float4(Tonemap(sky), 1.0);
+            return float4(Vignette(Tonemap(sky), ndc), 1.0);
         }
         """;
 }

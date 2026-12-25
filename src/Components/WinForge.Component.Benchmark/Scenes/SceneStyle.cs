@@ -84,6 +84,13 @@ public sealed class SceneStyle
     /// <summary>Exposición previa al tonemapping ACES: es la perilla de "hora del día" del cuadro.</summary>
     public float Exposure { get; init; } = 1.15f;
 
+    /// <summary>
+    /// Fuerza de la VIÑETA (post de pantalla): oscurece las esquinas sin tocar el centro. 0 = sin
+    /// viñeta, 0,3 = un oscurecido suave de las esquinas. Es parte del look de la escena, como la
+    /// exposición, y se aplica igual en las cuatro APIs (vive en el shader, no en cada backend).
+    /// </summary>
+    public float Vignette { get; init; } = 0.25f;
+
     // =====================================================================
     // Nubes (capa volumétrica marchada)
     // =====================================================================

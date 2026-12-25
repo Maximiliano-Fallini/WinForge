@@ -152,9 +152,9 @@ public sealed class SceneMesh
     {
         if (material == null) return instances;
 
-        // Primera rebanada del material en el atlas: el shader suma 0, 1 o 2 para albedo, normales
-        // y ARM (ver MaterialAtlas.MapsPerSlot).
-        float slice = (slot >= 0 ? slot : MaterialAtlas.NeutralSlot) * MaterialAtlas.MapsPerSlot;
+        // La ranura del material viaja tal cual (0, 1, 2…): el shader arma con ella la rebanada
+        // RGBA (ranura × 2: albedo y ARM) y la del arreglo BC5 de normales (ranura), ver MaterialAtlas.
+        float slice = slot >= 0 ? slot : MaterialAtlas.NeutralSlot;
         var tint = new Vector4(material.Tint, material.UvScale);
         var parameters = new Vector4(
             material.NormalStrength, material.RoughnessScale, material.MetallicScale, material.EmissiveStrength);

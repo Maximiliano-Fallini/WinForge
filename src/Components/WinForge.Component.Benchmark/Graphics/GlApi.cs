@@ -81,6 +81,8 @@ internal static unsafe class GlApi
     // cualquier contexto del perfil core que la escena pida); el filtro con mips lo necesita el
     // arreglo porque sus mips los genera el CPU (no hay glGenerateMipmap).
     internal const uint GL_TEXTURE_2D_ARRAY = 0x8C1A;
+    /// <summary>GL_COMPRESSED_RG_RGTC2: BC5 en OpenGL (RGTC2 es núcleo desde 3.0; el contexto es 4.3).</summary>
+    internal const uint GL_COMPRESSED_RG_RGTC2 = 0x8DBD;
     internal const uint GL_TEXTURE_WRAP_R = 0x8072;
     internal const uint GL_LINEAR_MIPMAP_LINEAR = 0x2703;
     internal const uint GL_BLEND = 0x0BE2;
@@ -256,8 +258,10 @@ internal static unsafe class GlApi
     internal static delegate* unmanaged[Cdecl]<uint, int, uint, int, int, int, void> glTexImage2DMultisample;
     internal static delegate* unmanaged[Cdecl]<int, int, int, int, int, int, int, int, uint, uint, void> glBlitFramebuffer;
 
-    /// <summary>glTexImage3D (una rebanada del arreglo de materiales por llamada, con su nivel de mip).</summary>
+    /// <summary>glTexImage3D (un nivel de mip del arreglo de materiales, todas las rebanadas juntas).</summary>
     internal static delegate* unmanaged[Cdecl]<uint, int, int, int, int, int, int, uint, uint, void*, void> glTexImage3D;
+    /// <summary>glCompressedTexImage3D: un nivel de mip del arreglo comprimido de normales (BC5/RGTC2).</summary>
+    internal static delegate* unmanaged[Cdecl]<uint, int, int, int, int, int, int, int, void*, void> glCompressedTexImage3D;
     internal static delegate* unmanaged[Cdecl]<uint, uint, void> glBlendFunc;
 
     /// <summary>glDrawArrays: es de OpenGL 1.1, así que la exporta el propio opengl32.dll.</summary>
@@ -369,6 +373,7 @@ internal static unsafe class GlApi
         glTexImage2DMultisample = (delegate* unmanaged[Cdecl]<uint, int, uint, int, int, int, void>)Resolve("glTexImage2DMultisample");
         glBlitFramebuffer = (delegate* unmanaged[Cdecl]<int, int, int, int, int, int, int, int, uint, uint, void>)Resolve("glBlitFramebuffer");
         glTexImage3D = (delegate* unmanaged[Cdecl]<uint, int, int, int, int, int, int, uint, uint, void*, void>)Resolve("glTexImage3D");
+        glCompressedTexImage3D = (delegate* unmanaged[Cdecl]<uint, int, int, int, int, int, int, int, void*, void>)Resolve("glCompressedTexImage3D");
         glBlendFunc = (delegate* unmanaged[Cdecl]<uint, uint, void>)Resolve("glBlendFunc");
         glDrawArrays = (delegate* unmanaged[Cdecl]<uint, int, int, void>)Resolve("glDrawArrays");
         glGenFramebuffers = (delegate* unmanaged[Cdecl]<int, uint*, void>)Resolve("glGenFramebuffers");

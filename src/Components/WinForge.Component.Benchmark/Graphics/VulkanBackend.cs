@@ -152,7 +152,7 @@ public sealed class VulkanBackend : IGraphicsBackend
     private nint _detailSampler;
 
     // ---- Texturas de MATERIAL de la escena (ver Scenes.MaterialAtlas) ----
-    // UN arreglo 2D con todos los materiales (tres rebanadas por material) y sus mips: se sube una
+    // UN arreglo 2D con todos los materiales (dos rebanadas RGBA por material: albedo y ARM) y sus mips: se sube una
     // vez al preparar la escena y se ata a TODOS los descriptor sets. El material de cada objeto es
     // un índice que viaja por instancia, así que no hace falta un descriptor por material ni por
     // dibujo (que es lo que costaría una textura por material en Vulkan).
@@ -160,6 +160,11 @@ public sealed class VulkanBackend : IGraphicsBackend
     private nint _materialMemory;
     private nint _materialView;
     private nint _materialSampler;
+    // Arreglo de NORMALES en BC5 (binding 9, register t7): una rebanada por material. Comparte el
+    // sampler de los materiales (binding 5), que es lo que el shader usa para muestrear los dos.
+    private nint _normalImage;
+    private nint _normalMemory;
+    private nint _normalView;
     private nint _detailMemory;
 
     // ---- Franja de métricas DENTRO del frame (ver OverlayFrame) ----
@@ -432,6 +437,8 @@ public sealed class VulkanBackend : IGraphicsBackend
         CreateDetailTexture();
         // Texturas de MATERIAL de la escena: bindings 6 (arreglo) y 5 (sampler), ver MaterialAtlas.
         CreateMaterialTexture();
+        // Arreglo de NORMALES en BC5 (binding 9), ver MaterialAtlas.
+        CreateNormalTexture();
         CreateShadowResources();
     }
 
@@ -1142,6 +1149,15 @@ public sealed class VulkanBackend : IGraphicsBackend
                     // placa devuelva 0/1 en vez de la profundidad cruda.
                     binding = 7,
                     descriptorType = VulkanApi.VkDescriptorType.Sampler,
+                    descriptorCount = 1,
+                    stageFlags = VulkanApi.VkShaderStage.Fragment
+                },
+                new VulkanApi.VkDescriptorSetLayoutBinding
+                {
+                    // Binding 9: el arreglo de NORMALES en BC5 (register t7 + 2). Usa el sampler del
+                    // binding 5 (el shader muestrea los dos arreglos con MaterialSampler).
+                    binding = 9,
+                    descriptorType = VulkanApi.VkDescriptorType.SampledImage,
                     descriptorCount = 1,
                     stageFlags = VulkanApi.VkShaderStage.Fragment
                 }
@@ -2386,8 +2402,157 @@ public sealed class VulkanBackend : IGraphicsBackend
     }
 
     /// <summary>
-    /// Apunta los bindings 2 (imagen del detalle), 4 (su sampler), 6 (arreglo de materiales) y 5 (su
-    /// sampler) de CADA descriptor set. Se escribe una sola vez: el arreglo de materiales es UNO por
+    /// Sube el arreglo de NORMALES en BC5 (binding 9, ver <see cref="Scenes.MaterialAtlas"/>): una
+    /// rebanada por material y todos sus mips, con el formato <c>BC5_UNORM</c>. Cada bloque de 4×4
+    /// ocupa 16 bytes (dos BC4: U y V) y se copia con <c>bufferRowLength = 0</c> (datos pegados, sin
+    /// relleno). Comparte el sampler de los materiales (binding 5).
+    /// </summary>
+    private void CreateNormalTexture()
+    {
+        if (_device == 0) return;
+        var atlas = _scene.Materials;
+        uint slices = (uint)atlas.NormalSliceCount;
+        uint mips = (uint)atlas.MipCount;
+        ulong bytes = (ulong)atlas.NormalBlocks.Length;
+
+        var createInfo = new VulkanApi.VkImageCreateInfo
+        {
+            sType = VulkanApi.VkStructureType.ImageCreateInfo,
+            imageType = VulkanApi.VkImageType.Type2D,
+            format = VulkanApi.VkFormat.Bc5UnormBlock,
+            extent = new VulkanApi.VkExtent3D { width = (uint)atlas.Size, height = (uint)atlas.Size, depth = 1 },
+            mipLevels = mips,
+            arrayLayers = slices,
+            samples = VulkanApi.VkSampleCount.Count1,
+            tiling = VulkanApi.VkImageTiling.Optimal,
+            usage = VulkanApi.VkImageUsage.TransferDst | VulkanApi.VkImageUsage.Sampled,
+            sharingMode = VulkanApi.VkSharingMode.Exclusive,
+            initialLayout = VulkanApi.VkImageLayout.Undefined
+        };
+        Check(VulkanApi.vkCreateImage(_device, ref createInfo, 0, out _normalImage), "crear el arreglo de normales");
+        VulkanApi.vkGetImageMemoryRequirements(_device, _normalImage, out var requirements);
+        _normalMemory = AllocateMemory(requirements, VulkanApi.VkMemoryProperty.DeviceLocal, "el arreglo de normales");
+        Check(VulkanApi.vkBindImageMemory(_device, _normalImage, _normalMemory, 0), "atar la memoria del arreglo de normales");
+
+        var viewInfo = new VulkanApi.VkImageViewCreateInfo
+        {
+            sType = VulkanApi.VkStructureType.ImageViewCreateInfo,
+            image = _normalImage,
+            viewType = VulkanApi.VkImageViewType.Type2DArray,
+            format = VulkanApi.VkFormat.Bc5UnormBlock,
+            subresourceRange = new VulkanApi.VkImageSubresourceRange
+            {
+                aspectMask = VulkanApi.VkImageAspect.Color,
+                levelCount = mips,
+                layerCount = slices
+            }
+        };
+        Check(VulkanApi.vkCreateImageView(_device, ref viewInfo, 0, out _normalView), "crear la vista del arreglo de normales");
+
+        nint staging = CreateBuffer(bytes, VulkanApi.VkBufferUsage.TransferSrc,
+            VulkanApi.VkMemoryProperty.HostVisible | VulkanApi.VkMemoryProperty.HostCoherent,
+            "paso del arreglo de normales", out nint stagingMemory);
+        try
+        {
+            Check(VulkanApi.vkMapMemory(_device, stagingMemory, 0, bytes, 0, out nint mapped), "mapear el paso del arreglo de normales");
+            try
+            {
+                unsafe
+                {
+                    fixed (byte* source = atlas.NormalBlocks)
+                    {
+                        Buffer.MemoryCopy(source, (void*)mapped, (long)bytes, (long)bytes);
+                    }
+                }
+            }
+            finally
+            {
+                VulkanApi.vkUnmapMemory(_device, stagingMemory);
+            }
+
+            RunOneShotCommandBuffer("subir el arreglo de normales", command =>
+            {
+                unsafe
+                {
+                    var fullRange = new VulkanApi.VkImageSubresourceRange
+                    {
+                        aspectMask = VulkanApi.VkImageAspect.Color,
+                        levelCount = mips,
+                        layerCount = slices
+                    };
+                    var dummyBufferBarrier = new VulkanApi.VkBufferMemoryBarrier();
+
+                    var toTransfer = new VulkanApi.VkImageMemoryBarrier
+                    {
+                        sType = VulkanApi.VkStructureType.ImageMemoryBarrier,
+                        srcAccessMask = 0,
+                        dstAccessMask = VulkanApi.VkAccess.TransferWrite,
+                        oldLayout = VulkanApi.VkImageLayout.Undefined,
+                        newLayout = VulkanApi.VkImageLayout.TransferDstOptimal,
+                        srcQueueFamilyIndex = SubpassExternal,
+                        dstQueueFamilyIndex = SubpassExternal,
+                        image = _normalImage,
+                        subresourceRange = fullRange
+                    };
+                    VulkanApi.vkCmdPipelineBarrier(command, VulkanApi.VkPipelineStage.TopOfPipe, VulkanApi.VkPipelineStage.Transfer, 0,
+                        0, 0, 0, ref dummyBufferBarrier, 1, (nint)(&toTransfer));
+
+                    for (int slice = 0; slice < atlas.NormalSliceCount; slice++)
+                    {
+                        for (int level = 0; level < atlas.MipCount; level++)
+                        {
+                            int side = atlas.MipSize(level);
+                            var region = new VulkanApi.VkBufferImageCopy
+                            {
+                                bufferOffset = (ulong)(slice * atlas.NormalSliceBytes + atlas.NormalMipOffsets[level]),
+                                bufferRowLength = 0,
+                                bufferImageHeight = 0,
+                                imageSubresource = new VulkanApi.VkImageSubresourceLayers
+                                {
+                                    aspectMask = VulkanApi.VkImageAspect.Color,
+                                    mipLevel = (uint)level,
+                                    baseArrayLayer = (uint)slice,
+                                    layerCount = 1
+                                },
+                                imageOffset = default,
+                                imageExtent = new VulkanApi.VkExtent3D { width = (uint)side, height = (uint)side, depth = 1 }
+                            };
+                            VulkanApi.vkCmdCopyBufferToImage(command, staging, _normalImage,
+                                VulkanApi.VkImageLayout.TransferDstOptimal, 1, ref region);
+                        }
+                    }
+
+                    var toShader = new VulkanApi.VkImageMemoryBarrier
+                    {
+                        sType = VulkanApi.VkStructureType.ImageMemoryBarrier,
+                        srcAccessMask = VulkanApi.VkAccess.TransferWrite,
+                        dstAccessMask = VulkanApi.VkAccess.ShaderRead,
+                        oldLayout = VulkanApi.VkImageLayout.TransferDstOptimal,
+                        newLayout = VulkanApi.VkImageLayout.ShaderReadOnlyOptimal,
+                        srcQueueFamilyIndex = SubpassExternal,
+                        dstQueueFamilyIndex = SubpassExternal,
+                        image = _normalImage,
+                        subresourceRange = fullRange
+                    };
+                    VulkanApi.vkCmdPipelineBarrier(command, VulkanApi.VkPipelineStage.Transfer, VulkanApi.VkPipelineStage.FragmentShader, 0,
+                        0, 0, 0, ref dummyBufferBarrier, 1, (nint)(&toShader));
+                }
+            });
+        }
+        finally
+        {
+            VulkanApi.vkDestroyBuffer(_device, staging, 0);
+            VulkanApi.vkFreeMemory(_device, stagingMemory, 0);
+        }
+
+        // El binding 9 se escribe acá por el mismo motivo que el 6: hasta que esta imagen existe, la
+        // vista es 0 y un descriptor sin imagen deja el muestreo indefinido.
+        UpdateDetailDescriptor();
+    }
+
+    /// <summary>
+    /// Apunta los bindings 2 (imagen del detalle), 4 (su sampler), 6 (arreglo de materiales), 5 (su
+    /// sampler) y 9 (arreglo de normales BC5) de CADA descriptor set. Se escribe una sola vez: el arreglo de materiales es UNO por
     /// escena y el material de cada objeto es un índice que viaja por instancia, así que ningún
     /// dibujo cambia un descriptor (que es lo que costaría una textura por material).
     /// </summary>
@@ -2435,6 +2600,28 @@ public sealed class VulkanBackend : IGraphicsBackend
                         pImageInfo = (nint)(&materialSampler)
                     };
                     VulkanApi.vkUpdateDescriptorSets(_device, 1, (nint)(&materialSamplerWrite), 0, 0);
+                }
+
+                // El arreglo de normales en BC5 (binding 9), si ya existe. Comparte el sampler de los
+                // materiales (binding 5): el shader muestrea los dos con MaterialSampler.
+                if (_normalView != 0)
+                {
+                    var normalImage = new VulkanApi.VkDescriptorImageInfo
+                    {
+                        sampler = 0,
+                        imageView = _normalView,
+                        imageLayout = VulkanApi.VkImageLayout.ShaderReadOnlyOptimal
+                    };
+                    var normalImageWrite = new VulkanApi.VkWriteDescriptorSet
+                    {
+                        sType = VulkanApi.VkStructureType.WriteDescriptorSet,
+                        dstSet = _descriptorSets[i],
+                        dstBinding = 9,
+                        descriptorCount = 1,
+                        descriptorType = VulkanApi.VkDescriptorType.SampledImage,
+                        pImageInfo = (nint)(&normalImage)
+                    };
+                    VulkanApi.vkUpdateDescriptorSets(_device, 1, (nint)(&normalImageWrite), 0, 0);
                 }
 
                 // La imagen viaja en ShaderReadOnlyOptimal: es el layout que el descriptor espera.
@@ -3191,6 +3378,14 @@ public sealed class VulkanBackend : IGraphicsBackend
             if (_detailView != 0) { try { VulkanApi.vkDestroyImageView(_device, _detailView, 0); } catch { } }
             if (_detailImage != 0) { try { VulkanApi.vkDestroyImage(_device, _detailImage, 0); } catch { } }
             if (_detailMemory != 0) { try { VulkanApi.vkFreeMemory(_device, _detailMemory, 0); } catch { } }
+
+            if (_materialSampler != 0) { try { VulkanApi.vkDestroySampler(_device, _materialSampler, 0); } catch { } }
+            if (_materialView != 0) { try { VulkanApi.vkDestroyImageView(_device, _materialView, 0); } catch { } }
+            if (_materialImage != 0) { try { VulkanApi.vkDestroyImage(_device, _materialImage, 0); } catch { } }
+            if (_materialMemory != 0) { try { VulkanApi.vkFreeMemory(_device, _materialMemory, 0); } catch { } }
+            if (_normalView != 0) { try { VulkanApi.vkDestroyImageView(_device, _normalView, 0); } catch { } }
+            if (_normalImage != 0) { try { VulkanApi.vkDestroyImage(_device, _normalImage, 0); } catch { } }
+            if (_normalMemory != 0) { try { VulkanApi.vkFreeMemory(_device, _normalMemory, 0); } catch { } }
 
             if (_descriptorPool != 0) { try { VulkanApi.vkDestroyDescriptorPool(_device, _descriptorPool, 0); } catch { } }
             if (_pipelineLayout != 0) { try { VulkanApi.vkDestroyPipelineLayout(_device, _pipelineLayout, 0); } catch { } }

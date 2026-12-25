@@ -174,6 +174,8 @@ internal static class VulkanApi
         internal const int D32Sfloat = 126;
         internal const int D24UnormS8Uint = 129;
         internal const int D32SfloatS8Uint = 130;
+        // VK_FORMAT_BC5_UNORM_BLOCK: el arreglo de normales comprimido (ver Scenes.MaterialAtlas).
+        internal const int Bc5UnormBlock = 141;
     }
 
     internal static class VkImageTiling

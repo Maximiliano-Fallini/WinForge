@@ -55,6 +55,9 @@ internal static class CorridorStyle
         // Un poco más de exposición que la escena diurna: la noche no puede quedar en negro plano.
         Exposure = 1.45f,
 
+        // Viñeta suave: el corredor es un vuelo abierto y el borde oscuro no tapa el pedregal.
+        Vignette = 0.22f,
+
 
         // Nubes escasas, bajas y apagadas (banda ancha, contraste medio): se leen como jirones.
         CloudBandBase = 950f,

@@ -5,8 +5,9 @@ using WinForge.Component.Benchmark.Graphics;
 namespace WinForge.Component.Benchmark;
 
 /// <summary>
-/// Configuración gráfica GUARDADA de una escena: el preset elegido y las perillas tal como quedaron,
-/// para que cada escenario conserve la suya y no haya que volver a armarla en cada visita.
+/// Configuración gráfica GUARDADA: el preset elegido y las perillas tal como quedaron, para que haya
+/// que volver a armarla en cada visita. Es UNA sola para todas las escenas: cambiar de escena no
+/// toca el preset.
 ///
 /// Vive al lado de la PÁGINA y no en Graphics/ —donde viven los presets y las perillas— porque la
 /// persistencia necesita los servicios de la app (<see cref="AppBridge"/>) y Graphics/ es la carpeta
@@ -54,48 +55,42 @@ internal sealed record SceneGraphicsConfig(
 }
 
 /// <summary>
-/// Guarda y recupera la configuración gráfica de CADA escena en los ajustes de la app
-/// (<c>settings.json</c>, clave <c>benchmark.graphics.&lt;escena&gt;</c>).
+/// Guarda y recupera la configuración gráfica en los ajustes de la app
+/// (<c>settings.json</c>, clave <c>benchmark.graphics</c>).
 ///
 /// Por qué en los ajustes de la app y no en el informe: el informe es el RESULTADO de una corrida y se
 /// guarda al terminar; esto es la INTENCIÓN del usuario y tiene que sobrevivir a cerrar la app sin
-/// haber corrido nada. Por qué por escena: el diorama de neón y el corredor no se configuran igual
-/// —uno tiene sombras dinámicas y el otro mide vértices—, y compartir una sola configuración obligaría
-/// a rehacerla al cambiar de escena.
+/// haber corrido nada. Por qué una sola configuración: es una preferencia del usuario, no de la
+/// escena; cambiar de escena no debe tocar el preset elegido.
 ///
 /// Sin app anfitriona (el harness headless) no hay ajustes: se devuelve null y no se guarda nada, que
 /// es el mismo comportamiento de un primer arranque.
 /// </summary>
 internal static class SceneGraphicsStore
 {
-    private const string KeyPrefix = "benchmark.graphics.";
-
-    /// <summary>Clave de los ajustes donde vive la configuración de una escena.</summary>
-    public static string KeyFor(string sceneId) => KeyPrefix + sceneId;
+    private const string Key = "benchmark.graphics";
 
     private static ISettingsService? Settings => AppBridge.GetService<ISettingsService>();
 
-    /// <summary>Configuración guardada de la escena (null si nunca se configuró o no hay app).</summary>
-    public static SceneGraphicsConfig? Load(string sceneId)
+    /// <summary>Configuración guardada (null si nunca se configuró o no hay app).</summary>
+    public static SceneGraphicsConfig? Load()
     {
-        if (string.IsNullOrWhiteSpace(sceneId)) return null;
-        try { return Settings?.Get<SceneGraphicsConfig>(KeyFor(sceneId)); }
+        try { return Settings?.Get<SceneGraphicsConfig>(Key); }
         catch { return null; }
     }
 
     /// <summary>
-    /// Guarda la configuración de la escena. Se persiste en el acto (Save) y no al cerrar: la app se
+    /// Guarda la configuración elegida. Se persiste en el acto (Save) y no al cerrar: la app se
     /// puede cerrar con la X o desde la bandeja sin pasar por ningún cierre ordenado, y una
     /// configuración que solo vive en memoria se perdería.
     /// </summary>
-    public static void Save(string sceneId, SceneGraphicsConfig config)
+    public static void Save(SceneGraphicsConfig config)
     {
-        if (string.IsNullOrWhiteSpace(sceneId)) return;
         try
         {
             var settings = Settings;
             if (settings == null) return;
-            settings.Set(KeyFor(sceneId), config);
+            settings.Set(Key, config);
             settings.Save();
         }
         catch { /* la configuración es una comodidad: si no se puede guardar, la corrida sigue igual */ }

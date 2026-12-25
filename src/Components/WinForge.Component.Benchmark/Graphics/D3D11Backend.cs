@@ -123,12 +123,16 @@ public sealed class D3D11Backend : IGraphicsBackend
     private ID3D11SamplerState _detailSampler = null!;
 
     // ---- Texturas de MATERIAL de la escena (ver Scenes.MaterialAtlas) ----
-    // Un solo arreglo con todos los materiales de la escena (tres rebanadas por material) y su
-    // sampler. Se ata al pixel shader una vez por frame, igual que el atlas de detalle: lo que cambia
+    // Un solo arreglo RGBA con los materiales de la escena (dos rebanadas por material: albedo y
+    // ARM) y su sampler; los normales van en su propio arreglo BC5 (ver más abajo). Se ata al pixel shader una vez por frame, igual que el atlas de detalle: lo que cambia
     // por objeto es la RANURA, que viaja en la instancia.
     private ID3D11Texture2D? _materialTexture;
     private ID3D11ShaderResourceView? _materialView;
     private ID3D11SamplerState? _materialSampler;
+    // Arreglo de NORMALES en BC5 (register t7, ver Scenes.MaterialAtlas): una rebanada por material.
+    // Usa el MISMO sampler que los materiales (s1) y se ata una vez por frame junto a ellos.
+    private ID3D11Texture2D? _normalTexture;
+    private ID3D11ShaderResourceView? _normalView;
 
     // ---- Shadow map (ver README-SOMBRAS.md) ----
     // La profundidad de la escena vista DESDE EL SOL, en UNA cascada cuadrada (el lado sale de la
@@ -306,6 +310,7 @@ public sealed class D3D11Backend : IGraphicsBackend
         CreateGeometryBuffers();
         CreateDetailTexture();
         CreateMaterialTextures();
+        CreateNormalTexture();
         CreateTimingQueries();
         CreateShadowResources();
         ApplyViewport();
@@ -463,6 +468,44 @@ public sealed class D3D11Backend : IGraphicsBackend
             MinLOD = 0f,
             MaxLOD = float.MaxValue
         });
+    }
+
+    /// <summary>
+    /// Sube el arreglo de NORMALES en BC5 (register t7, ver <see cref="Scenes.MaterialAtlas"/>): una
+    /// rebanada por ranura con todos sus mips, comprimida en bloques de 4×4 (dos BC4 por bloque: U y
+    /// V). Se crea con el arreglo completo de subrecursos, igual que el de materiales; la fila de un
+    /// nivel comprimido mide <c>bloques * 16</c> bytes.
+    /// </summary>
+    private void CreateNormalTexture()
+    {
+        var atlas = _scene.Materials;
+        var subresources = new SubresourceData[atlas.NormalSliceCount * atlas.MipCount];
+
+        unsafe
+        {
+            fixed (byte* blocks = atlas.NormalBlocks)
+            {
+                for (int slice = 0; slice < atlas.NormalSliceCount; slice++)
+                {
+                    for (int level = 0; level < atlas.MipCount; level++)
+                    {
+                        int blocksSide = atlas.MipBlocks(level);
+                        byte* start = blocks + slice * atlas.NormalSliceBytes + atlas.NormalMipOffsets[level];
+                        subresources[slice * atlas.MipCount + level] = new SubresourceData(
+                            (nint)start, (uint)(blocksSide * 16), (uint)(blocksSide * blocksSide * 16));
+                    }
+                }
+
+                _normalTexture = _device.CreateTexture2D(
+                    DxgiFormat.BC5_UNorm,
+                    (uint)atlas.Size, (uint)atlas.Size,
+                    (uint)atlas.NormalSliceCount, (uint)atlas.MipCount,
+                    subresources,
+                    BindFlags.ShaderResource);
+            }
+        }
+
+        _normalView = _device.CreateShaderResourceView(_normalTexture);
     }
 
     private void CreateSwapChain(nint windowHandle)
@@ -758,6 +801,8 @@ public sealed class D3D11Backend : IGraphicsBackend
         // los materiales (ver CreateMaterialTextures).
         _context.PSSetShaderResource(4, _materialView!);
         _context.PSSetSampler(1, _materialSampler!);
+        // Arreglo de normales en BC5 (register t7): mismo sampler (s1) que los materiales.
+        _context.PSSetShaderResource(7, _normalView!);
 
         _context.ClearRenderTargetView(_msaaView, new Color4(0.02f, 0.02f, 0.03f, 1f));
         _context.ClearDepthStencilView(_depthView, DepthStencilClearFlags.Depth, 1f, 0);
@@ -1158,6 +1203,7 @@ public sealed class D3D11Backend : IGraphicsBackend
         SafeDispose(_overlayView); SafeDispose(_overlayPixels); SafeDispose(_overlayBlend);
         SafeDispose(_detailView); SafeDispose(_detailTexture); SafeDispose(_detailSampler);
         SafeDispose(_materialView); SafeDispose(_materialTexture); SafeDispose(_materialSampler);
+        SafeDispose(_normalView); SafeDispose(_normalTexture);
         SafeDispose(_skyDepthState); SafeDispose(_blendDepthState); SafeDispose(_shadowDepthState); SafeDispose(_rasterizerState);
         SafeDispose(_shadowView); SafeDispose(_shadowDepthView); SafeDispose(_shadowTexture); SafeDispose(_shadowSampler);
         foreach (var query in _disjointTimers) SafeDispose(query);

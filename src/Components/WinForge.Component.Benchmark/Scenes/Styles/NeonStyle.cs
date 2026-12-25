@@ -70,6 +70,10 @@ internal static class NeonStyle
         // como para que el cielo deje de ser noche.
         Exposure = 1.18f,
 
+        // Viñeta de película: las esquinas de la calle se hunden en sombra y la mirada queda en el
+        // centro del cuadro (los carteles y la calzada mojada).
+        Vignette = 0.34f,
+
         // Sin resplandor de lente de sol: el de esta escena son los halos de los carteles, que los
 
         // Nubes: sábana baja, con el contraste medio de una noche lluviosa (ni cúmulos definidos ni

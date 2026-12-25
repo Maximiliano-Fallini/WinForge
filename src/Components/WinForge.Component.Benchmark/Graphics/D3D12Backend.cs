@@ -149,6 +149,9 @@ public sealed class D3D12Backend : IGraphicsBackend
     // con TODOS los materiales, y el material de cada objeto es un índice que viaja por instancia.
     private ID3D12Resource? _materialTexture;
     private ID3D12Resource? _materialUpload;
+    // Arreglo de NORMALES en BC5 (register t7, ver Scenes.MaterialAtlas): una rebanada por material.
+    private ID3D12Resource? _normalTexture;
+    private ID3D12Resource? _normalUpload;
     private int _overlayPixelCount;
     private int _overlayWidth;
     private int _overlayHeight;
@@ -334,6 +337,9 @@ public sealed class D3D12Backend : IGraphicsBackend
         // Texturas de MATERIAL de la escena (un arreglo 2D por escena, ver Scenes.MaterialAtlas):
         // SRV en la ranura 2 del mismo heap + sampler en la 1 del heap de samplers.
         CreateMaterialTextures();
+        // Arreglo de NORMALES en BC5 (register t7, ver Scenes.MaterialAtlas): SRV en la ranura 6 del
+        // mismo heap de SRV.
+        CreateNormalTextures();
         // Shadow map (ver README-SOMBRAS.md): recurso de profundidad + SRV en la ranura 3 del heap y
         // sampler de comparación en la 2 del heap de samplers. Va al final porque los dos heaps ya
         // existen (los crean la franja y el detalle).
@@ -544,6 +550,10 @@ public sealed class D3D12Backend : IGraphicsBackend
             // Registro s3: el sampler de comparación de ese mapa.
             new RootParameter(
                 new RootDescriptorTable(new DescriptorRange(DescriptorRangeType.Sampler, 1, 3)),
+                ShaderVisibility.All),
+            // Registro t7: el arreglo de normales en BC5 (ver Scenes.MaterialAtlas).
+            new RootParameter(
+                new RootDescriptorTable(new DescriptorRange(DescriptorRangeType.ShaderResourceView, 1, 7)),
                 ShaderVisibility.All)
         };
         var rootSignatureDescription = new RootSignatureDescription(
@@ -695,13 +705,14 @@ public sealed class D3D12Backend : IGraphicsBackend
         // es lo que el descriptor de raíz no podía decir y por eso el shader no podía indexar.
         if (_overlaySrvHeap == null)
         {
-            // SEIS ranuras: las tres copias de la franja (0..2), la textura de detalle (3, la escribe
+            // SIETE ranuras: las tres copias de la franja (0..2), la textura de detalle (3, la escribe
             // CreateDetailTexture), el arreglo de materiales de la escena (4, la escribe
-            // CreateMaterialTextures) y el shadow map (5, lo escribe CreateShadowResources).
+            // CreateMaterialTextures), el shadow map (5, lo escribe CreateShadowResources) y el
+            // arreglo de normales BC5 (6, lo escribe CreateNormalTextures).
             _overlaySrvHeap = _device.CreateDescriptorHeap(new DescriptorHeapDescription
             {
                 Type = DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView,
-                DescriptorCount = FramesInFlight + 3,
+                DescriptorCount = FramesInFlight + 4,
                 Flags = DescriptorHeapFlags.ShaderVisible
             });
             _srvDescriptorSize = _device.GetDescriptorHandleIncrementSize(
@@ -821,7 +832,7 @@ public sealed class D3D12Backend : IGraphicsBackend
 
     /// <summary>
     /// Sube el atlas de materiales de la escena (ver <see cref="Scenes.MaterialAtlas"/>): un arreglo 2D
-    /// con tres rebanadas por material y todos sus mips, generados en el CPU. La imagen nace en
+    /// con dos rebanadas RGBA por material (albedo y ARM) y todos sus mips, generados en el CPU. La imagen nace en
     /// COPY_DEST, se copia subrecurso por subrecurso desde un buffer de paso y termina en lectura de
     /// shader. El sampler es el mismo del detalle (lineal, con wrap): una textura de material se repite
     /// sobre el mundo igual que el atlas de detalle.
@@ -933,6 +944,102 @@ public sealed class D3D12Backend : IGraphicsBackend
         // es de la imagen entera, que es justo lo que hace falta después de copiar todos los mips.
         _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
             _materialTexture, ResourceStates.CopyDest, ResourceStates.PixelShaderResource, 0,
+            ResourceBarrierFlags.None));
+        _commandList.Close();
+        _queue.ExecuteCommandLists(new ID3D12CommandList[] { _commandList });
+        WaitForGpuIdle();
+    }
+
+    /// <summary>
+    /// Sube el arreglo de NORMALES en BC5 (register t7, ver <see cref="Scenes.MaterialAtlas"/>): un
+    /// arreglo 2D con una rebanada por material y todos sus mips. Cada nivel ocupa bloques de 4×4 de
+    /// 16 bytes: la fila de un nivel mide <c>bloques * 16</c> bytes y se rellena a 256 para la copia,
+    /// igual que las filas RGBA del arreglo de materiales. El SRV vive en la ranura 6 del heap.
+    /// </summary>
+    private void CreateNormalTextures()
+    {
+        if (_device == null) return;
+        var atlas = _scene.Materials;
+
+        _normalTexture = _device.CreateCommittedResource(
+            HeapType.Default,
+            HeapFlags.None,
+            ResourceDescription.Texture2D(
+                DxgiFormat.BC5_UNorm, (uint)atlas.Size, (uint)atlas.Size,
+                (ushort)atlas.NormalSliceCount, (ushort)atlas.MipCount),
+            ResourceStates.CopyDest,
+            null);
+
+        const int pitchAlignment = 256;
+        var footprints = new (int SourceOffset, int RowPitch, int Blocks)[atlas.NormalSliceCount * atlas.MipCount];
+        int total = 0;
+        for (int slice = 0; slice < atlas.NormalSliceCount; slice++)
+        {
+            for (int level = 0; level < atlas.MipCount; level++)
+            {
+                int blocks = atlas.MipBlocks(level);
+                int rowPitch = (blocks * 16 + pitchAlignment - 1) / pitchAlignment * pitchAlignment;
+                footprints[slice * atlas.MipCount + level] =
+                    (slice * atlas.NormalSliceBytes + atlas.NormalMipOffsets[level], rowPitch, blocks);
+                total += rowPitch * blocks;
+            }
+        }
+
+        var staging = new byte[total];
+        int offset = 0;
+        for (int index = 0; index < footprints.Length; index++)
+        {
+            var (sliceSource, rowPitch, blocks) = footprints[index];
+            int rowBytes = blocks * 16;
+            for (int row = 0; row < blocks; row++)
+            {
+                atlas.NormalBlocks.AsSpan(sliceSource + row * rowBytes, rowBytes)
+                    .CopyTo(staging.AsSpan(offset + row * rowPitch, rowBytes));
+            }
+            offset += rowPitch * blocks;
+        }
+
+        _normalUpload = CreateUploadBuffer((ulong)total);
+        Write(_normalUpload, staging);
+
+        _device.CreateShaderResourceView(_normalTexture, new ShaderResourceViewDescription
+        {
+            Shader4ComponentMapping = D3D12DefaultShader4ComponentMapping,
+            Format = DxgiFormat.BC5_UNorm,
+            ViewDimension = Vortice.Direct3D12.ShaderResourceViewDimension.Texture2DArray,
+            Texture2DArray = new Texture2DArrayShaderResourceView
+            {
+                MostDetailedMip = 0,
+                MipLevels = (uint)atlas.MipCount,
+                FirstArraySlice = 0,
+                ArraySize = (uint)atlas.NormalSliceCount,
+                PlaneSlice = 0,
+                ResourceMinLODClamp = 0f
+            }
+        }, _overlaySrvHeap!.GetCPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 3, _srvDescriptorSize));
+
+        _commandList.Reset(_allocators[0], null);
+        ulong source = 0;
+        for (int slice = 0; slice < atlas.NormalSliceCount; slice++)
+        {
+            for (int level = 0; level < atlas.MipCount; level++)
+            {
+                var (_, rowPitch, blocks) = footprints[slice * atlas.MipCount + level];
+                int side = atlas.MipSize(level);
+                uint subresource = (uint)(level + slice * atlas.MipCount);
+                var destination = new TextureCopyLocation(_normalTexture, subresource);
+                var origin = new TextureCopyLocation(_normalUpload, new PlacedSubresourceFootPrint
+                {
+                    Offset = source,
+                    Footprint = new SubresourceFootPrint(
+                        DxgiFormat.BC5_UNorm, (uint)side, (uint)side, 1, (uint)rowPitch)
+                });
+                _commandList.CopyTextureRegion(destination, 0, 0, 0, origin, null);
+                source += (ulong)(rowPitch * blocks);
+            }
+        }
+        _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+            _normalTexture, ResourceStates.CopyDest, ResourceStates.PixelShaderResource, 0,
             ResourceBarrierFlags.None));
         _commandList.Close();
         _queue.ExecuteCommandLists(new ID3D12CommandList[] { _commandList });
@@ -1336,6 +1443,9 @@ public sealed class D3D12Backend : IGraphicsBackend
                 // Tabla 7 (s3, su sampler de comparación): ranura 2 del heap de samplers.
                 _commandList.SetGraphicsRootDescriptorTable(
                     7, _detailSamplerHeap.GetGPUDescriptorHandleForHeapStart().Offset(2, _samplerDescriptorSize));
+                // Tabla 8 (t7, el arreglo de normales BC5): ranura 6 del heap de SRV.
+                _commandList.SetGraphicsRootDescriptorTable(
+                    8, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 3, _srvDescriptorSize));
             }
         }
 
@@ -1652,6 +1762,10 @@ public sealed class D3D12Backend : IGraphicsBackend
         DxgiShared.SafeDispose(_overlaySrvHeap);
         DxgiShared.SafeDispose(_detailTexture);
         DxgiShared.SafeDispose(_detailUpload);
+        DxgiShared.SafeDispose(_materialTexture);
+        DxgiShared.SafeDispose(_materialUpload);
+        DxgiShared.SafeDispose(_normalTexture);
+        DxgiShared.SafeDispose(_normalUpload);
         DxgiShared.SafeDispose(_detailSamplerHeap);
         DxgiShared.SafeDispose(_rootSignature);
         DxgiShared.SafeDispose(_queryHeap);

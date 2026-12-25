@@ -208,7 +208,7 @@ public static class NeonScene
         // Si el kit NO está (una instalación que todavía no bajó el pack de assets), el frente quedaría
         // ABIERTO —la masa no lleva esa cara, la pone el kit— y cada manzana se vería hueca por dentro:
         // por eso el camino de emergencia cierra el frente con un plano de ladrillo.
-        var facades = NeonFacade.Build(root, rows, FacadeOffset, bays, rng, Note);
+        var facades = NeonFacade.Build(root, rows, FacadeOffset, bays, rng, Note, materials.BuildingWalls);
         if (facades.Count == 0)
         {
             AddFlatFronts(street, rows);
@@ -396,6 +396,7 @@ public static class NeonScene
         SceneMaterial Brick2,
         SceneMaterial Brick3,
         SceneMaterial[] Brick,
+        SceneMaterial[] BuildingWalls,
         SceneMaterial Recess,
         SceneMaterial Glass,
         SceneMaterial Wood,
@@ -475,6 +476,47 @@ public static class NeonScene
         var brick1 = Brick("ladrillo", new Vector3(0.47f, 0.42f, 0.40f));
         var brick2 = Brick("ladrillo", new Vector3(0.38f, 0.36f, 0.39f));
         var brick3 = Brick("ladrillo", new Vector3(0.52f, 0.43f, 0.35f));
+
+        // Variantes de revestimiento de los EDIFICIOS (ver NeonFacade): todas las fachadas usaban el
+        // yeso liso del kit, que a la distancia se lee como una pared sin textura. Cada variante es un
+        // juego de texturas completo, repetido en la celda de 3 × 3 m del kit. Las texturas nuevas
+        // son OPCIONALES: si el set todavía no las trae (pack viejo), esa variante no entra y el
+        // edificio usa las que están; la escena nunca queda sin material.
+        var buildingWalls = new List<SceneMaterial>();
+        if (brickAlbedo != null)
+        {
+            buildingWalls.Add(new SceneMaterial
+            {
+                Name = "fachada de ladrillo viejo",
+                Albedo = brickAlbedo,
+                Normal = brickNormal,
+                Arm = brickArm,
+                Tint = Vector3.One,
+                UvScale = NeonFacade.Cell / 1.9f,
+                RoughnessScale = 0.95f,
+                NormalStrength = 1.0f
+            });
+        }
+        void AddWallVariant(string name, string slug, float tileMeters)
+        {
+            if (!Directory.Exists(Path.Combine(root, "textures", slug))) return;
+            var albedo = Texture(root, slug, "diff");
+            if (albedo == null) return;
+            buildingWalls.Add(new SceneMaterial
+            {
+                Name = name,
+                Albedo = albedo,
+                Normal = Texture(root, slug, "nor_gl"),
+                Arm = Texture(root, slug, "arm"),
+                Tint = Vector3.One,
+                UvScale = NeonFacade.Cell / tileMeters,
+                RoughnessScale = 0.95f,
+                NormalStrength = 1.0f
+            });
+        }
+        AddWallVariant("fachada de ladrillo ocre", "brick_wall_003", 2.2f);
+        AddWallVariant("fachada de ladrillo lavado", "whitewashed_brick", 2.2f);
+        AddWallVariant("fachada de revoque claro", "white_plaster_02", 2.6f);
 
         // Cantos de los vanos: el mismo ladrillo, mucho más oscuro. Es el truco más barato de todos
         // y el que más se ve: la jamba y el dintel en sombra hacen que la ventana sea un AGUJERO.
@@ -558,6 +600,7 @@ public static class NeonScene
         return new MaterialSet(
             asphalt, cement, metal,
             brick1, brick2, brick3, new[] { brick1, brick2, brick3 },
+            buildingWalls.ToArray(),
             recess, glass, wood, fabric, sign, hydrant, shopWarm, shopCool, shopFrame);
     }
 

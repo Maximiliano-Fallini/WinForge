@@ -98,7 +98,7 @@ public sealed class BenchmarkPage : Page
         RowLabelCell, RowControl, Indented, Hint, Button, Combo
     }
     private bool _applyingQuality;
-    // True mientras se RESTAURA la configuración guardada de una escena: los combos cambian de valor
+    // True mientras se RESTAURA la configuración guardada: los combos cambian de valor
     // pero no es una decisión del usuario, así que no se marca "Personalizado" ni se guarda por esos
     // cambios (la restauración no toca lo guardado).
     private bool _restoringGraphics;
@@ -933,18 +933,8 @@ public sealed class BenchmarkPage : Page
                     SetStatus(AppBridge.T("Esta escena todavía está en desarrollo: por ahora solo se puede correr {0}.", AppBridge.T(SceneCatalog.Default.Name)), warning: true);
                 return;
             }
-            if (!string.Equals(next.Id, _scene.Id, StringComparison.OrdinalIgnoreCase))
-            {
-                // Cada escena conserva SU configuración gráfica: la que se deja se guarda y la que
-                // entra arranca con la suya (o con el preset de siempre si nunca se configuró).
-                SaveGraphicsForCurrentScene();
-                _scene = next;
-                RestoreGraphicsForScene(_scene);
-            }
-            else
-            {
-                _scene = next;
-            }
+            // La configuración gráfica es del usuario, no de la escena: cambiar de escena no la toca.
+            _scene = next;
         }
     }
 
@@ -1037,7 +1027,7 @@ public sealed class BenchmarkPage : Page
         RefreshGraphicsTexts();
 
         // El preset aplica sobre los combos; tocar una opción suelta saca al usuario del preset.
-        // Todo cambio se guarda como la configuración de ESTA escena (ver SceneGraphicsStore).
+        // Todo cambio se guarda como preferencia del usuario (ver SceneGraphicsStore).
         _qualityCombo.SelectionChanged += (_, _) => ApplyQualityPreset();
         _shadowsCombo.SelectionChanged += (_, _) => { RefreshShadowsText(); OnGraphicsChanged(); };
         _environmentCombo.SelectionChanged += (_, _) => { RefreshEnvironmentText(); OnGraphicsChanged(); };
@@ -1045,10 +1035,10 @@ public sealed class BenchmarkPage : Page
         _resolutionCombo.SelectionChanged += (_, _) => { RefreshResolutionAvailability(); OnGraphicsChanged(); };
         _presentationCombo.SelectionChanged += (_, _) => RefreshResolutionAvailability();
 
-        // Recién acá se puede restaurar la configuración de la escena elegida: los combos ya están
+        // Recién acá se puede restaurar la configuración guardada: los combos ya están
         // armados y los handlers puestos. Sin esto, cada visita arrancaría en el preset de siempre
-        // aunque el usuario ya hubiera configurado la escena.
-        RestoreGraphicsForScene(_scene);
+        // aunque el usuario ya hubiera elegido otro.
+        RestoreGraphics();
     }
 
     /// <summary>
@@ -1110,7 +1100,7 @@ public sealed class BenchmarkPage : Page
 
         // Los cambios de arriba corrieron con el guard puesto (no se guardaron): el preset se guarda
         // UNA vez, ya con los valores finales.
-        SaveGraphicsForCurrentScene();
+        SaveGraphics();
     }
 
     /// <summary>
@@ -1192,7 +1182,7 @@ public sealed class BenchmarkPage : Page
         _resolutionCombo.SelectedItem is ComboBoxItem { Tag: (int width, int height) } ? (width, height) : (0, 0);
 
     /// <summary>
-    /// Un cambio en una perilla suelta: sale del preset y se guarda como la configuración de la escena.
+    /// Un cambio en una perilla suelta: sale del preset y se guarda.
     /// Lo que hace un preset (y lo que hace la restauración) corre con guard puesto: no son decisiones
     /// del usuario, y el preset se guarda aparte, UNA vez, con los valores finales.
     /// </summary>
@@ -1200,32 +1190,32 @@ public sealed class BenchmarkPage : Page
     {
         if (_applyingQuality || _restoringGraphics) return;
         MarkCustomQuality();
-        SaveGraphicsForCurrentScene();
+        SaveGraphics();
     }
 
-    /// <summary>Guarda lo elegido como la configuración de la escena actual.</summary>
-    private void SaveGraphicsForCurrentScene()
+    /// <summary>Guarda lo elegido como preferencia del usuario.</summary>
+    private void SaveGraphics()
     {
         if (_restoringGraphics || _qualityCombo.Items.Count == 0) return;
-        SceneGraphicsStore.Save(_scene.Id, CurrentGraphicsConfig());
+        SceneGraphicsStore.Save(CurrentGraphicsConfig());
     }
 
     /// <summary>
-    /// Configura la escena que entra: la suya guardada, o el preset de siempre si nunca se configuró.
+    /// Aplica la configuración guardada, o el preset de siempre si nunca se configuró.
     /// Se aplica sobre los combos —la única fuente de lo que se corre— y con guard puesto, así que la
     /// restauración no se confunde con una decisión del usuario ni dispara un guardado.
     /// </summary>
-    private void RestoreGraphicsForScene(SceneDefinition scene)
+    private void RestoreGraphics()
     {
         if (_qualityCombo.Items.Count == 0) return;   // la tarjeta todavía no se armó
 
-        var config = SceneGraphicsStore.Load(scene.Id);
+        var config = SceneGraphicsStore.Load();
         _restoringGraphics = true;
         try
         {
             if (config == null)
             {
-                // Escena sin configuración guardada: el look de SIEMPRE, el mismo punto de partida de
+                // Sin configuración guardada: el look de SIEMPRE, el mismo punto de partida de
                 // un primer arranque y el que hace comparables los informes que ya están en disco.
                 SelectShadowQuality(SceneGraphicsPresets.Default.Shadows, SceneGraphicsPresets.Default.ShadowMapSize);
                 SelectByTag(_environmentCombo, SceneGraphicsPresets.Default.Environment);
@@ -1360,10 +1350,11 @@ public sealed class BenchmarkPage : Page
 
         try
         {
-            // Assets de la escena (README cinematográfico §7): si el set no está en disco, se baja
-            // ANTES de preparar la escena. Es lo que hace que una instalación limpia corra la escena
-            // por defecto en vez de morir con "no encontré el modelo".
-            if (!string.IsNullOrEmpty(request.Scene.AssetSet) && !BenchmarkAssetPacks.IsReady(request.Scene.AssetSet))
+            // Assets de la escena (README cinematográfico §7): si el set no está en disco —o quedó
+            // viejo y el catálogo publica un pack nuevo— se baja ANTES de preparar la escena. Es lo
+            // que hace que una instalación limpia corra la escena por defecto en vez de morir con
+            // "no encontré el modelo", y que las texturas nuevas lleguen a quien ya tenía el set.
+            if (!string.IsNullOrEmpty(request.Scene.AssetSet) && BenchmarkAssetPacks.NeedsRefresh(request.Scene.AssetSet))
             {
                 SetStatus(AppBridge.T("Descargando los assets de la escena…"), warning: false);
                 var pack = await BenchmarkAssetPacks
@@ -2189,14 +2180,17 @@ public sealed class BenchmarkPage : Page
             return false;
         }
 
-        if (Any((a, b) => !string.Equals(a.SceneId, b.SceneId, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("escena"));
-        if (Any((a, b) => !string.Equals(a.Backend, b.Backend, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("API gráfica"));
-        if (Any((a, b) => a.Width != b.Width || a.Height != b.Height)) parts.Add(AppBridge.T("resolución"));
-        if (Any((a, b) => !string.Equals(a.Presentation, b.Presentation, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("presentación"));
-        if (Any((a, b) => a.Shadows != b.Shadows || a.ShadowMapSize != b.ShadowMapSize)) parts.Add(AppBridge.T("sombras"));
-        if (Any((a, b) => a.Environment != b.Environment)) parts.Add(AppBridge.T("iluminación global"));
-        if (Any((a, b) => a.AmbientOcclusion != b.AmbientOcclusion)) parts.Add(AppBridge.T("oclusión ambiental"));
-        if (Any((a, b) => a.VSync != b.VSync)) parts.Add(AppBridge.T("sincronización vertical"));
+        // Las partes llevan artículo ("la escena", "las sombras") para que la frase se lea sola
+        // y para no chocar con las etiquetas de los combos ("Escena", "Sombras"): el catálogo
+        // se serializa con PowerShell, que no distingue mayúsculas de minúsculas en las claves.
+        if (Any((a, b) => !string.Equals(a.SceneId, b.SceneId, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("la escena"));
+        if (Any((a, b) => !string.Equals(a.Backend, b.Backend, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("la API gráfica"));
+        if (Any((a, b) => a.Width != b.Width || a.Height != b.Height)) parts.Add(AppBridge.T("la resolución"));
+        if (Any((a, b) => !string.Equals(a.Presentation, b.Presentation, StringComparison.OrdinalIgnoreCase))) parts.Add(AppBridge.T("la presentación"));
+        if (Any((a, b) => a.Shadows != b.Shadows || a.ShadowMapSize != b.ShadowMapSize)) parts.Add(AppBridge.T("las sombras"));
+        if (Any((a, b) => a.Environment != b.Environment)) parts.Add(AppBridge.T("la iluminación global"));
+        if (Any((a, b) => a.AmbientOcclusion != b.AmbientOcclusion)) parts.Add(AppBridge.T("la oclusión ambiental"));
+        if (Any((a, b) => a.VSync != b.VSync)) parts.Add(AppBridge.T("la sincronización vertical"));
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 

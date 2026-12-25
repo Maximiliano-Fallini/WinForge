@@ -66,8 +66,9 @@ internal struct SceneStyleConstants
     /// <summary>Nubes: x = escala del ruido, y = escala del detalle, z = escala vertical del detalle.</summary>
     public Vector4 CloudNoise;
 
-    /// <summary>x = nubes en el reflejo del entorno, z = oclusión ambiental activa (1) o
-    /// apagada (0, ver <see cref="SceneGraphicsOptions.AmbientOcclusion"/>).</summary>
+    /// <summary>x = nubes en el reflejo del entorno, y = fuerza de la viñeta (post de pantalla),
+    /// z = oclusión ambiental activa (1) o apagada (0, ver
+    /// <see cref="SceneGraphicsOptions.AmbientOcclusion"/>).</summary>
     public Vector4 Misc;
 
     /// <summary>Material de roca/terreno: rgb = tinte, w = fuerza del tinte.</summary>
@@ -95,7 +96,7 @@ internal struct SceneStyleConstants
         CloudLight = new Vector4(style.CloudPhaseWeight, style.CloudPhaseBias, style.CloudAmbientWeight, style.CloudAbsorption),
         CloudNoise = new Vector4(style.CloudNoiseScale, style.CloudDetailScale, style.CloudDetailYScale, 0f),
 
-        Misc = new Vector4(style.CloudReflectionStrength, 0f, ambientOcclusion ? 1f : 0f, 0f),
+        Misc = new Vector4(style.CloudReflectionStrength, style.Vignette, ambientOcclusion ? 1f : 0f, 0f),
 
         GroundTint = new Vector4(style.GroundTint, style.GroundTintStrength)
     };

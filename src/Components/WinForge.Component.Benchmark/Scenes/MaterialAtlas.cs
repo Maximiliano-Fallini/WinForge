@@ -3,10 +3,17 @@ using System.Numerics;
 namespace WinForge.Component.Benchmark.Scenes;
 
 /// <summary>
-/// TODAS las texturas de material de una escena empaquetadas en UN arreglo de texturas
-/// (<c>Texture2DArray</c>): por cada ranura de material hay tres rebanadas —albedo, normales y ARM—
-/// y el shader elige el material con un ÍNDICE que viaja por instancia (ver
+/// TODAS las texturas de material de una escena empaquetadas en DOS arreglos de texturas
+/// (<c>Texture2DArray</c>): los mapas RGBA8 —albedo y ARM, dos rebanadas por ranura— y los mapas de
+/// NORMALES comprimidos en BC5 (RG, sin la Z: el shader la reconstruye), una rebanada por ranura.
+/// El shader elige el material con un ÍNDICE que viaja por instancia (ver
 /// <see cref="SceneMesh.RenderInstances"/>).
+///
+/// Por qué los normales van aparte y en BC5: es el formato de compresión de texturas en bloques que
+/// usan los juegos para los mapas de normales (RGTC2/BC5_UNORM). Guarda solo U y V en dos bloques
+/// BC4 por bloque de 4×4 (1 byte por téxel, la mitad que RGBA8) y la Z se reconstruye en el shader
+/// porque la normal es unitaria. El albedo y el ARM siguen en RGBA8: el formato comprimido de esos
+/// (BC7) no tiene codificador en .NET y el ahorro no paga un codificador propio.
 ///
 /// Por qué un arreglo y no una textura por material: atar una textura por dibujo obliga a partir los
 /// dibujos por material en las cuatro APIs (y en Vulkan a un descriptor set por material y por frame).
@@ -21,12 +28,21 @@ namespace WinForge.Component.Benchmark.Scenes;
 /// hierve.
 ///
 /// OJO: el orden de las rebanadas es parte del contrato con el shader
-/// (<c>rebanada = ranura * MapsPerSlot + mapa</c>), junto con el índice de la ranura neutra.
+/// (<c>rebanada RGBA = ranura * RgbaMapsPerSlot + mapa</c> y <c>rebanada BC5 = ranura</c>), junto
+/// con el índice de la ranura neutra.
 /// </summary>
 public sealed class MaterialAtlas
 {
-    /// <summary>Rebanadas por material: albedo, normales y ARM (oclusión/rugosidad/metalicidad).</summary>
+    /// <summary>Mapas por material en el sentido del shader: albedo, normales y ARM
+    /// (oclusión/rugosidad/metalicidad). Los normales viven en su propio arreglo, así que este número
+    /// ya no indexa el arreglo RGBA (ver <see cref="RgbaMapsPerSlot"/>).</summary>
     public const int MapsPerSlot = 3;
+
+    /// <summary>Rebanadas RGBA8 por material: albedo (par) y ARM (impar).</summary>
+    public const int RgbaMapsPerSlot = 2;
+
+    /// <summary>Rebanadas del arreglo BC5 de normales por material: una.</summary>
+    public const int NormalMapsPerSlot = 1;
 
     /// <summary>
     /// Ranuras de material de una escena. Es un límite DURO del layout (el índice viaja por instancia
@@ -46,7 +62,8 @@ public sealed class MaterialAtlas
     /// materiales sin texturas (carteles, ventanas) y cualquier malla que se pase de ranuras.</summary>
     public const int NeutralSlot = 0;
 
-    private MaterialAtlas(int size, int sliceCount, int mipCount, byte[] pixels, int[] mipOffsets, bool overflowed)
+    private MaterialAtlas(int size, int sliceCount, int mipCount, byte[] pixels, int[] mipOffsets,
+        byte[] normalBlocks, int[] normalMipOffsets, int normalSliceBytes, int normalSliceCount, bool overflowed)
     {
         Size = size;
         SliceCount = sliceCount;
@@ -54,6 +71,10 @@ public sealed class MaterialAtlas
         Pixels = pixels;
         MipOffsets = mipOffsets;
         SliceBytes = mipOffsets[mipCount - 1] + MipSize(mipCount - 1) * MipSize(mipCount - 1) * 4;
+        NormalBlocks = normalBlocks;
+        NormalMipOffsets = normalMipOffsets;
+        NormalSliceBytes = normalSliceBytes;
+        NormalSliceCount = normalSliceCount;
         Overflowed = overflowed;
     }
 
@@ -66,14 +87,15 @@ public sealed class MaterialAtlas
     /// <summary>Lado de cada rebanada, en texeles (todas las rebanadas miden lo mismo).</summary>
     public int Size { get; }
 
-    /// <summary>Cantidad de rebanadas del arreglo (múltiplo de <see cref="MapsPerSlot"/>).</summary>
+    /// <summary>Cantidad de rebanadas del arreglo RGBA8 (múltiplo de <see cref="RgbaMapsPerSlot"/>).</summary>
     public int SliceCount { get; }
 
     /// <summary>Niveles de mip del arreglo (todos hasta 1×1).</summary>
     public int MipCount { get; }
 
     /// <summary>Píxeles RGBA8 (como los quieren las cuatro APIs): rebanada mayor —la rebanada 0 completa
-    /// con todos sus mips, después la 1…—.</summary>
+    /// con todos sus mips, después la 1…—. El albedo de la ranura va en la rebanada par y su ARM en
+    /// la impar.</summary>
     public byte[] Pixels { get; }
 
     /// <summary>Offset de cada nivel DENTRO de una rebanada, en bytes.</summary>
@@ -82,11 +104,29 @@ public sealed class MaterialAtlas
     /// <summary>Bytes de UNA rebanada con todos sus mips.</summary>
     public int SliceBytes { get; }
 
-    /// <summary>Bytes totales del arreglo (para el informe y los diagnósticos).</summary>
-    public long ByteCount => Pixels.LongLength;
+    /// <summary>Bloques BC5 del arreglo de normales: rebanada mayor —la ranura 0 completa con todos
+    /// sus mips, después la 1…—, cada nivel como <c>bloquesX * bloquesY * 16</c> bytes (dos bloques
+    /// BC4 por bloque de 4×4: el primero U, el segundo V).</summary>
+    public byte[] NormalBlocks { get; }
+
+    /// <summary>Offset de cada nivel de mip DENTRO de una rebanada de normales, en bytes.</summary>
+    public int[] NormalMipOffsets { get; }
+
+    /// <summary>Bytes de UNA rebanada de normales con todos sus mips.</summary>
+    public int NormalSliceBytes { get; }
+
+    /// <summary>Cantidad de rebanadas del arreglo de normales en BC5 (una por ranura).</summary>
+    public int NormalSliceCount { get; }
+
+    /// <summary>Bytes totales de los dos arreglos (para el informe y los diagnósticos).</summary>
+    public long ByteCount => Pixels.LongLength + NormalBlocks.LongLength;
 
     /// <summary>Lado del nivel indicado, en texeles.</summary>
     public int MipSize(int level) => Math.Max(1, Size >> level);
+
+    /// <summary>Bloques de 4×4 por lado del nivel indicado (para el formato comprimido: un nivel de
+    /// 1×1 o 2×2 ocupa igual un bloque completo).</summary>
+    public int MipBlocks(int level) => Math.Max(1, (MipSize(level) + 3) / 4);
 
     /// <summary>
     /// Arma el atlas de una escena y ASIGNA la ranura de cada malla
@@ -157,23 +197,51 @@ public sealed class MaterialAtlas
             offset += side * side * 4;
         }
 
+        // El arreglo BC5 guarda un bloque de 4×4 por cada 16 téxeles del nivel (los mips chicos
+        // ocupan igual un bloque completo, así que el lado se redondea para arriba).
+        var normalMipOffsets = new int[mipCount];
+        int normalOffset = 0;
+        for (int level = 0; level < mipCount; level++)
+        {
+            normalMipOffsets[level] = normalOffset;
+            int blocks = Math.Max(1, (Math.Max(1, size >> level) + 3) / 4);
+            normalOffset += blocks * blocks * 16;
+        }
+
         int sliceBytes = offset;
-        int sliceCount = slots.Count * MapsPerSlot;
+        int sliceCount = slots.Count * RgbaMapsPerSlot;
+        int normalSliceBytes = normalOffset;
+        int normalSliceCount = slots.Count * NormalMapsPerSlot;
         var pixels = new byte[(long)sliceBytes * sliceCount];
+        var normalBlocks = new byte[(long)normalSliceBytes * normalSliceCount];
+        // El normal se genera en RGBA8 como cualquier mapa (redimensión + mips) y recién ahí se
+        // comprime a BC5: el codificador lee U y V de los canales rojo y verde.
+        var normalScratch = new byte[sliceBytes];
 
         for (int slot = 0; slot < slots.Count; slot++)
         {
-            for (int map = 0; map < MapsPerSlot; map++)
+            // Albedo (rebanada par) y ARM (impar) en el arreglo RGBA8.
+            for (int map = 0; map < RgbaMapsPerSlot; map++)
             {
-                var destination = pixels.AsSpan((slot * MapsPerSlot + map) * sliceBytes, sliceBytes);
-                var texture = slots[slot][map]?.Value;
-                if (texture == null) FillNeutral(destination, mipOffsets, size, map);
+                int source = map == 0 ? 0 : 2;   // slots[ranura] = [albedo, normal, arm]
+                var destination = pixels.AsSpan((slot * RgbaMapsPerSlot + map) * sliceBytes, sliceBytes);
+                var texture = slots[slot][source]?.Value;
+                if (texture == null) FillNeutral(destination, mipOffsets, size, source);
                 else Resize(texture.Rgba, texture.Width, texture.Height, size, destination[..(size * size * 4)]);
                 BuildMips(destination, mipOffsets, size);
             }
+
+            // Normales: RGBA8 temporal → BC5 en su propio arreglo (una rebanada por ranura).
+            var normalTexture = slots[slot][1]?.Value;
+            if (normalTexture == null) FillNeutral(normalScratch, mipOffsets, size, 1);
+            else Resize(normalTexture.Rgba, normalTexture.Width, normalTexture.Height, size, normalScratch.AsSpan(0, size * size * 4));
+            BuildMips(normalScratch, mipOffsets, size);
+            EncodeBc5Slice(normalScratch, mipOffsets, size, normalMipOffsets,
+                normalBlocks.AsSpan(slot * normalSliceBytes, normalSliceBytes));
         }
 
-        return new MaterialAtlas(size, sliceCount, mipCount, pixels, mipOffsets, overflow);
+        return new MaterialAtlas(size, sliceCount, mipCount, pixels, mipOffsets,
+            normalBlocks, normalMipOffsets, normalSliceBytes, normalSliceCount, overflow);
     }
 
     private static bool Same(SceneTextureSource?[] left, SceneTextureSource?[] right)
@@ -293,5 +361,98 @@ public sealed class MaterialAtlas
                 }
             }
         }
+    }
+
+    // =====================================================================================
+    // BC5: compresión en bloques de los mapas de normales (el mismo codificador que
+    // tools/AssetCompress, portado acá para comprimir al armar el atlas en runtime)
+    // =====================================================================================
+
+    /// <summary>
+    /// Comprime UNA rebanada de normales RGBA8 (con todos sus mips) al formato BC5: por cada nivel,
+    /// bloques de 4×4 con dos bloques BC4 (U y V). El canal azul no se guarda: la Z se reconstruye en
+    /// el shader.
+    /// </summary>
+    private static void EncodeBc5Slice(ReadOnlySpan<byte> rgba, int[] mipOffsets, int size,
+        int[] blockOffsets, Span<byte> destination)
+    {
+        Span<byte> u = stackalloc byte[16];
+        Span<byte> v = stackalloc byte[16];
+
+        for (int level = 0; level < mipOffsets.Length; level++)
+        {
+            int side = Math.Max(1, size >> level);
+            int blocks = Math.Max(1, (side + 3) / 4);
+            var source = rgba[mipOffsets[level]..];
+            var target = destination[blockOffsets[level]..];
+
+            for (int by = 0; by < blocks; by++)
+            {
+                for (int bx = 0; bx < blocks; bx++)
+                {
+                    for (int texel = 0; texel < 16; texel++)
+                    {
+                        // Fuera del borde se REPITE el último téxel: los niveles que no son múltiplo
+                        // de 4 (los mips chicos) ocupan igual un bloque completo.
+                        int x = Math.Min(bx * 4 + texel % 4, side - 1);
+                        int y = Math.Min(by * 4 + texel / 4, side - 1);
+                        int index = (y * side + x) * 4;
+                        u[texel] = source[index];
+                        v[texel] = source[index + 1];
+                    }
+
+                    var block = target.Slice((by * blocks + bx) * 16, 16);
+                    EncodeBc4Block(u, block[..8]);
+                    EncodeBc4Block(v, block[8..]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Codifica un canal de un bloque de 4×4 en los 8 bytes de BC4: dos extremos de 8 bits y
+    /// dieciséis índices de 3 bits. Se usa SIEMPRE el modo de 8 pasos (extremo mayor primero): el de
+    /// 6 pasos reserva dos índices para el 0 y el 255 exactos y paga eso con menos resolución en el
+    /// rango útil, que en un mapa de normales (que vive entre 0,4 y 0,6 por canal) es justo donde no
+    /// conviene perder.
+    /// </summary>
+    private static void EncodeBc4Block(ReadOnlySpan<byte> values, Span<byte> block)
+    {
+        byte min = 255, max = 0;
+        foreach (byte value in values)
+        {
+            if (value < min) min = value;
+            if (value > max) max = value;
+        }
+
+        block[0] = max;
+        block[1] = min;
+
+        Span<byte> palette = stackalloc byte[8];
+        palette[0] = max;
+        palette[1] = min;
+        if (max > min)
+        {
+            for (int i = 2; i < 8; i++)
+                palette[i] = (byte)(((8 - i) * max + (i - 1) * min + 3) / 7);
+        }
+        else
+        {
+            for (int i = 2; i < 8; i++) palette[i] = max;   // bloque plano: todos los índices valen 0
+        }
+
+        ulong bits = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            int best = 0, bestDistance = int.MaxValue;
+            for (int p = 0; p < 8; p++)
+            {
+                int distance = Math.Abs(values[i] - palette[p]);
+                if (distance < bestDistance) { bestDistance = distance; best = p; }
+            }
+            bits |= (ulong)best << (3 * i);
+        }
+
+        for (int i = 0; i < 6; i++) block[2 + i] = (byte)(bits >> (8 * i));
     }
 }

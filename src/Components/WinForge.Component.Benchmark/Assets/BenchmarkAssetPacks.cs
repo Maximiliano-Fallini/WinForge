@@ -105,23 +105,60 @@ internal static class BenchmarkAssetPacks
         yield return LocalRoot(set);
     }
 
+    /// <summary>Archivo que marca QUÉ versión del pack instaló la app dentro del set.</summary>
+    private const string VersionMarker = ".pack-version";
+
     /// <summary>
-    /// Asegura el set: no hace nada si ya está, lo baja si falta y hay pack publicado, y si no
-    /// devuelve el motivo con las instrucciones para conseguirlo a mano.
+    /// True si el set hay que bajarlo o actualizarlo antes de usarlo: no está en disco, o lo
+    /// instaló la app con un pack anterior y el catálogo ya publica otro. Un set de desarrollo
+    /// (<c>WHPO_BENCHMARK_ASSETS</c>) nunca se da por viejo: ahí manda el usuario.
+    /// </summary>
+    internal static bool NeedsRefresh(string set)
+    {
+        string? existing = FindRoot(set);
+        if (existing == null) return true;
+        if (IsOverrideRoot(set, existing)) return false;
+        var pack = AssetPackCatalog.Find(set);
+        return pack != null &&
+            !string.Equals(InstalledVersion(existing), pack.Version, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Asegura el set: si ya está al día no hace nada, lo baja si falta y hay pack publicado, y si
+    /// no devuelve el motivo con las instrucciones para conseguirlo a mano. Si el set en disco lo
+    /// instaló un pack VIEJO se intenta traer el nuevo; si eso falla (sin red o hash distinto) se
+    /// sigue con el set que hay: para la escena un set viejo es mejor que quedarse sin ninguno.
     /// </summary>
     internal static async Task<AssetPackResult> EnsureAsync(
         string set, IProgress<double>? progress, CancellationToken ct = default)
     {
-        string? existing = FindRoot(set);
-        if (existing != null) return AssetPackResult.Ready(existing);
-
         var pack = AssetPackCatalog.Find(set);
+        string? existing = FindRoot(set);
+        if (existing != null)
+        {
+            if (!NeedsRefresh(set)) return AssetPackResult.Ready(existing);
+            if (pack == null) return AssetPackResult.Ready(existing);
+            var refreshed = await DownloadPackAsync(set, pack, progress, ct).ConfigureAwait(false);
+            return refreshed.Success ? refreshed : AssetPackResult.Ready(existing);
+        }
+
         if (pack == null)
         {
             return AssetPackResult.Failed(
                 $"el set '{set}' todavía no está publicado como pack." + ManualPath(set));
         }
 
+        return await DownloadPackAsync(set, pack, progress, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Baja, verifica e instala el pack publicado del set. El marcador de versión entra en la
+    /// carpeta temporal ANTES de moverla: el set solo llega a su lugar definitivo si vino entero y
+    /// verificado, y el marcador es lo que permite detectar después que salió un pack más nuevo.
+    /// </summary>
+    private static async Task<AssetPackResult> DownloadPackAsync(
+        string set, AssetPack pack, IProgress<double>? progress, CancellationToken ct)
+    {
         string zipPath = Path.Combine(Path.GetTempPath(), $"whpo-{set}-{Guid.NewGuid():N}.zip");
         string staging = LocalRoot(set) + ".incoming";
 
@@ -140,6 +177,8 @@ internal static class BenchmarkAssetPacks
             }
 
             await Task.Run(() => ExtractTo(zipPath, staging), ct).ConfigureAwait(false);
+            await Task.Run(() => File.WriteAllText(
+                Path.Combine(staging, VersionMarker), pack.Version), ct).ConfigureAwait(false);
 
             // Recién acá se toca el lugar definitivo: si algo falló antes, la carpeta que la escena
             // podría haber estado usando queda como estaba.
@@ -168,6 +207,38 @@ internal static class BenchmarkAssetPacks
         {
             TryDelete(zipPath);
             TryDeleteDirectory(staging);
+        }
+    }
+
+    /// <summary>
+    /// True si la carpeta del set salió de WHPO_BENCHMARK_ASSETS (carpeta de desarrollo): ahí manda
+    /// el usuario y la app no reemplaza nada.
+    /// </summary>
+    private static bool IsOverrideRoot(string set, string root)
+    {
+        string? overridePath = Environment.GetEnvironmentVariable(OverrideVariable);
+        if (string.IsNullOrWhiteSpace(overridePath)) return false;
+
+        string full = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        foreach (var candidate in new[] { Path.Combine(overridePath, set), overridePath })
+        {
+            string other = Path.GetFullPath(candidate).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(full, other, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Versión del pack que la app instaló en el set (null si no la instaló ella).</summary>
+    private static string? InstalledVersion(string root)
+    {
+        try
+        {
+            string marker = Path.Combine(root, VersionMarker);
+            return File.Exists(marker) ? File.ReadAllText(marker).Trim() : null;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

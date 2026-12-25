@@ -83,7 +83,8 @@ internal static class NeonFacade
     /// </summary>
     internal static IReadOnlyList<SceneMesh> Build(
         string root, IReadOnlyList<FacadeRow> rows, float facadeOffset,
-        IReadOnlyList<Shop> shops, Random rng, Action<string> note)
+        IReadOnlyList<Shop> shops, Random rng, Action<string> note,
+        IReadOnlyList<SceneMaterial>? wallVariants = null)
     {
         var meshes = new List<SceneMesh>();
         if (rows.Count == 0) return meshes;
@@ -142,9 +143,11 @@ internal static class NeonFacade
                 reserved.Add((shop.Row, shop.FirstColumn + column));
         }
 
-        // Una lista de colocaciones por PIEZA: cada primitiva es una malla del motor (dibuja sin índice
-        // y con un material por malla) y todas sus celdas viajan como instancias suyas.
-        var placements = new Dictionary<GltfPart, List<SceneInstance>>();
+        // Una lista de colocaciones por PIEZA Y REVESTIMIENTO: cada primitiva es una malla del motor
+        // (dibuja sin índice y con un material por malla) y todas sus celdas viajan como instancias
+        // suyas. La pared lleva el revestimiento elegido por el edificio, así que dos edificios con
+        // distinto revestimiento usan la misma geometría en dos mallas (una por material).
+        var placements = new Dictionary<(GltfPart Part, SceneMaterial? Wall), List<SceneInstance>>();
 
         // El kit trae el vidrio con alphaMode BLEND y una textura oscura. Este motor dibuja los
         // materiales opacos (no hay pase de transparencias), así que ese vidrio salía NEGRO y las
@@ -162,6 +165,12 @@ internal static class NeonFacade
             EmissiveStrength = 0f
         };
 
+        // Revestimientos de pared: el kit trae UN solo material de muro (yeso liso, casi sin detalle)
+        // y por eso todos los frentes se leían como paredes planas. Si la escena pasa variantes
+        // (ladrillo viejo, ocre, lavado, revoque), cada edificio elige UNA con un hash de su fila;
+        // ventanas, marcos y puertas no se tocan.
+        var wallMaterials = wallVariants != null && wallVariants.Count > 0 ? wallVariants : null;
+
         for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
             var row = rows[rowIndex];
@@ -174,17 +183,22 @@ internal static class NeonFacade
             var upperModules = new Module[columns];
             for (int column = 0; column < columns; column++)
                 upperModules[column] = windows[rng.Next(windows.Count)];
-            // Paleta más ancha: ladrillo rojo, piedra gris, ocre, verde apagado y azul pizarra. Cada
-            // edificio escoge la suya, así dos vecinos no parecen la misma pared repintada.
+            // Paleta SUAVE: las texturas de pared ya traen su color (ladrillo rojo, ocre, lavado,
+            // revoque claro), así que la tinta solo da brillo y temperatura; pintar de verde o azul
+            // una pared de ladrillo la aleja de una calle real. Se sigue tomando del RNG para no
+            // correr la secuencia con la que se eligen los módulos de ventana.
             Vector3[] palette =
             {
-                new(1.10f, 0.91f, 0.80f), new(0.78f, 0.88f, 0.94f),
-                new(0.83f, 0.75f, 0.71f), new(1.05f, 1.01f, 0.91f),
-                new(0.78f, 0.83f, 0.76f), new(1.12f, 0.80f, 0.70f),
-                new(0.90f, 0.88f, 0.86f), new(0.70f, 0.76f, 0.84f),
-                new(0.96f, 0.85f, 0.68f), new(0.86f, 0.78f, 0.77f)
+                new(1.05f, 1.00f, 0.94f), new(0.92f, 0.96f, 1.02f),
+                new(1.00f, 0.96f, 0.91f), new(0.88f, 0.90f, 0.92f),
+                new(1.08f, 1.04f, 0.98f), new(0.96f, 0.94f, 0.92f),
+                new(0.97f, 1.00f, 0.96f), new(0.90f, 0.92f, 0.95f)
             };
             var facadeTint = palette[rng.Next(palette.Length)];
+            // Revestimiento por EDIFICIO (hash de la fila, no del RNG: no corre las ventanas).
+            SceneMaterial? wallMaterial = wallMaterials == null
+                ? null
+                : wallMaterials[(int)(Hash01(row.Z0 * 0.41f + row.Side * 2.9f + row.Floors * 0.37f) * wallMaterials.Count) % wallMaterials.Count];
 
             for (int floor = 0; floor < row.Floors; floor++)
             {
@@ -252,17 +266,21 @@ internal static class NeonFacade
 
                     foreach (var part in module.Parts)
                     {
-                        if (!placements.TryGetValue(part, out var list))
+                        bool isWall = part.Name.StartsWith("wall_", StringComparison.Ordinal);
+                        SceneMaterial? wallOverride = isWall ? wallMaterial : null;
+                        var key = (part, wallOverride);
+                        if (!placements.TryGetValue(key, out var list))
                         {
                             list = new List<SceneInstance>();
-                            placements[part] = list;
+                            placements[key] = list;
                         }
 
-                        if (part.Name.StartsWith("wall_", StringComparison.Ordinal))
+                        if (isWall)
                         {
+                            var wall = wallOverride ?? part.Material;
                             list.Add(instance with
                             {
-                                MaterialTint = new Vector4(part.Material.Tint * facadeTint * cellShade, part.Material.UvScale)
+                                MaterialTint = new Vector4(wall.Tint * facadeTint * cellShade, wall.UvScale)
                             });
                         }
                         else if (IsGlass(part))
@@ -285,12 +303,13 @@ internal static class NeonFacade
 
         foreach (var pair in placements)
         {
+            var part = pair.Key.Part;
             meshes.Add(new SceneMesh
             {
-                Name = $"fachada · {pair.Key.Name}",
-                Vertices = pair.Key.Vertices,
+                Name = pair.Key.Wall != null ? $"fachada · {part.Name} · {pair.Key.Wall.Name}" : $"fachada · {part.Name}",
+                Vertices = part.Vertices,
                 Instances = pair.Value.ToArray(),
-                Material = IsGlass(pair.Key) ? windowGlass : pair.Key.Material
+                Material = IsGlass(part) ? windowGlass : pair.Key.Wall ?? part.Material
             });
         }
 
@@ -421,6 +440,13 @@ internal static class NeonFacade
 
         double box = (double)size.X * size.Y;
         return box > 0.01 && covered < box * 0.98;
+    }
+
+    /// <summary>Hash 0..1 determinista (el mismo de NeonScene): elige la variante de pared sin tocar el RNG del armado.</summary>
+    private static float Hash01(float value)
+    {
+        float x = MathF.Sin(value * 12.9898f) * 43758.5453f;
+        return x - MathF.Floor(x);
     }
 
     /// <summary>

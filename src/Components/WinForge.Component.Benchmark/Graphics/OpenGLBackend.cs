@@ -74,6 +74,9 @@ public sealed unsafe class OpenGLBackend : IGraphicsBackend
     /// <summary>Ranura del arreglo de materiales (ver Scenes.MaterialAtlas): la que declara el GLSL.</summary>
     private const uint MaterialTextureUnit = GlShaders.MaterialTextureUnit;
 
+    /// <summary>Ranura del arreglo de normales en BC5 (ver Scenes.MaterialAtlas): la que declara el GLSL.</summary>
+    private const uint NormalTextureUnit = GlShaders.NormalTextureUnit;
+
     /// <summary>Ranura del shadow map (ver README-SOMBRAS.md): la que declara el GLSL. Es la MISMA
     /// que el binding del descriptor en Vulkan (t6), porque los dos shaders son el mismo.</summary>
     private const uint ShadowTextureUnit = GlShaders.ShadowTextureUnit;
@@ -206,6 +209,9 @@ public sealed unsafe class OpenGLBackend : IGraphicsBackend
     /// Es UN arreglo para TODOS los materiales: el material de cada objeto es un índice que viaja por
     /// instancia, así que ningún dibujo cambia un binding.</summary>
     private uint _materialTexture;
+
+    /// <summary>Arreglo de normales de la escena comprimido en BC5 (ver <see cref="Scenes.MaterialAtlas"/>).</summary>
+    private uint _normalTexture;
 
     // ---- Franja de métricas DENTRO del frame (ver OverlayFrame) ----
     // Los píxeles van a un STORAGE BUFFER (un uint32 por píxel), que es lo que declara el shader:
@@ -505,6 +511,8 @@ public sealed unsafe class OpenGLBackend : IGraphicsBackend
         CreateDetailTexture();
         // Arreglo de materiales de la escena (ver Scenes.MaterialAtlas).
         CreateMaterialTexture();
+        // Arreglo de normales en BC5 (ver Scenes.MaterialAtlas).
+        CreateNormalTexture();
         CreateQueries();
         // Shadow map (ver README-SOMBRAS.md): la textura de profundidad, su framebuffer y su unidad de
         // textura (la que declara el GLSL generado, ver GlShaders.ShadowTextureUnit).
@@ -719,7 +727,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
 
     /// <summary>
     /// Arreglo de texturas de MATERIAL de la escena (ver <see cref="Scenes.MaterialAtlas"/>): un arreglo
-    /// 2D con tres rebanadas por material (albedo, normales y ARM) y todos sus mips, que los genera el
+    /// 2D con dos rebanadas RGBA por material (albedo y ARM) y todos sus mips, que los genera el
     /// CPU. En OpenGL los mips de un arreglo se suben nivel por nivel con <c>glTexImage3D</c> —una
     /// rebanada por llamada, con la profundidad en 1— y el filtrado los interpola solo.
     /// </summary>
@@ -776,6 +784,67 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
             GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_T, (int)GlApi.GL_REPEAT);
             // El wrap de la R no importa (se muestrea una rebanada entera), pero dejarlo en repeat es
             // el estado por defecto y no cuesta nada.
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_R, (int)GlApi.GL_REPEAT);
+            GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_ARRAY, 0);
+            GlApi.glActiveTexture(GlApi.GL_TEXTURE0);
+        }
+    }
+
+    /// <summary>
+    /// Arreglo de NORMALES de la escena comprimido en BC5 (ver <see cref="Scenes.MaterialAtlas"/>):
+    /// una rebanada por material y todos sus mips. En OpenGL el formato comprimido es RGTC2
+    /// (<c>GL_COMPRESSED_RG_RGTC2</c>, núcleo desde 3.0) y cada nivel se sube con
+    /// <c>glCompressedTexImage3D</c> con TODAS las rebanadas juntas: un bloque de 4×4 ocupa 16 bytes
+    /// (8 de U + 8 de V) y los mips chicos ocupan igual un bloque completo.
+    /// </summary>
+    private void CreateNormalTexture()
+    {
+        if (GlApi.glGenTextures == null || GlApi.glCompressedTexImage3D == null || GlApi.glTexParameteri == null) return;
+
+        var atlas = _scene.Materials;
+
+        // Mismo reacomodo que el arreglo RGBA: el atlas guarda los mips de cada rebanada contiguos y
+        // OpenGL sube un nivel completo (todas las capas) por llamada.
+        var staging = new byte[atlas.NormalBlocks.Length];
+        int offset = 0;
+        for (int level = 0; level < atlas.MipCount; level++)
+        {
+            int blocks = atlas.MipBlocks(level);
+            int levelBytes = blocks * blocks * 16;
+            for (int slice = 0; slice < atlas.NormalSliceCount; slice++)
+            {
+                int source = slice * atlas.NormalSliceBytes + atlas.NormalMipOffsets[level];
+                Array.Copy(atlas.NormalBlocks, source, staging, offset, levelBytes);
+                offset += levelBytes;
+            }
+        }
+
+        unsafe
+        {
+            uint texture = 0;
+            GlApi.glGenTextures(1, &texture);
+            _normalTexture = texture;
+
+            GlApi.glActiveTexture(GlApi.GL_TEXTURE0 + NormalTextureUnit);
+            GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_ARRAY, _normalTexture);
+            int written = 0;
+            for (int level = 0; level < atlas.MipCount; level++)
+            {
+                int side = atlas.MipSize(level);
+                int blocks = atlas.MipBlocks(level);
+                int levelBytes = blocks * blocks * 16 * atlas.NormalSliceCount;
+                fixed (byte* data = &staging[written])
+                {
+                    GlApi.glCompressedTexImage3D(
+                        GlApi.GL_TEXTURE_2D_ARRAY, level, (int)GlApi.GL_COMPRESSED_RG_RGTC2,
+                        side, side, atlas.NormalSliceCount, 0, levelBytes, data);
+                }
+                written += levelBytes;
+            }
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_MIN_FILTER, (int)GlApi.GL_LINEAR_MIPMAP_LINEAR);
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_MAG_FILTER, (int)GlApi.GL_LINEAR);
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_S, (int)GlApi.GL_REPEAT);
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_T, (int)GlApi.GL_REPEAT);
             GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_R, (int)GlApi.GL_REPEAT);
             GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_ARRAY, 0);
             GlApi.glActiveTexture(GlApi.GL_TEXTURE0);
@@ -909,6 +978,9 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
         GlApi.glBindTexture(GlApi.GL_TEXTURE_2D, _detailTexture);
         GlApi.glActiveTexture(GlApi.GL_TEXTURE0 + MaterialTextureUnit);
         GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_ARRAY, _materialTexture);
+        // El arreglo de normales en BC5 (RGTC2): un Texture2DArray más, con la misma ranura por material.
+        GlApi.glActiveTexture(GlApi.GL_TEXTURE0 + NormalTextureUnit);
+        GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_ARRAY, _normalTexture);
         // El shadow map: el shader lo usa para la sombra del sol.
         GlApi.glActiveTexture(GlApi.GL_TEXTURE0 + ShadowTextureUnit);
         GlApi.glBindTexture(GlApi.GL_TEXTURE_2D, _shadowTexture);
@@ -1478,16 +1550,25 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
                 }
                 _detailTexture = 0;
             }
-            if (_shadowTexture != 0 && GlApi.glDeleteTextures != null)
+            if (_materialTexture != 0 && GlApi.glDeleteTextures != null)
             {
                 unsafe
                 {
-                    uint texture = _shadowTexture;
+                    uint texture = _materialTexture;
                     GlApi.glDeleteTextures(1, &texture);
                 }
-                _shadowTexture = 0;
+                _materialTexture = 0;
             }
-            if (_shadowTexture != 0)
+            if (_normalTexture != 0 && GlApi.glDeleteTextures != null)
+            {
+                unsafe
+                {
+                    uint texture = _normalTexture;
+                    GlApi.glDeleteTextures(1, &texture);
+                }
+                _normalTexture = 0;
+            }
+            if (_shadowTexture != 0 && GlApi.glDeleteTextures != null)
             {
                 unsafe
                 {
