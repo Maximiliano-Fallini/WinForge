@@ -118,35 +118,28 @@ internal sealed class MacrosPage : Page
         }
         TextBlock Hint(string text) => new() { Text = Bridge.T(text), FontSize = 12, Foreground = _secondary, TextWrapping = TextWrapping.Wrap };
 
-        // ===== Encabezado (estilo 05): título + Crear macro =====
-        var title = new TextBlock
+        // ===== Encabezado (como el resto de componentes): ícono de color + título =====
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        titleRow.Children.Add(new FontIcon
         {
-            Text = Bridge.T("Macros"), FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Glyph = "\uE70F", FontSize = 20, Foreground = _accent, VerticalAlignment = VerticalAlignment.Center
+        });
+        titleRow.Children.Add(new TextBlock
+        {
+            Text = Bridge.T("Macros"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 22,
             VerticalAlignment = VerticalAlignment.Center
-        };
+        });
+        var header = new StackPanel { Spacing = 2, Margin = new Thickness(0, 12, 0, 4) };
+        header.Children.Add(titleRow);
+
+        // ===== Barra de activación: el interruptor de macros + el atajo global =====
         _enabledToggle = new ToggleSwitch
         {
             OnContent = Bridge.T("Activadas"), OffContent = Bridge.T("Desactivadas"),
             MinWidth = 0, VerticalAlignment = VerticalAlignment.Center
         };
-        _newButton = MakeButton("Crear macro", accent: true);
-        var headActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        headActions.Children.Add(_newButton);
-        var headRow = new Grid { ColumnSpacing = 16 };
-        headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        headRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        headRow.Children.Add(title);
-        Grid.SetColumn(headActions, 1);
-        headRow.Children.Add(headActions);
-
-        // ===== Barra de activación: el interruptor de macros + el atajo global =====
         var stateLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
         stateLeft.Children.Add(_enabledToggle);
-        stateLeft.Children.Add(new TextBlock
-        {
-            Text = Bridge.T("Atajo para activar o desactivar"), FontSize = 12, Foreground = _secondary,
-            VerticalAlignment = VerticalAlignment.Center
-        });
         _toggleHotkeyButton = new Button
         {
             Content = Bridge.T("Atajo: {0}", Bridge.T("Sin atajo")),
@@ -159,7 +152,12 @@ internal sealed class MacrosPage : Page
             FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
         };
         _toggleHotkeyStatus = new TextBlock { Text = "", FontSize = 11, Foreground = _secondary, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
-        var toggleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        var toggleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        toggleButtons.Children.Add(new TextBlock
+        {
+            Text = Bridge.T("Atajo para activar o desactivar"), FontSize = 12, Foreground = _secondary,
+            VerticalAlignment = VerticalAlignment.Center
+        });
         toggleButtons.Children.Add(_toggleHotkeyButton);
         toggleButtons.Children.Add(_toggleHotkeyClear);
         var actRow = new Grid { ColumnSpacing = 16 };
@@ -178,6 +176,11 @@ internal sealed class MacrosPage : Page
         {
             Background = _cardBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Child = actStack
         };
+
+        // Crear macro va debajo de la barra de activación.
+        _newButton = MakeButton("Crear macro", accent: true);
+        var createRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        createRow.Children.Add(_newButton);
 
         // ===== Lista de macros (estilo 05): cards con acento lateral =====
         _emptyText = Hint("Todavía no hay macros. Creá la primera con “Nueva macro”.");
@@ -294,8 +297,9 @@ internal sealed class MacrosPage : Page
         _editorCard.Visibility = Visibility.Collapsed;
 
         var root = new StackPanel { Spacing = 16, Margin = new Thickness(24) };
-        root.Children.Add(headRow);
+        root.Children.Add(header);
         root.Children.Add(actBar);
+        root.Children.Add(createRow);
         root.Children.Add(_listSection);
         root.Children.Add(_editorCard);
         Content = new Grid { Background = Bridge.Brush("AppBackgroundBrush"), Children = { new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = root } } };
