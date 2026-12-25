@@ -23,26 +23,6 @@ public static class SkeletonShimmer
     private const double SweepFrom = -200;
     private const double SweepTo = 2200;
 
-    // Diagnóstico: solo escribe si el ajuste "Logs de desarrollo" está encendido, y con tope
-    // de tamaño (se borra al pasar el tope) para no llenar el disco en producción.
-    private const long MaxLogBytes = 128 * 1024;
-    private static void Log(string message)
-    {
-        try
-        {
-            if (!WHPO.Core.Services.LoggingService.IsDeveloperLoggingEnabled()) return;
-            var dir = System.IO.Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WHPO");
-            System.IO.Directory.CreateDirectory(dir);
-            var path = System.IO.Path.Combine(dir, "shimmer.log");
-            var fi = new System.IO.FileInfo(path);
-            if (fi.Exists && fi.Length > MaxLogBytes) fi.Delete();
-            System.IO.File.AppendAllText(path,
-                $"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
-        }
-        catch { }
-    }
-
     public sealed class Handle
     {
         internal FrameworkElement Host = null!;
@@ -61,7 +41,6 @@ public static class SkeletonShimmer
         try
         {
             if (host.Parent is not Panel parent) return null;
-            Log($"Attach {host.GetType().Name} parent={parent.GetType().Name} parentLoaded={parent.IsLoaded}");
             int index = parent.Children.IndexOf(host);
             if (index < 0) return null;
 
@@ -132,7 +111,6 @@ public static class SkeletonShimmer
 
             SizeChangedEventHandler sizeChanged = (_, e) =>
             {
-                Log($"SizeChanged {e.NewSize.Width:F0}x{e.NewSize.Height:F0}");
                 UpdateClip(e.NewSize.Width, e.NewSize.Height);
                 // Si el primer intento de arranque falló (visual todavía no listo), el primer
                 // tamaño real es un buen momento para reintentarlo.
@@ -159,17 +137,16 @@ public static class SkeletonShimmer
                     visual.StartAnimation("Offset", animation);
                     handle.Visual = visual;
                     handle.Started = true;
-                    Log("Start OK");
                 }
-                catch (Exception ex)
+                catch
                 {
-                    Log($"Start FAIL: {ex.GetType().Name}: {ex.Message}");
+                    // Si el visual de composición todavía no está listo, se reintenta en el
+                    // próximo SizeChanged o Loaded.
                 }
             }
 
             RoutedEventHandler loaded = (_, _) =>
             {
-                Log($"Loaded wrapperSize={wrapper.ActualWidth:F0}x{wrapper.ActualHeight:F0}");
                 UpdateClip(wrapper.ActualWidth, wrapper.ActualHeight);
                 Start();
             };
@@ -184,9 +161,8 @@ public static class SkeletonShimmer
             }
             return handle;
         }
-        catch (Exception ex)
+        catch
         {
-            Log($"Attach FAIL: {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -206,14 +182,12 @@ public static class SkeletonShimmer
             foreach (var child in ChildrenOf(root))
                 Collect(child);
 
-            Log($"AttachContent root={root.GetType().Name} targets={targets.Count} [{string.Join(", ", targets.Select(t => t.GetType().Name))}]");
             foreach (var target in targets)
                 if (Attach(target) is { } handle)
                     handles.Add(handle);
         }
-        catch (Exception ex)
+        catch
         {
-            Log($"AttachContent FAIL: {ex.GetType().Name}: {ex.Message}");
             // Si falla el recorrido, se devuelven los handles ya creados para poder soltarlos.
         }
         return handles;
@@ -256,7 +230,6 @@ public static class SkeletonShimmer
     public static void Detach(Handle? handle)
     {
         if (handle == null) return;
-        Log($"Detach started={handle.Started}");
         try { handle.Visual?.StopAnimation("Offset"); } catch { }
         try
         {
