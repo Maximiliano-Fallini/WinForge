@@ -762,7 +762,10 @@ public sealed partial class WorkshopPage : Page
     private const double BadgeCornerRadius = 12;
     private const double ActionFontSize = 13.5;
     private const double FooterFontSize = 12.5;
-    private const double SplitButtonHeight = 32;
+    // Alto único de todas las acciones del pie: un botón normal, los dos tramos del
+    // split y el panel de progreso miden lo mismo. Así la card no cambia de alto al
+    // empezar una descarga ni al pasar de "Disponible" a "Instalado".
+    private const double ActionButtonHeight = 34;
 
     // Componentes marcados como "En desarrollo": la card muestra un badge amarillo
     // adicional junto al de categoría hasta que el componente salga de esa etapa.
@@ -1175,7 +1178,7 @@ public sealed partial class WorkshopPage : Page
 
     private FrameworkElement BuildFooter(CardModel card)
     {
-        var footer = new Grid { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        var footer = new Grid { ColumnSpacing = 8, VerticalAlignment = VerticalAlignment.Center, MinHeight = ActionButtonHeight };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -1323,10 +1326,10 @@ public sealed partial class WorkshopPage : Page
                 // Split button (opción 05): [Instalar] instala la última y el chevron
                 // abre la lista de versiones publicadas para instalar una anterior.
                 var split = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                // Mismo alto (32) en los dos tramos y sin borde derecho en "Instalar":
+                // Mismo alto en los dos tramos y sin borde derecho en "Instalar":
                 // el tramo del chevron aporta la línea del medio, como en la vista previa 05.
-                installBtn.Height = SplitButtonHeight;
-                installBtn.MinHeight = SplitButtonHeight;
+                installBtn.Height = ActionButtonHeight;
+                installBtn.MinHeight = ActionButtonHeight;
                 installBtn.Padding = new Thickness(12, 0, 12, 0);
                 installBtn.VerticalContentAlignment = VerticalAlignment.Center;
                 installBtn.CornerRadius = new CornerRadius(6, 0, 0, 6);
@@ -1335,8 +1338,8 @@ public sealed partial class WorkshopPage : Page
                 var chevron = new Button
                 {
                     Content = new FontIcon { Glyph = "\uE70D", FontSize = 11 },
-                    Height = SplitButtonHeight,
-                    MinHeight = SplitButtonHeight,
+                    Height = ActionButtonHeight,
+                    MinHeight = ActionButtonHeight,
                     Padding = new Thickness(9, 0, 9, 0),
                     HorizontalContentAlignment = HorizontalAlignment.Center,
                     VerticalContentAlignment = VerticalAlignment.Center,
@@ -1393,9 +1396,9 @@ public sealed partial class WorkshopPage : Page
         var chevron = new Button
         {
             Content = new FontIcon { Glyph = "\uE70D", FontSize = 11 },
-            Height = SplitButtonHeight,
-            MinHeight = SplitButtonHeight,
-            Width = SplitButtonHeight,
+            Height = ActionButtonHeight,
+            MinHeight = ActionButtonHeight,
+            Width = ActionButtonHeight,
             Padding = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
@@ -1560,8 +1563,12 @@ public sealed partial class WorkshopPage : Page
     {
         Content = text,
         FontSize = ActionFontSize,
+        Height = ActionButtonHeight,
+        MinHeight = ActionButtonHeight,
         CornerRadius = new CornerRadius(6),
-        Padding = new Thickness(16, 8, 16, 8),
+        // Sin padding vertical: el alto lo fija ActionButtonHeight y el texto se centra.
+        Padding = new Thickness(16, 0, 16, 0),
+        VerticalContentAlignment = VerticalAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center
     };
 
@@ -1627,7 +1634,7 @@ public sealed partial class WorkshopPage : Page
         };
         // Mismo alto que el botón que reemplaza: si el pie se achica, el alto de la card
         // cambia y toda la grilla salta al empezar la descarga.
-        double slotHeight = anchor.ActualHeight > 0 ? anchor.ActualHeight : 32;
+        double slotHeight = Math.Max(anchor.ActualHeight, ActionButtonHeight);
         var busy = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center,
