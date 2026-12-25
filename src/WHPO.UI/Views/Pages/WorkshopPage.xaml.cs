@@ -1416,23 +1416,36 @@ public sealed partial class WorkshopPage : Page
         => entry != null && entry.AllVersions().Any(v =>
             v.Stable && string.Equals(v.Version, version, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Badge verde "Estable" que confirma que esa versión fue probada y funciona.</summary>
-    private static Border BuildStableBadge() => new()
+    /// <summary>
+    /// Badge de "Estable" (opción 02): punto verde + texto, sin fondo. Confirma que esa
+    /// versión fue probada y funciona, sin que parezca un botón.
+    /// </summary>
+    private static FrameworkElement BuildStableBadge()
     {
-        Background = ThemeBrushes.Get("SuccessTintBrush"),
-        CornerRadius = new CornerRadius(999),
-        Padding = new Thickness(6, 2, 6, 2),
-        VerticalAlignment = VerticalAlignment.Center,
-        Child = new TextBlock
+        var badge = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 5,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        badge.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+        {
+            Width = 5,
+            Height = 5,
+            Fill = Feedback.SuccessBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        badge.Children.Add(new TextBlock
         {
             Text = I18n.T("Estable").ToUpperInvariant(),
-            FontSize = 9,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            CharacterSpacing = 40,
+            FontSize = 9.5,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            CharacterSpacing = 60,
             Foreground = Feedback.SuccessBrush,
             VerticalAlignment = VerticalAlignment.Center
-        }
-    };
+        });
+        return badge;
+    }
 
     /// <summary>
     /// Desplegable de versiones con el estilo visual de la opción 05: panel oscuro de
