@@ -55,6 +55,7 @@ internal static class App
 internal sealed partial class ProcesosPage
 {
     private TextBlock StatusText = null!;
+    private TextBox SearchBox = null!;
     private Button FilterAllButton = null!;
     private FontIcon FilterAllIcon = null!;
     private TextBlock FilterAllLabel = null!;
@@ -105,7 +106,7 @@ internal sealed partial class ProcesosPage
         // ===== Cabecera =====
         var header = new StackPanel { Margin = new Thickness(24, 16, 24, 0), Spacing = 4 };
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-        titleRow.Children.Add(new FontIcon { Glyph = "\uE21D", FontSize = 18, Foreground = accent, VerticalAlignment = VerticalAlignment.Center });
+        titleRow.Children.Add(new FontIcon { Glyph = "\uE9F5", FontSize = 18, Foreground = accent, VerticalAlignment = VerticalAlignment.Center });
         titleRow.Children.Add(new TextBlock { Text = Bridge.T("Gestión de procesos"), FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         header.Children.Add(titleRow);
         StatusText = new TextBlock { Text = "", FontSize = 12, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
@@ -140,6 +141,31 @@ internal sealed partial class ProcesosPage
         toolbar.Children.Add(leftButtons);
         Grid.SetColumn(ProcCountText, 1);
         toolbar.Children.Add(ProcCountText);
+
+        // ===== Buscador (entre los botones superiores y la tabla) =====
+        SearchBox = new TextBox
+        {
+            PlaceholderText = Bridge.T("Buscar proceso..."),
+            Padding = new Thickness(36, 6, 8, 6)
+        };
+        SearchBox.TextChanged += SearchBox_TextChanged;
+        var searchIcon = new FontIcon
+        {
+            Glyph = "\uE721",
+            FontSize = 14,
+            Foreground = secondary,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0),
+            IsHitTestVisible = false
+        };
+        var searchHost = new Grid
+        {
+            Width = 480,
+            Margin = new Thickness(24, 10, 24, 0),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children = { SearchBox, searchIcon }
+        };
 
         // ===== Tabla =====
         HeaderGrid = new Grid { Height = 32, HorizontalAlignment = HorizontalAlignment.Left };
@@ -201,11 +227,14 @@ internal sealed partial class ProcesosPage
         var root = new Grid { Background = appBg };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(header);
         Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
-        Grid.SetRow(tableBorder, 2);
+        Grid.SetRow(searchHost, 2);
+        root.Children.Add(searchHost);
+        Grid.SetRow(tableBorder, 3);
         root.Children.Add(tableBorder);
         Content = root;
     }

@@ -54,6 +54,8 @@ internal sealed partial class ProcesosPage : Page
     private bool _onlyUserProcesses;
     // Vista: false = plana (como el Administrador de tareas), true = árbol.
     private bool _treeMode;
+    // Texto del buscador (filtra por nombre del proceso o de la aplicación).
+    private string _searchQuery = "";
     private string? _currentUser;
     // Mismo formato que GetProcessUser (nombre de cuenta SAM), para comparar exacto.
     private string CurrentUser => _currentUser ??= GetProcessUser(Environment.ProcessId) ?? Environment.UserName;
@@ -80,6 +82,7 @@ internal sealed partial class ProcesosPage : Page
     private readonly Dictionary<int, (TimeSpan Cpu, DateTime At)> _cpuSamples = new();
     private readonly Dictionary<int, string> _userCache = new();
     private readonly Dictionary<int, string?> _pathCache = new();
+    private readonly Dictionary<int, string?> _pkgAppCache = new();
     private readonly Dictionary<int, (string Priority, int Rank, long Affinity, int? GpuPrio, int? IoPrio, bool Eco, DateTime At)> _staticCache = new();
     private readonly Dictionary<string, string> _appNameCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _gpuPids = new();
@@ -478,6 +481,7 @@ internal sealed partial class ProcesosPage : Page
         _cpuSamples.Clear();
         _staticCache.Clear();
         _pathCache.Clear();
+        _pkgAppCache.Clear();
         _selectedPids.Clear();
         // Tras el layout siguiente, re-evaluar el espacio que reservan los scrollbars.
         _ = DispatcherQueue.TryEnqueue(UpdateScrollbarInsets);
@@ -816,6 +820,7 @@ internal sealed partial class ProcesosPage : Page
     private void UpdateFilterButtons()
     {
         if (FilterAllButton == null || FilterUserButton == null) return;
+        if (SearchBox != null) SearchBox.PlaceholderText = I18n.T("Buscar proceso...");
         FilterAllLabel.Text = I18n.T("Todos los procesos");
         FilterUserLabel.Text = I18n.T("Procesos del usuario");
         ApplyFilterStyle(FilterAllButton, FilterAllIcon, FilterAllLabel, !_onlyUserProcesses);
@@ -930,6 +935,33 @@ internal sealed partial class ProcesosPage : Page
         // La etiqueta dice lo que hace el clic: en plano → "Vista árbol", en árbol → "Vista plana".
         TreeLabel.Text = I18n.T(_treeMode ? "Vista plana" : "Vista árbol");
         ApplyFilterStyle(TreeButton, TreeIcon, TreeLabel, _treeMode);
+    }
+
+    // ===== Buscador por nombre =====
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        string query = SearchBox.Text.Trim();
+        if (string.Equals(query, _searchQuery, StringComparison.Ordinal)) return;
+        _searchQuery = query;
+        if (_lastSnapshot.Count == 0) return;
+        // Refiltra el snapshot ya recolectado: no espera al tick de 1 s.
+        ReorderRows(ApplySearch(_lastSnapshot));
+        _ = DispatcherQueue.TryEnqueue(UpdateScrollbarInsets);
+    }
+
+    /// <summary>Procesos del snapshot que coinciden con el buscador (nombre del proceso o de la app).</summary>
+    private List<ProcInfo> ApplySearch(List<ProcInfo> items)
+    {
+        if (string.IsNullOrEmpty(_searchQuery)) return items;
+        var filtered = new List<ProcInfo>();
+        foreach (var info in items)
+        {
+            if (info.Name.Contains(_searchQuery, StringComparison.CurrentCultureIgnoreCase)
+                || info.AppName.Contains(_searchQuery, StringComparison.CurrentCultureIgnoreCase))
+                filtered.Add(info);
+        }
+        return filtered;
     }
 
     // ===== Redimensionado de columnas (arrastrar el borde de la cabecera) =====
@@ -1467,7 +1499,11 @@ internal sealed partial class ProcesosPage : Page
             info.EffectiveRule = Merge(session, pr);
         }
         catch { }
-        info.AppName = GetAppName(info.Path ?? exe);
+        // Proceso empaquetado (MSIX/UWP) o hospedado en nombre de una app
+        // (backgroundTaskHost, RuntimeBroker...): el nombre de la app dueña, igual que
+        // el Administrador de tareas ("Microsoft Store"). Si no es empaquetado, la
+        // descripción del ejecutable como siempre.
+        info.AppName = GetPackagedAppName(info.Pid) ?? GetAppName(info.Path ?? exe);
     }
 
     /// <summary>
@@ -1589,6 +1625,19 @@ internal sealed partial class ProcesosPage : Page
         _ => c.ToString()
     };
 
+    /// <summary>
+    /// Nombre de la app empaquetada dueña del proceso (null si no es empaquetado).
+    /// Cacheado por pid: la identidad de un proceso no cambia mientras vive.
+    /// </summary>
+    private string? GetPackagedAppName(int pid)
+    {
+        if (_pkgAppCache.TryGetValue(pid, out var cached)) return cached;
+        string? name = null;
+        try { name = WHPO.Core.Services.PackagedApps.GetDisplayNameForPid(pid); } catch { }
+        _pkgAppCache[pid] = name;
+        return name;
+    }
+
     private string GetAppName(string pathOrExe)
     {
         try
@@ -1680,9 +1729,13 @@ internal sealed partial class ProcesosPage : Page
         // Contador de procesos/subprocesos activos (del snapshot recién tomado).
         ProcCountText.Text = I18n.T("{0} procesos · {1} subprocesos", _procTotal, _threadTotal);
 
+        // El buscador filtra solo lo que se muestra: _rows conserva las filas de
+        // todos los procesos del snapshot y el panel arma únicamente las visibles.
+        var visible = ApplySearch(items);
+
         // Construir el mapa de hijos ANTES de actualizar las filas: así el chevron
         // de cada fila refleja el snapshot actual sin el retraso de un tick.
-        BuildChildMap(items);
+        BuildChildMap(visible);
 
         var seen = new HashSet<int>();
         bool setChanged = items.Count != _rows.Count;
@@ -1713,7 +1766,7 @@ internal sealed partial class ProcesosPage : Page
 
         // Reordenar según el orden del snapshot (la columna ordenada). Solo se toca
         // el panel si el orden cambió de verdad (evita re-layout innecesario).
-        ReorderRows(items);
+        ReorderRows(visible);
 
         // Completar los anchos pendientes (filas que estuvieron fuera de pantalla
         // durante un redimensionado manual): este refresco converge el estado, así
@@ -2022,7 +2075,7 @@ internal sealed partial class ProcesosPage : Page
             }
             // Forzar reorden para mostrar/ocultar hijos.
             _forceRows = true;
-            ReorderRows(_lastSnapshot);
+            ReorderRows(ApplySearch(_lastSnapshot));
         };
 
         var ui = new RowUi

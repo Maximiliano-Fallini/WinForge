@@ -157,44 +157,6 @@
                                         ]
                        },
                        {
-                           "id":  "procesosvivos",
-                           "name":  "Gestión de procesos",
-                           "description":  "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
-                           "icon":  "",
-                           "category":  "Monitoreo",
-                           "version":  "1.0.2",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.2.zip",
-                           "sha256":  "1e131252e6b34486b09bb65d6e3b15973c736820899b8ccd8c217243de3d176c",
-                           "sizeBytes":  93770,
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.2",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.2.zip",
-                                                "sha256":  "1e131252e6b34486b09bb65d6e3b15973c736820899b8ccd8c217243de3d176c",
-                                                "sizeBytes":  93770,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.1.zip",
-                                                "sha256":  "9680d3e2353e523d8d9c73eeb3f929599c1d9771d6f037b4b71f6360623ce1d1",
-                                                "sizeBytes":  92169,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.0.zip",
-                                                "sha256":  "3e315a405571b80a8e6e66724b2668ac9eae4fde07d975901bfe4a6da3f3fd6e",
-                                                "sizeBytes":  91101,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
                            "id":  "overclockusb",
                            "name":  "Overclock USB",
                            "description":  "Aumenta la frecuencia de sondeo (polling rate) de los dispositivos USB para reducir la latencia de entrada (input lag).",
@@ -1730,6 +1692,52 @@
                                                 "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
                                                 "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
                                                 "sizeBytes":  78669,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "procesosvivos",
+                           "icon":  "",
+                           "category":  "Monitoreo",
+                           "version":  "1.0.3",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.3.zip",
+                           "sha256":  "260a1433875ba9c32ede76d30aad8403b4bfe13259178c92f36e6cb43d82c130",
+                           "sizeBytes":  94249,
+                           "name":  "Gestión de procesos",
+                           "description":  "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.3",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.3.zip",
+                                                "sha256":  "260a1433875ba9c32ede76d30aad8403b4bfe13259178c92f36e6cb43d82c130",
+                                                "sizeBytes":  94249,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.2.zip",
+                                                "sha256":  "1e131252e6b34486b09bb65d6e3b15973c736820899b8ccd8c217243de3d176c",
+                                                "sizeBytes":  93770,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.1.zip",
+                                                "sha256":  "9680d3e2353e523d8d9c73eeb3f929599c1d9771d6f037b4b71f6360623ce1d1",
+                                                "sizeBytes":  92169,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.0.zip",
+                                                "sha256":  "3e315a405571b80a8e6e66724b2668ac9eae4fde07d975901bfe4a6da3f3fd6e",
+                                                "sizeBytes":  91101,
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }
