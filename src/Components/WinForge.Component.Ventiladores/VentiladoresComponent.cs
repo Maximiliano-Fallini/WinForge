@@ -11,7 +11,7 @@ public sealed class VentiladoresComponent : IWinForgeComponent
     public string Description => "Curvas PWM por sensor (CPU/GPU/placa) vía driver PawnIO, con autostart al iniciar sesión.";
     public string IconGlyph => "\uE72E";
     public ComponentCategory Category => ComponentCategory.Monitoreo;
-    public string Version => "1.0.0";
+    public string Version => "1.0.1";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

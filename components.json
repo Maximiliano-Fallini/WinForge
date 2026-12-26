@@ -134,28 +134,6 @@
                                         ]
                        },
                        {
-                           "id":  "ventiladores",
-                           "name":  "Ventiladores",
-                           "description":  "Curvas PWM por sensor (CPU/GPU/placa) vía driver PawnIO, con autostart al iniciar sesión.",
-                           "icon":  "",
-                           "category":  "Monitoreo",
-                           "version":  "1.0.0",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
-                           "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
-                           "sizeBytes":  78669,
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
-                                                "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
-                                                "sizeBytes":  78669,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
                            "id":  "overlay",
                            "name":  "Overlay de métricas",
                            "description":  "Métricas en superposición: FPS, CPU, GPU, RAM, 1% low, etc.",
@@ -1722,6 +1700,36 @@
                                                 "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.35.zip",
                                                 "sha256":  "f8863d916342e15fbe77ef937c615627713a1b4c8085366588f0ab381a4de5f5",
                                                 "sizeBytes":  1790454,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "ventiladores",
+                           "icon":  "",
+                           "category":  "Monitoreo",
+                           "version":  "1.0.1",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.1.zip",
+                           "sha256":  "5824189f88493376eea9497963352fcf8dab02ee6c5ac743559f30b01877630f",
+                           "sizeBytes":  78399,
+                           "name":  "Ventiladores",
+                           "description":  "Curvas PWM por sensor (CPU/GPU/placa) vía driver PawnIO, con autostart al iniciar sesión.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.1.zip",
+                                                "sha256":  "5824189f88493376eea9497963352fcf8dab02ee6c5ac743559f30b01877630f",
+                                                "sizeBytes":  78399,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
+                                                "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
+                                                "sizeBytes":  78669,
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }

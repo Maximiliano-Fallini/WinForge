@@ -272,7 +272,12 @@ internal sealed partial class VentiladoresPage : Page
         // al lado de un título con color se leía como un contorno blanco (o negro en tema claro).
         // Es el pincel vivo del tema: sigue el cambio de tema sin rehacer nada.
         PageFanIcon.Content = FanIcon.CreateCanvas(20, ThemeBrushes.Get("AccentBrush"));
-        Unloaded += (s, e) => StopPolling();
+        // La página vive embebida en ComponentHostPage (el host de componentes
+        // descargados): el Frame nunca navega a esta Page, así que OnNavigatedTo y
+        // OnNavigatedFrom no se disparan. Se usa Loaded/Unloaded, que sí corren al
+        // entrar y salir de la pestaña.
+        Loaded += (s, e) => ActivatePage();
+        Unloaded += (s, e) => DeactivatePage();
     }
 
     private static SolidColorBrush MutedBrush => ThemeBrushes.Get("MutedBrush");
@@ -342,11 +347,8 @@ internal sealed partial class VentiladoresPage : Page
         }
     }
 
-    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    private void ActivatePage()
     {
-        base.OnNavigatedTo(e);
-        I18n.LanguageChanged += RebuildAll;
-
         // Cargar columnas preferidas (3 por defecto).
         var settings = App.Services.GetService<ISettingsService>();
         _columns = Math.Clamp(settings?.Get(ColumnsSettingsKey, 3) ?? 3, 3, 4);
@@ -356,11 +358,9 @@ internal sealed partial class VentiladoresPage : Page
         StartPolling();
     }
 
-    protected override void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    private void DeactivatePage()
     {
-        base.OnNavigatedFrom(e);
         PauseBackgroundTimers();
-        I18n.LanguageChanged -= RebuildAll;
     }
 
     /// <summary>

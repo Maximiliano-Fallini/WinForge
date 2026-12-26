@@ -13,18 +13,9 @@ namespace WinForge.Component.Ventiladores
     /// </summary>
     public sealed class WrapPanel : Panel
     {
-        public static readonly DependencyProperty SpacingProperty = DependencyProperty.Register(
-            nameof(Spacing), typeof(double), typeof(WrapPanel),
-            new PropertyMetadata(0.0, OnSpacingChanged));
-
-        public double Spacing
-        {
-            get => (double)GetValue(SpacingProperty);
-            set => SetValue(SpacingProperty, value);
-        }
-
-        private static void OnSpacingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-            => ((WrapPanel)d).InvalidateMeasure();
+        // Propiedad común (no DependencyProperty): DependencyProperty.Register con un tipo
+        // cargado fuera del XamlTypeInfo de la app hace fallar el proceso de forma nativa en WinUI 3.
+        public double Spacing { get; set; }
 
         protected override Size MeasureOverride(Size availableSize)
         {
