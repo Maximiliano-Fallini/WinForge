@@ -53,6 +53,8 @@ internal sealed class MemoriaPage : Page
     private bool _loadingData;
     private bool _autoCleanupActive;
     private bool _suppressPresetApply;
+    private bool _cleaning;
+    private int _statsRefreshVersion;
     private DateTime? _lastCleanupTime;
 
     private const double MinThresholdMB = 300;
@@ -229,7 +231,12 @@ internal sealed class MemoriaPage : Page
 
         _statsTimer = DispatcherQueue.CreateTimer();
         _statsTimer.Interval = TimeSpan.FromSeconds(2);
-        _statsTimer.Tick += async (s, e) => await RefreshMemoryStatsAsync();
+        _statsTimer.Tick += async (s, e) =>
+        {
+            // Mientras se libera memoria se conserva la última lectura estable:
+            // el recorte de procesos infla la lista en espera antes de la purga.
+            if (!_cleaning) await RefreshMemoryStatsAsync();
+        };
         _statsTimer.Start();
     }
 
@@ -333,10 +340,14 @@ internal sealed class MemoriaPage : Page
 
     private async Task RefreshMemoryStatsAsync()
     {
+        var version = ++_statsRefreshVersion;
         try
         {
             var stats = await Task.Run(() => _memoryService.GetMemoryStats());
             var pageFile = await Task.Run(() => _memoryService.GetPageFileStats());
+            // Una lectura más nueva ya salió (por ejemplo, la de después de limpiar):
+            // no pisar la UI con una lectura vieja que terminó tarde.
+            if (version != _statsRefreshVersion) return;
 
             _totalMemoryText.Text = $"{stats.TotalPhysicalMB:F0} MB";
             _standbySizeText.Text = $"{stats.StandbyMB:F1} MB";
@@ -386,7 +397,9 @@ internal sealed class MemoriaPage : Page
             while (_logPanel.Children.Count > 10)
                 _logPanel.Children.RemoveAt(_logPanel.Children.Count - 1);
 
-            _ = RefreshMemoryStatsAsync();
+            // En la limpieza manual, el click refresca al terminar; en la automática
+            // no hay click y este es el único aviso para actualizar la UI.
+            if (!_cleaning) _ = RefreshMemoryStatsAsync();
         });
     }
 
@@ -404,6 +417,8 @@ internal sealed class MemoriaPage : Page
         try
         {
             _cleanButton.IsEnabled = false;
+            _cleaning = true;
+            _statsRefreshVersion++;
             ShowStatus(_cleanResultText, "Liberando memoria disponible...", _secondary);
             _cleanupProgress.Value = 0;
             _cleanupProgress.Visibility = Visibility.Visible;
@@ -411,25 +426,29 @@ internal sealed class MemoriaPage : Page
             var progress = new Progress<double>(fraction =>
                 DispatcherQueue.TryEnqueue(() => _cleanupProgress.Value = Math.Clamp(fraction, 0.0, 1.0)));
             var result = await _memoryService.CleanStandbyListAsync(progress);
+            _cleaning = false;
 
             ShowResult(_cleanResultText, result);
+            // Refrescar ya con la lectura posterior a la purga; el timer sigue
+            // actualizando después sin mostrar el pico intermedio.
+            await RefreshMemoryStatsAsync();
             if (result.Success)
             {
                 _cleanupProgress.Value = 1;
                 await Task.Delay(900);
             }
             _cleanupProgress.Visibility = Visibility.Collapsed;
-
-            await RefreshMemoryStatsAsync();
         }
         catch (Exception ex)
         {
+            _cleaning = false;
             _cleanupProgress.Visibility = Visibility.Collapsed;
             ShowStatus(_cleanResultText, "✗ " + Bridge.T(ex.Message), Bridge.Solid("ErrorBrush"));
             _loggingService.LogError("Error en CleanStandbyButton_Click", ex);
         }
         finally
         {
+            _cleaning = false;
             _cleanButton.IsEnabled = true;
             _cleanButton.Focus(FocusState.Programmatic);
         }

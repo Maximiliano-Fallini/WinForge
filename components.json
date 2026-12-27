@@ -1588,36 +1588,6 @@
                                         ]
                        },
                        {
-                           "id":  "memoria",
-                           "icon":  "",
-                           "category":  "Rendimiento",
-                           "version":  "1.0.1",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.1.zip",
-                           "sha256":  "e6da0b2aec7cd096ff3a2af071565f2764c50db2aca6710525b5691114b1f9c9",
-                           "sizeBytes":  55035,
-                           "name":  "Memoria",
-                           "description":  "Limpieza inteligente y automática de la caché en la memoria RAM.",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.1.zip",
-                                                "sha256":  "e6da0b2aec7cd096ff3a2af071565f2764c50db2aca6710525b5691114b1f9c9",
-                                                "sizeBytes":  55035,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
-                                                "sha256":  "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
-                                                "sizeBytes":  54955,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
                            "id":  "procesosvivos",
                            "icon":  "",
                            "category":  "Monitoreo",
@@ -1794,6 +1764,44 @@
                                                 "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
                                                 "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
                                                 "sizeBytes":  78669,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "memoria",
+                           "icon":  "",
+                           "category":  "Rendimiento",
+                           "version":  "1.0.2",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
+                           "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
+                           "sizeBytes":  55149,
+                           "name":  "Memoria",
+                           "description":  "Limpieza inteligente y automática de la caché en la memoria RAM.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
+                                                "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
+                                                "sizeBytes":  55149,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.1.zip",
+                                                "sha256":  "e6da0b2aec7cd096ff3a2af071565f2764c50db2aca6710525b5691114b1f9c9",
+                                                "sizeBytes":  55035,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
+                                                "sha256":  "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
+                                                "sizeBytes":  54955,
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }

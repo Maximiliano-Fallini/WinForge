@@ -84,6 +84,8 @@ public class MemoryService : IMemoryService
     private PerformanceCounter? _standbyReserveCounter;
     private readonly object _standbyFallbackLock = new();
     private readonly object _statsCacheLock = new();
+    private readonly object _cleanupSync = new();
+    private bool _cleanupRunning;
     private MemoryStats? _cachedMemoryStats;
     private DateTime _lastMemoryStatsRefresh = DateTime.MinValue;
     private PageFileStats? _cachedPageFileStats;
@@ -351,15 +353,35 @@ public class MemoryService : IMemoryService
 
     public MemoryStats GetMemoryStats()
     {
+        // Toda la lectura y el guardado van bajo el mismo lock: dos lecturas
+        // concurrentes (timer de la UI + limpieza) ya no pueden pisar el valor
+        // nuevo con uno viejo.
         lock (_statsCacheLock)
         {
+            // Durante la limpieza, el recorte de working sets y el volcado de
+            // modificados inflan la lista en espera de forma transitoria antes
+            // de la purga. Devolver la última lectura estable evita que la UI
+            // muestre ese pico como si la caché hubiera subido.
+            if (_cleanupRunning && _cachedMemoryStats != null)
+                return _cachedMemoryStats;
+
             var now = DateTime.UtcNow;
             if (_cachedMemoryStats != null && now - _lastMemoryStatsRefresh < StatsCacheDuration)
-            {
                 return _cachedMemoryStats;
-            }
-        }
 
+            var stats = ReadMemoryStatsCore();
+            if (stats.TotalPhysicalMB > 0)
+            {
+                _cachedMemoryStats = stats;
+                _lastMemoryStatsRefresh = DateTime.UtcNow;
+            }
+            return stats;
+        }
+    }
+
+    /// <summary>Lectura real de las estadísticas, sin caché ni supresión de limpieza.</summary>
+    private MemoryStats ReadMemoryStatsCore()
+    {
         try
         {
             var status = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
@@ -380,18 +402,68 @@ public class MemoryService : IMemoryService
             // y para la condición de limpieza interesa el libre real, no el disponible.
             double freeMB = Math.Max(0, (double)availableMB - standbyMB);
 
-            var stats = new MemoryStats(totalMB, availableMB, usedMB, usedPercent, standbyMB, cachedMB, freeMB);
-            lock (_statsCacheLock)
+            return new MemoryStats(totalMB, availableMB, usedMB, usedPercent, standbyMB, cachedMB, freeMB);
+        }
+        catch (Exception ex)
+        {
+            _loggingService.LogError("Error obteniendo estadísticas de memoria", ex);
+            return new MemoryStats(0, 0, 0, 0, 0, 0, 0);
+        }
+    }
+
+    /// <summary>
+    /// Arranca el seguimiento de una limpieza: toma la lectura real de "antes" y la
+    /// deja como valor visible mientras dura la limpieza.
+    /// </summary>
+    private MemoryStats BeginCleanupStats()
+    {
+        lock (_statsCacheLock)
+        {
+            _cleanupRunning = true;
+            _cachedMemoryStats = null;
+            _lastMemoryStatsRefresh = DateTime.MinValue;
+            var stats = ReadMemoryStatsCore();
+            if (stats.TotalPhysicalMB > 0)
             {
                 _cachedMemoryStats = stats;
                 _lastMemoryStatsRefresh = DateTime.UtcNow;
             }
             return stats;
         }
-        catch (Exception ex)
+    }
+
+    /// <summary>
+    /// Cierra el seguimiento de una limpieza: toma la lectura real de "después", la
+    /// guarda como valor vigente y vuelve a habilitar las lecturas normales.
+    /// </summary>
+    private MemoryStats EndCleanupStats()
+    {
+        lock (_statsCacheLock)
         {
-            _loggingService.LogError("Error obteniendo estadísticas de memoria", ex);
-            return new MemoryStats(0, 0, 0, 0, 0, 0, 0);
+            var stats = ReadMemoryStatsCore();
+            if (stats.TotalPhysicalMB > 0)
+            {
+                _cachedMemoryStats = stats;
+                _lastMemoryStatsRefresh = DateTime.UtcNow;
+            }
+            else
+            {
+                _cachedMemoryStats = null;
+                _lastMemoryStatsRefresh = DateTime.MinValue;
+            }
+            _cleanupRunning = false;
+            return stats;
+        }
+    }
+
+    /// <summary>Si la limpieza falla, descarta la foto fijada y vuelve a lecturas reales.</summary>
+    private void AbortCleanupStats()
+    {
+        lock (_statsCacheLock)
+        {
+            _cleanupRunning = false;
+            _cachedMemoryStats = null;
+            _lastMemoryStatsRefresh = DateTime.MinValue;
         }
     }
 
@@ -520,54 +592,63 @@ public class MemoryService : IMemoryService
     {
         return await Task.Run(() =>
         {
-            try
+            // Una sola limpieza a la vez: si la automática y la manual coinciden,
+            // la segunda espera y no se pisan las mediciones.
+            lock (_cleanupSync)
             {
-                progress?.Report(0);
-                InvalidateStatsCache();
-
-                var before = GetMemoryStats();
-                double standbyBeforeMB = before.StandbyMB;
-                double freeBeforeMB = before.FreeMB;
-
-                double workingSetsMB = TrimProcessWorkingSets(out int trimmedProcesses);
-                progress?.Report(0.20);
-                double fileCacheMB = TrimSystemFileCache();
-                progress?.Report(0.40);
-                FlushModifiedList();
-                progress?.Report(0.55);
-
-                int status = PurgeStandbyList();
-                if (status != 0)
+                var tracking = false;
+                try
                 {
-                    _loggingService.LogError($"NtSetSystemInformation falló con código {status}");
-                    return new CommandResult(false, $"No se pudo limpiar la lista standby (código {status}). Asegúrese de ejecutar como administrador.",
-                        "No se pudo limpiar la lista standby (código {0}). Asegúrese de ejecutar como administrador.", new object?[] { status });
+                    progress?.Report(0);
+                    var before = BeginCleanupStats();
+                    tracking = true;
+                    double standbyBeforeMB = before.StandbyMB;
+                    double freeBeforeMB = before.FreeMB;
+
+                    double workingSetsMB = TrimProcessWorkingSets(out int trimmedProcesses);
+                    progress?.Report(0.20);
+                    double fileCacheMB = TrimSystemFileCache();
+                    progress?.Report(0.40);
+                    FlushModifiedList();
+                    progress?.Report(0.55);
+
+                    int status = PurgeStandbyList();
+                    if (status != 0)
+                    {
+                        _loggingService.LogError($"NtSetSystemInformation falló con código {status}");
+                        return new CommandResult(false, $"No se pudo limpiar la lista standby (código {status}). Asegúrese de ejecutar como administrador.",
+                            "No se pudo limpiar la lista standby (código {0}). Asegúrese de ejecutar como administrador.", new object?[] { status });
+                    }
+
+                    progress?.Report(0.80);
+
+                    // Esperar a que el sistema actualice las estadísticas tras la purga.
+                    Thread.Sleep(600);
+                    var after = EndCleanupStats();
+                    tracking = false;
+
+                    double freedMB = Math.Max(0, after.FreeMB - freeBeforeMB);
+                    double standbyMB = Math.Max(0, standbyBeforeMB - after.StandbyMB);
+                    progress?.Report(1.0);
+
+                    _loggingService.LogInfo(
+                        $"Memoria liberada: {freedMB:F1} MB | standby {standbyMB:F1} MB | working sets {workingSetsMB:F1} MB en {trimmedProcesses} procesos | caché de archivos {fileCacheMB:F1} MB");
+                    StandbyCleanupCompleted?.Invoke(this, new StandbyCleanupEventArgs(freedMB, false));
+
+                    return new CommandResult(true,
+                        $"Memoria liberada: {freedMB:F1} MB en total (caché {standbyMB:F1} MB, {trimmedProcesses} apps optimizadas).",
+                        "Memoria liberada: {0} MB en total (caché {1} MB, {2} apps optimizadas).",
+                        new object?[] { $"{freedMB:F1}", $"{standbyMB:F1}", trimmedProcesses });
                 }
-
-                progress?.Report(0.80);
-
-                // Esperar a que el sistema actualice las estadísticas tras la purga.
-                Thread.Sleep(600);
-                InvalidateStatsCache();
-
-                var after = GetMemoryStats();
-                double freedMB = Math.Max(0, after.FreeMB - freeBeforeMB);
-                double standbyMB = Math.Max(0, standbyBeforeMB - after.StandbyMB);
-                progress?.Report(1.0);
-
-                _loggingService.LogInfo(
-                    $"Memoria liberada: {freedMB:F1} MB | standby {standbyMB:F1} MB | working sets {workingSetsMB:F1} MB en {trimmedProcesses} procesos | caché de archivos {fileCacheMB:F1} MB");
-                StandbyCleanupCompleted?.Invoke(this, new StandbyCleanupEventArgs(freedMB, false));
-
-                return new CommandResult(true,
-                    $"Memoria liberada: {freedMB:F1} MB en total (caché {standbyMB:F1} MB, {trimmedProcesses} apps optimizadas).",
-                    "Memoria liberada: {0} MB en total (caché {1} MB, {2} apps optimizadas).",
-                    new object?[] { $"{freedMB:F1}", $"{standbyMB:F1}", trimmedProcesses });
-            }
-            catch (Exception ex)
-            {
-                _loggingService.LogError("Error limpiando lista standby", ex);
-                return new CommandResult(false, ex.Message);
+                catch (Exception ex)
+                {
+                    _loggingService.LogError("Error limpiando lista standby", ex);
+                    return new CommandResult(false, ex.Message);
+                }
+                finally
+                {
+                    if (tracking) AbortCleanupStats();
+                }
             }
         });
     }
@@ -1123,34 +1204,37 @@ public class MemoryService : IMemoryService
         if (Interlocked.CompareExchange(ref _autoCleanupRunning, 1, 0) != 0) return;
         try
         {
-            double standbyMB = GetStandbyListSizeMB();
-            var stats = GetMemoryStats();
-
-            // Condiciones: standby >= mínimo Y memoria libre <= máximo
-            if (standbyMB >= _minStandbyMB && stats.FreeMB <= _maxFreeMB)
+            lock (_cleanupSync)
             {
-                double beforeMB = standbyMB;
+                double standbyMB = GetStandbyListSizeMB();
+                var stats = GetMemoryStats();
 
-                // La limpieza automática se mantiene liviana: solo purga standby. Vaciar
-                // working sets o la caché de archivos en cada tick castigaría el equipo
-                // de forma permanente; eso queda para "Liberar memoria ahora".
-                int status = PurgeStandbyList();
-
-                if (status == 0)
+                // Condiciones: standby >= mínimo Y memoria libre <= máximo
+                if (standbyMB >= _minStandbyMB && stats.FreeMB <= _maxFreeMB)
                 {
-                    Thread.Sleep(500);
-                    // Que la UI y la bandeja vean el valor nuevo ya mismo, sin esperar
-                    // a que venza la caché de estadísticas.
-                    InvalidateStatsCache();
-                    double afterMB = GetStandbyListSizeMB();
-                    double freedMB = Math.Max(0, beforeMB - afterMB);
+                    double beforeMB = standbyMB;
 
-                    _loggingService.LogInfo($"Limpieza automática: {freedMB:F1} MB liberados (standby={beforeMB:F0} MB, libre={stats.FreeMB:F0} MB)");
-                    StandbyCleanupCompleted?.Invoke(this, new StandbyCleanupEventArgs(freedMB, true));
-                }
-                else
-                {
-                    _loggingService.LogWarning($"Limpieza automática falló con código {status}");
+                    // La limpieza automática se mantiene liviana: solo purga standby. Vaciar
+                    // working sets o la caché de archivos en cada tick castigaría el equipo
+                    // de forma permanente; eso queda para "Liberar memoria ahora".
+                    int status = PurgeStandbyList();
+
+                    if (status == 0)
+                    {
+                        Thread.Sleep(500);
+                        // Que la UI y la bandeja vean el valor nuevo ya mismo, sin esperar
+                        // a que venza la caché de estadísticas.
+                        InvalidateStatsCache();
+                        double afterMB = GetStandbyListSizeMB();
+                        double freedMB = Math.Max(0, beforeMB - afterMB);
+
+                        _loggingService.LogInfo($"Limpieza automática: {freedMB:F1} MB liberados (standby={beforeMB:F0} MB, libre={stats.FreeMB:F0} MB)");
+                        StandbyCleanupCompleted?.Invoke(this, new StandbyCleanupEventArgs(freedMB, true));
+                    }
+                    else
+                    {
+                        _loggingService.LogWarning($"Limpieza automática falló con código {status}");
+                    }
                 }
             }
         }
