@@ -846,10 +846,17 @@ public sealed partial class WorkshopPage : Page
             }
         }
 
-        // 3) Registros de instalación para los descargados cargados.
+        // 3) Registros de instalación para los descargados cargados y su entrada del
+        // catálogo: sin la entrada la card instalada no sabe si hay una versión más nueva
+        // (botón Actualizar).
         foreach (var model in models.Values)
-            if (_installed.TryGetValue(model.Id, out var record))
-                model.Installed = record;
+        {
+            if (!_installed.TryGetValue(model.Id, out var record)) continue;
+            model.Installed = record;
+            if (model.Entry == null && _catalog != null)
+                model.Entry = _catalog.Components.FirstOrDefault(e =>
+                    string.Equals(e.Id, model.Id, StringComparison.OrdinalIgnoreCase));
+        }
 
         // 4) Componentes que el catálogo ofrece pero que NO cargaron (instalados
         // según modules.json): cards "Instalar" (dll roto/eliminado a mano).
@@ -1217,31 +1224,37 @@ public sealed partial class WorkshopPage : Page
         else if (card.Instance != null && card.Installed != null)
         {
             // La versión instalada se ve siempre al lado de "Instalado", sin abrir nada.
-            // Si esa versión está marcada como estable en el catálogo, lleva la badge.
-            var installedStatus = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 6,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            installedStatus.Children.Add(new TextBlock
+            // La marca "Estable" va solo en la lista de versiones, no en este estado.
+            left = new TextBlock
             {
                 Text = I18n.T("Instalado · v{0}", card.Installed.Version),
                 FontSize = FooterFontSize,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = Feedback.SuccessBrush,
                 VerticalAlignment = VerticalAlignment.Center
-            });
-            if (IsStableVersion(card.Entry, card.Installed.Version))
-                installedStatus.Children.Add(BuildStableBadge());
-            left = installedStatus;
+            };
 
-            // Sin botón "Actualizar" propio: los componentes se actualizan con la app
-            // (viajan en su instalador). El catálogo solo instala/desinstala (y permite
-            // cambiar a otra versión publicada), con el piso de compatibilidad
-            // (minAppVersion) como resguardo al instalar.
-            if ((card.Entry?.AllVersions().Count ?? 0) > 1)
-                right.Children.Add(BuildVersionsChevron(card, installed: true));
+            // Si el catálogo publica una versión más nueva que la instalada, la acción
+            // principal es "Actualizar": baja e instala la última. Desinstalar sigue al
+            // lado. El desplegable de versiones es parte del botón Instalar (split), no un
+            // botón suelto en las cards instaladas.
+            if (HasUpdate(card) && card.Entry != null)
+            {
+                var updateBtn = CreateActionButton(I18n.T("Actualizar"));
+                if (!ComponentCatalogService.IsVersionCompatible(card.Entry.MinAppVersion))
+                {
+                    // La última publicada pide una app más nueva: se muestra igual, pero
+                    // deshabilitada, para que el motivo no quede oculto.
+                    updateBtn.IsEnabled = false;
+                    ToolTipService.SetToolTip(updateBtn, I18n.T("Requiere WinForge {0} o superior", card.Entry.MinAppVersion));
+                }
+                else
+                {
+                    ToolTipService.SetToolTip(updateBtn, I18n.T("Actualizar a {0}", $"v{card.Entry.Version}"));
+                    updateBtn.Click += async (s, e) => await InstallAsync(card, updateBtn);
+                }
+                right.Children.Add(updateBtn);
+            }
             var uninstallBtn = CreateActionButton(I18n.T("Desinstalar"));
             uninstallBtn.Foreground = Feedback.ErrorBrush; // acción destructiva: en rojo
             uninstallBtn.Click += async (s, e) => await UninstallAsync(card, uninstallBtn);
@@ -1319,40 +1332,7 @@ public sealed partial class WorkshopPage : Page
             // El peso del paquete va al lado del botón Instalar.
             AddWeight(right, card);
             var installBtn = CreateActionButton(I18n.T("Instalar"));
-            var versions = card.Entry.AllVersions();
-            FrameworkElement installSlot = installBtn;
-            if (versions.Count > 1)
-            {
-                // Split button (opción 05): [Instalar] instala la última y el chevron
-                // abre la lista de versiones publicadas para instalar una anterior.
-                var split = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                // Mismo alto en los dos tramos y sin borde derecho en "Instalar":
-                // el tramo del chevron aporta la línea del medio, como en la vista previa 05.
-                installBtn.Height = ActionButtonHeight;
-                installBtn.MinHeight = ActionButtonHeight;
-                installBtn.Padding = new Thickness(12, 0, 12, 0);
-                installBtn.VerticalContentAlignment = VerticalAlignment.Center;
-                installBtn.CornerRadius = new CornerRadius(6, 0, 0, 6);
-                installBtn.BorderThickness = new Thickness(1, 1, 0, 1);
-                split.Children.Add(installBtn);
-                var chevron = new Button
-                {
-                    Content = new FontIcon { Glyph = "\uE70D", FontSize = 11 },
-                    Height = ActionButtonHeight,
-                    MinHeight = ActionButtonHeight,
-                    Padding = new Thickness(9, 0, 9, 0),
-                    HorizontalContentAlignment = HorizontalAlignment.Center,
-                    VerticalContentAlignment = VerticalAlignment.Center,
-                    CornerRadius = new CornerRadius(0, 6, 6, 0),
-                    BorderThickness = new Thickness(1),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Flyout = BuildVersionsFlyout(card, split, installed: false)
-                };
-                ToolTipService.SetToolTip(chevron, I18n.T("Instalar versión"));
-                if (IsInDevelopment(card) && !IsDevBuild()) chevron.IsEnabled = false;
-                split.Children.Add(chevron);
-                installSlot = split;
-            }
+            var installSlot = BuildInstallActionWithVersions(card, installBtn);
             if (!ComponentCatalogService.IsVersionCompatible(card.Entry.MinAppVersion))
             {
                 installBtn.IsEnabled = false;
@@ -1388,33 +1368,56 @@ public sealed partial class WorkshopPage : Page
     }
 
     /// <summary>
-    /// Botón chico con chevron para cambiar la versión de un componente ya instalado.
-    /// La versión instalada ya se ve en el texto "Instalado · vX.Y.Z" del pie.
+    /// Botón "Instalar" con el desplegable de versiones pegado (split button, opción 05): el
+    /// tramo principal instala la última y el chevron abre la lista de versiones publicadas
+    /// para instalar una anterior. Sin más de una versión, devuelve el botón solo.
     /// </summary>
-    private Button BuildVersionsChevron(CardModel card, bool installed)
+    private FrameworkElement BuildInstallActionWithVersions(CardModel card, Button installBtn)
     {
+        var versions = card.Entry?.AllVersions() ?? new List<ComponentVersion>();
+        if (versions.Count <= 1) return installBtn;
+
+        // Mismo alto en los dos tramos y sin borde derecho en "Instalar": el tramo del
+        // chevron aporta la línea del medio, como en la vista previa 05.
+        var split = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        installBtn.Height = ActionButtonHeight;
+        installBtn.MinHeight = ActionButtonHeight;
+        installBtn.Padding = new Thickness(12, 0, 12, 0);
+        installBtn.VerticalContentAlignment = VerticalAlignment.Center;
+        installBtn.CornerRadius = new CornerRadius(6, 0, 0, 6);
+        installBtn.BorderThickness = new Thickness(1, 1, 0, 1);
+        split.Children.Add(installBtn);
         var chevron = new Button
         {
             Content = new FontIcon { Glyph = "\uE70D", FontSize = 11 },
             Height = ActionButtonHeight,
             MinHeight = ActionButtonHeight,
-            Width = ActionButtonHeight,
-            Padding = new Thickness(0),
+            Padding = new Thickness(9, 0, 9, 0),
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
-            CornerRadius = new CornerRadius(6),
-            VerticalAlignment = VerticalAlignment.Center
+            CornerRadius = new CornerRadius(0, 6, 6, 0),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Flyout = BuildVersionsFlyout(card, split)
         };
-        // El ancla para el estado de descarga es el propio botón.
-        chevron.Flyout = BuildVersionsFlyout(card, chevron, installed);
-        ToolTipService.SetToolTip(chevron, I18n.T("Cambiar versión"));
-        return chevron;
+        ToolTipService.SetToolTip(chevron, I18n.T("Instalar versión"));
+        if (IsInDevelopment(card) && !IsDevBuild()) chevron.IsEnabled = false;
+        split.Children.Add(chevron);
+        return split;
     }
 
-    /// <summary>True si la versión indicada está marcada como estable en el catálogo.</summary>
-    private static bool IsStableVersion(ComponentCatalogEntry? entry, string version)
-        => entry != null && entry.AllVersions().Any(v =>
-            v.Stable && string.Equals(v.Version, version, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// True si el catálogo publica una versión más nueva que la instalada de este componente.
+    /// Solo aplica a componentes descargados: los integrados viajan con la app.
+    /// </summary>
+    private static bool HasUpdate(CardModel card)
+    {
+        if (card.Entry == null || card.Installed == null) return false;
+        string latest = card.Entry.Version ?? "";
+        string current = card.Installed.Version ?? "";
+        if (string.IsNullOrWhiteSpace(latest) || string.IsNullOrWhiteSpace(current)) return false;
+        return ComponentCatalogService.CompareVersions(latest, current) > 0;
+    }
 
     /// <summary>
     /// Badge de "Estable" (opción 02): punto verde + texto, sin fondo. Confirma que esa
@@ -1449,20 +1452,18 @@ public sealed partial class WorkshopPage : Page
 
     /// <summary>
     /// Desplegable de versiones con el estilo visual de la opción 05: panel oscuro de
-    /// 232 px con título, versión a la izquierda y meta (Última / Instalada / peso) a la
-    /// derecha. La versión marcada como estable lleva la badge verde "Estable".
+    /// 232 px con título, versión a la izquierda y meta (Última / peso) a la derecha. La
+    /// versión marcada como estable lleva la badge verde "Estable".
     /// </summary>
-    private Flyout BuildVersionsFlyout(CardModel card, FrameworkElement anchor, bool installed)
+    private Flyout BuildVersionsFlyout(CardModel card, FrameworkElement anchor)
     {
         var secondary = ThemeBrushes.Get("SecondaryTextBrush");
         var primary = ThemeBrushes.Get("PrimaryTextBrush");
-        var accentBrush = ThemeBrushes.Get("AccentBrush");
-        var accentColor = accentBrush.Color;
 
         var list = new StackPanel { Spacing = 0 };
         list.Children.Add(new TextBlock
         {
-            Text = I18n.T(installed ? "Cambiar versión" : "Instalar versión").ToUpperInvariant(),
+            Text = I18n.T("Instalar versión").ToUpperInvariant(),
             FontSize = 10,
             FontWeight = Microsoft.UI.Text.FontWeights.Bold,
             CharacterSpacing = 50,
@@ -1472,13 +1473,11 @@ public sealed partial class WorkshopPage : Page
 
         var flyout = new Flyout();
         var entry = card.Entry;
-        string installedVersion = card.Installed?.Version ?? "";
         if (entry != null)
         {
             foreach (var v in entry.AllVersions())
             {
                 bool isLatest = string.Equals(v.Version, entry.Version, StringComparison.OrdinalIgnoreCase);
-                bool isInstalledHere = installed && string.Equals(v.Version, installedVersion, StringComparison.OrdinalIgnoreCase);
                 bool compatible = ComponentCatalogService.IsVersionCompatible(v.MinAppVersion);
 
                 var left = new StackPanel
@@ -1491,24 +1490,21 @@ public sealed partial class WorkshopPage : Page
                 {
                     Text = $"v{v.Version}",
                     FontSize = 12.5,
-                    FontWeight = isInstalledHere ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
-                    Foreground = isInstalledHere ? accentBrush : primary,
+                    Foreground = primary,
                     VerticalAlignment = VerticalAlignment.Center
                 });
                 if (v.Stable) left.Children.Add(BuildStableBadge());
 
-                string metaText = isInstalledHere
-                    ? I18n.T("Instalada")
-                    : isLatest
-                        ? I18n.T("Última")
-                        : v.SizeBytes > 0 ? I18n.T("{0} KB", Math.Max(1, (int)Math.Round(v.SizeBytes / 1024.0))) : "";
+                string metaText = isLatest
+                    ? I18n.T("Última")
+                    : v.SizeBytes > 0 ? I18n.T("{0} KB", Math.Max(1, (int)Math.Round(v.SizeBytes / 1024.0))) : "";
                 if (!compatible) metaText = I18n.T("Requiere WinForge {0} o superior", v.MinAppVersion);
 
                 var right = new TextBlock
                 {
                     Text = metaText,
                     FontSize = 10.5,
-                    Foreground = isInstalledHere ? accentBrush : secondary,
+                    Foreground = secondary,
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(12, 0, 0, 0),
                     MaxWidth = 120,
@@ -1528,13 +1524,11 @@ public sealed partial class WorkshopPage : Page
                     Content = grid,
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    Background = isInstalledHere
-                        ? new SolidColorBrush(Windows.UI.Color.FromArgb(28, accentColor.R, accentColor.G, accentColor.B))
-                        : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     BorderThickness = new Thickness(0),
                     Padding = new Thickness(9, 7, 9, 7),
                     CornerRadius = new CornerRadius(5),
-                    IsEnabled = compatible && !isInstalledHere
+                    IsEnabled = compatible
                 };
                 var chosen = v;
                 row.Click += async (_, _) =>

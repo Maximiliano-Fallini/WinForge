@@ -57,14 +57,7 @@ public sealed class AutoClickerService : IAutoClickerService
                 startDelay = TimeSpan.Zero;
 
             // Guardar la configuración para que la hotkey pueda reiniciar con los mismos valores.
-            LastInterval = interval;
-            LastMaxClicks = maxClicks;
-            LastMaxDuration = maxDuration;
-            LastStartDelay = startDelay;
-            LastDoubleClick = doubleClick;
-            LastCornerStop = cornerStop;
-            LastPosX = posX;
-            LastPosY = posY;
+            StoreConfig(interval, maxClicks, maxDuration, startDelay, doubleClick, cornerStop, posX, posY);
 
             Clicks = 0;
             _cts = new CancellationTokenSource();
@@ -87,6 +80,28 @@ public sealed class AutoClickerService : IAutoClickerService
             _cts = null;
             RaiseStateChanged();
         }
+    }
+
+    public void Configure(TimeSpan interval, int? maxClicks, TimeSpan? maxDuration, TimeSpan startDelay, bool doubleClick, bool cornerStop, int? posX, int? posY)
+    {
+        lock (_sync)
+        {
+            StoreConfig(interval, maxClicks, maxDuration, startDelay, doubleClick, cornerStop, posX, posY);
+        }
+    }
+
+    private void StoreConfig(TimeSpan interval, int? maxClicks, TimeSpan? maxDuration, TimeSpan startDelay, bool doubleClick, bool cornerStop, int? posX, int? posY)
+    {
+        if (interval < TimeSpan.FromMilliseconds(1)) interval = TimeSpan.FromMilliseconds(1);
+        if (startDelay < TimeSpan.Zero) startDelay = TimeSpan.Zero;
+        LastInterval = interval;
+        LastMaxClicks = maxClicks;
+        LastMaxDuration = maxDuration;
+        LastStartDelay = startDelay;
+        LastDoubleClick = doubleClick;
+        LastCornerStop = cornerStop;
+        LastPosX = posX;
+        LastPosY = posY;
     }
 
     private void ClickLoop(TimeSpan interval, int? maxClicks, TimeSpan? maxDuration, TimeSpan startDelay, bool doubleClick, bool cornerStop, int? posX, int? posY, CancellationToken token)

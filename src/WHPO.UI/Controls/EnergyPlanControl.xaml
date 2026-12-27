@@ -62,6 +62,41 @@
                         </StackPanel>
                     </Border>
 
+<!-- ============ AUTOMATIZACIÓN DE PLANES DE ENERGÍA ============ -->
+                    <Border Background="{ThemeResource CardBackgroundBrush}"
+                            CornerRadius="12"
+                            Padding="16">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="16" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Automatizar planes de energía por batería e inactividad"
+                                               FontSize="14"
+                                               FontWeight="SemiBold"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock Text="Con corriente alterna usa Alto rendimiento en uso y Equilibrado tras 5 minutos sin actividad. Con batería usa Equilibrado en uso y Economizador tras 5 minutos sin actividad. Si falta un plan, usa Equilibrado."
+                                           FontSize="12"
+                                           Foreground="{ThemeResource SecondaryTextBrush}"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock x:Name="AutoPlansStatusText" Text="" FontSize="12"
+                                           Foreground="{ThemeResource SecondaryTextBrush}" TextWrapping="Wrap"
+                                           Visibility="Collapsed"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="AutoPlansSwitch"
+                                          Grid.Column="1"
+                                          Style="{StaticResource CompactToggleSwitchStyle}"
+                                          VerticalAlignment="Center"
+                                          HorizontalAlignment="Right"
+                                          Toggled="AutoPlansSwitch_Toggled"/>
+                        </Grid>
+                    </Border>
+
                 </StackPanel>
             </ScrollViewer>
 

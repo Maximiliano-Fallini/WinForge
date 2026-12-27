@@ -321,6 +321,7 @@ internal sealed class SensoresPage : Page
                 return;
             }
             await Task.Run(() => _sensorService.Reinitialize());
+            _loggingService.LogInfo("Monitor de sensores: lecturas reinicializadas tras detectar PawnIO.");
             RefreshDriverGate();
         }
         catch (Exception ex)

@@ -22,6 +22,7 @@ internal sealed class AutoclickerPage : Page
     private bool _capturingKey;
     private bool _limitReached;
     private bool _unloaded;
+    private bool _loading;
 
     private VirtualKey _hkKey = VirtualKey.F6;
     private bool _hkAlt, _hkCtrl, _hkShift, _hkWin;
@@ -219,6 +220,24 @@ internal sealed class AutoclickerPage : Page
         root.Children.Add(Card(hkStack));
         Content = new ScrollViewer { Background = Bridge.Brush("AppBackgroundBrush"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = root };
 
+        // La configuración se guarda al cambiarla: así la hotkey global arranca al abrir
+        // la app con los mismos valores, aunque la página no se haya abierto.
+        _hoursBox.ValueChanged += (s, e) => SaveConfig();
+        _minutesBox.ValueChanged += (s, e) => SaveConfig();
+        _secondsBox.ValueChanged += (s, e) => SaveConfig();
+        _millisecondsBox.ValueChanged += (s, e) => SaveConfig();
+        _durationHoursBox.ValueChanged += (s, e) => SaveConfig();
+        _durationMinutesBox.ValueChanged += (s, e) => SaveConfig();
+        _durationSecondsBox.ValueChanged += (s, e) => SaveConfig();
+        _durationMillisecondsBox.ValueChanged += (s, e) => SaveConfig();
+        _limitBox.ValueChanged += (s, e) => SaveConfig();
+        _doubleClickSwitch.Toggled += (s, e) => SaveConfig();
+        _cornerStopSwitch.Toggled += (s, e) => SaveConfig();
+        _limitSwitch.Toggled += (s, e) => SaveConfig();
+        _durationSwitch.Toggled += (s, e) => SaveConfig();
+        _posXBox.TextChanged += (s, e) => SaveConfig();
+        _posYBox.TextChanged += (s, e) => SaveConfig();
+
         _clicker.StateChanged += OnClickerStateChanged;
         Loaded += (s, e) =>
         {
@@ -226,11 +245,28 @@ internal sealed class AutoclickerPage : Page
             if (!_loaded)
             {
                 _loaded = true;
-                _hkKey = (VirtualKey)_settings.Get("autoclicker.hotkeyVk", (int)VirtualKey.F6);
-                _hkAlt = _settings.Get("autoclicker.hotkeyAlt", false);
-                _hkCtrl = _settings.Get("autoclicker.hotkeyCtrl", false);
-                _hkShift = _settings.Get("autoclicker.hotkeyShift", false);
-                _hkWin = _settings.Get("autoclicker.hotkeyWin", false);
+                _loading = true;
+                try
+                {
+                    _hkKey = (VirtualKey)_settings.Get("autoclicker.hotkeyVk", (int)VirtualKey.F6);
+                    _hkAlt = _settings.Get("autoclicker.hotkeyAlt", false);
+                    _hkCtrl = _settings.Get("autoclicker.hotkeyCtrl", false);
+                    _hkShift = _settings.Get("autoclicker.hotkeyShift", false);
+                    _hkWin = _settings.Get("autoclicker.hotkeyWin", false);
+
+                    ApplyIntervalMs(_settings.Get("autoclicker.intervalMs", 100.0));
+                    _doubleClickSwitch.IsOn = _settings.Get("autoclicker.doubleClick", false);
+                    _cornerStopSwitch.IsOn = _settings.Get("autoclicker.cornerStop", false);
+                    _limitSwitch.IsOn = _settings.Get("autoclicker.limitEnabled", false);
+                    _limitBox.Value = Math.Clamp(_settings.Get("autoclicker.maxClicks", 100), 1, 1000000);
+                    _limitBox.IsEnabled = _limitSwitch.IsOn;
+                    _durationSwitch.IsOn = _settings.Get("autoclicker.durationEnabled", false);
+                    ApplyDurationMs(_settings.Get("autoclicker.maxDurationMs", 0.0));
+                    _durationHoursBox.IsEnabled = _durationMinutesBox.IsEnabled = _durationSecondsBox.IsEnabled = _durationMillisecondsBox.IsEnabled = _durationSwitch.IsOn;
+                    _posXBox.Text = _settings.Get("autoclicker.posX", "") ?? "";
+                    _posYBox.Text = _settings.Get("autoclicker.posY", "") ?? "";
+                }
+                finally { _loading = false; }
             }
             RegisterHotkey();
             UpdateHotkeyUi();
@@ -241,8 +277,8 @@ internal sealed class AutoclickerPage : Page
             if (_unloaded) return;
             _unloaded = true;
             _clicker.StateChanged -= OnClickerStateChanged;
-            _clicker.Stop();
-            _clicker.UnregisterHotKey();
+            // La hotkey y el autoclicker siguen activos sin la página abierta: es una
+            // herramienta global. Se detienen al cerrar la app (MainWindow_Closed).
         };
     }
 
@@ -295,7 +331,12 @@ internal sealed class AutoclickerPage : Page
 
     private void StartStopButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_clicker.IsRunning) { _clicker.Stop(); return; }
+        if (_clicker.IsRunning)
+        {
+            _clicker.Stop();
+            _logging.LogInfo("Autoclicker: detenido por el usuario.");
+            return;
+        }
         var interval = GetInterval();
         if (interval == null) return;
         var (x, y) = GetPosition();
@@ -303,6 +344,13 @@ internal sealed class AutoclickerPage : Page
         var limit = GetLimit();
         var duration = GetMaxDuration();
         _clicker.Start(interval.Value, limit, duration, TimeSpan.FromSeconds(3), _doubleClickSwitch.IsOn, _cornerStopSwitch.IsOn, x, y);
+        _logging.LogInfo(
+            $"Autoclicker: iniciado (cada {interval.Value.TotalMilliseconds:0} ms" +
+            (limit.HasValue ? $", máx {limit} clics" : "") +
+            (duration.HasValue ? $", límite {duration.Value.TotalSeconds:0.#} s" : "") +
+            (x.HasValue ? $", posición ({x},{y})" : "") +
+            (_doubleClickSwitch.IsOn ? ", doble clic" : "") +
+            (_cornerStopSwitch.IsOn ? ", parada en esquina" : "") + ").");
 
         var extra = new StringBuilder();
         if (limit.HasValue) extra.Append($", {Bridge.T("máx {0} clics", limit)}");
@@ -379,6 +427,56 @@ internal sealed class AutoclickerPage : Page
         return $"{t.Milliseconds}ms";
     }
 
+    // ===================== Persistencia de la configuración =====================
+
+    private static double SafeValue(double v) => double.IsFinite(v) ? v : 0.0;
+
+    private void SaveConfig()
+    {
+        if (_loading) return;
+        try
+        {
+            double intervalMs = Math.Max(1.0, SafeValue(_hoursBox.Value) * 3600000.0 + SafeValue(_minutesBox.Value) * 60000.0
+                + SafeValue(_secondsBox.Value) * 1000.0 + SafeValue(_millisecondsBox.Value));
+            double durationMs = Math.Max(0.0, SafeValue(_durationHoursBox.Value) * 3600000.0 + SafeValue(_durationMinutesBox.Value) * 60000.0
+                + SafeValue(_durationSecondsBox.Value) * 1000.0 + SafeValue(_durationMillisecondsBox.Value));
+            _settings.Set("autoclicker.intervalMs", intervalMs);
+            _settings.Set("autoclicker.doubleClick", _doubleClickSwitch.IsOn);
+            _settings.Set("autoclicker.cornerStop", _cornerStopSwitch.IsOn);
+            _settings.Set("autoclicker.limitEnabled", _limitSwitch.IsOn);
+            _settings.Set("autoclicker.maxClicks", (int)Math.Max(1.0, Math.Round(SafeValue(_limitBox.Value))));
+            _settings.Set("autoclicker.durationEnabled", _durationSwitch.IsOn);
+            _settings.Set("autoclicker.maxDurationMs", durationMs);
+            _settings.Set("autoclicker.posX", _posXBox.Text ?? "");
+            _settings.Set("autoclicker.posY", _posYBox.Text ?? "");
+            _settings.Save();
+        }
+        catch (Exception ex)
+        {
+            _logging.LogWarning($"Autoclicker: no se pudo guardar la configuración: {ex.Message}");
+        }
+    }
+
+    private void ApplyIntervalMs(double totalMs)
+    {
+        if (!double.IsFinite(totalMs)) totalMs = 100.0;
+        long ms = (long)Math.Round(Math.Max(1.0, totalMs));
+        _hoursBox.Value = Math.Min(23, ms / 3600000); ms %= 3600000;
+        _minutesBox.Value = Math.Min(59, ms / 60000); ms %= 60000;
+        _secondsBox.Value = Math.Min(59, ms / 1000); ms %= 1000;
+        _millisecondsBox.Value = ms;
+    }
+
+    private void ApplyDurationMs(double totalMs)
+    {
+        if (!double.IsFinite(totalMs)) totalMs = 0.0;
+        long ms = (long)Math.Round(Math.Max(0.0, totalMs));
+        _durationHoursBox.Value = Math.Min(23, ms / 3600000); ms %= 3600000;
+        _durationMinutesBox.Value = Math.Min(59, ms / 60000); ms %= 60000;
+        _durationSecondsBox.Value = Math.Min(59, ms / 1000); ms %= 1000;
+        _durationMillisecondsBox.Value = ms;
+    }
+
     // ===================== Hotkey =====================
 
     private void HotkeyBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -428,8 +526,18 @@ internal sealed class AutoclickerPage : Page
 
     private void RegisterHotkey()
     {
-        if (!_clicker.RegisterHotKey((uint)_hkKey, _hkAlt, _hkCtrl, _hkShift, _hkWin))
+        bool ok = _clicker.RegisterHotKey((uint)_hkKey, _hkAlt, _hkCtrl, _hkShift, _hkWin);
+        if (!ok)
+        {
+            _logging.LogWarning($"Autoclicker: no se pudo registrar la hotkey {HotkeyName()}.");
             ShowStatus("⚠ " + Bridge.T("No se pudo registrar {0}: puede estar en uso por otra aplicación.", HotkeyName()), Bridge.Solid("WarningBrush"));
+        }
+        else if (!_settings.Get("autoclicker.hotkeyActive", false))
+        {
+            // Recordar que la hotkey ya está en uso: al abrir la app se registra sola.
+            _settings.Set("autoclicker.hotkeyActive", true);
+            _settings.Save();
+        }
     }
 
     // ===================== Feedback =====================

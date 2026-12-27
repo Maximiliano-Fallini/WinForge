@@ -58,6 +58,7 @@ public static class BackendRegistry
         }
         catch (Exception ex)
         {
+            AppBridge.LogWarning($"Benchmark: el sondeo de {NameOf(api)} falló: {ex.Message}");
             return new BackendAvailability(api, NameOf(api), false, ex.Message);
         }
     }

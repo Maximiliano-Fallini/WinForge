@@ -899,6 +899,32 @@ public sealed class GameBoostService : IGameBoostService
         return running;
     }
 
+    /// <summary>
+    /// Procesos vivos de una entrada de las listas del boost: un exe por nombre
+    /// (comportamiento de siempre) o una app empaquetada ("pkg:&lt;familia&gt;"), que
+    /// abarca la app y sus procesos hospedados (backgroundTaskHost, RuntimeBroker...).
+    /// El llamador dispone cada proceso devuelto.
+    /// </summary>
+    private static List<Process> FindProcessesForEntry(string entry)
+    {
+        var result = new List<Process>();
+        try
+        {
+            var family = PackagedApps.FamilyFromEntry(entry);
+            if (family != null)
+            {
+                foreach (var pid in PackagedApps.FindPidsForFamily(family))
+                {
+                    try { result.Add(Process.GetProcessById(pid)); } catch { }
+                }
+                return result;
+            }
+            result.AddRange(Process.GetProcessesByName(entry));
+        }
+        catch { }
+        return result;
+    }
+
     private List<ProcessSnapshot> SnapshotBackgroundPriorities(List<string> backgroundProcesses)
     {
         var snap = new List<ProcessSnapshot>();
@@ -906,7 +932,7 @@ public sealed class GameBoostService : IGameBoostService
         {
             try
             {
-                foreach (var p in Process.GetProcessesByName(name))
+                foreach (var p in FindProcessesForEntry(name))
                 {
                     try
                     {
@@ -967,7 +993,7 @@ public sealed class GameBoostService : IGameBoostService
             }
             try
             {
-                foreach (var p in Process.GetProcessesByName(name))
+                foreach (var p in FindProcessesForEntry(name))
                 {
                     try
                     {
@@ -1034,7 +1060,7 @@ public sealed class GameBoostService : IGameBoostService
         {
             try
             {
-                foreach (var p in Process.GetProcessesByName(name))
+                foreach (var p in FindProcessesForEntry(name))
                 {
                     try
                     {

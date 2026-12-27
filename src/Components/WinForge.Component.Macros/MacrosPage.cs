@@ -92,7 +92,9 @@ internal sealed class MacrosPage : Page
         _macroService = (services.GetService(typeof(IMacroService)) as IMacroService)!;
         _settingsService = (services.GetService(typeof(ISettingsService)) as ISettingsService)!;
         _loggingService = (services.GetService(typeof(ILoggingService)) as ILoggingService)!;
-        _hotkeys = new MacroHotkeys(_macroService, _settingsService, _loggingService);
+        // Instancia compartida con el arranque en segundo plano (StartBackground): si la
+        // página abre después, reutiliza el mismo vigilante y no duplica los hilos.
+        _hotkeys = MacroHotkeys.GetOrCreate(_macroService, _settingsService, _loggingService);
 
         Bridge.Resolve();
         _accent = Bridge.Solid("AccentBrush");
@@ -319,7 +321,6 @@ internal sealed class MacrosPage : Page
             _hotkeys.SetToggleHotkey(0, 0);
             UpdateToggleHotkeyDisplay();
         };
-        _hotkeys.EnabledChanged += OnHotkeysEnabledChanged;
         _newButton.Click += (s, e) => OpenEditor(null);
         saveButton.Click += SaveMacroButton_Click;
         cancelButton.Click += (s, e) => CloseEditor();
@@ -341,13 +342,21 @@ internal sealed class MacrosPage : Page
         };
 
         Loaded += OnLoaded;
-        Unloaded += (s, e) => StopHotkeyCapture();
+        Unloaded += (s, e) =>
+        {
+            StopHotkeyCapture();
+            // La página se reutiliza desde la caché del host: el handler se suscribe en
+            // Loaded y se suelta acá para no dejar copias apuntando a la UI oculta.
+            _hotkeys.EnabledChanged -= OnHotkeysEnabledChanged;
+        };
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         try
         {
+            _hotkeys.EnabledChanged -= OnHotkeysEnabledChanged;
+            _hotkeys.EnabledChanged += OnHotkeysEnabledChanged;
             _macros = _macroService.Load();
             _macroService.UpdateArmedMacros(_macros);
             _toggleHotkeyVk = _settingsService.Get(MacroHotkeys.ToggleHotkeyVkKey, 0);
@@ -543,6 +552,7 @@ internal sealed class MacrosPage : Page
             return;
         }
 
+        _loggingService.LogInfo($"Macros: macro «{name}» guardada ({macro.Steps.Count} pasos, {loop} repetición(es)).");
         CloseEditor();
         RebuildMacroList();
         ShowStatus(_listStatus, "Success", Bridge.T("Macro guardada: {0}", name));
@@ -570,6 +580,7 @@ internal sealed class MacrosPage : Page
             _macroService.UpdateArmedMacros(_macros);
             if (!_macros.Any(m => m.HotkeyVk != 0 && m.Steps.Count > 0))
                 _hotkeys.Stop();
+            _loggingService.LogInfo($"Macros: macro «{macro.Name}» eliminada.");
         }
         catch (Exception ex)
         {
@@ -588,6 +599,7 @@ internal sealed class MacrosPage : Page
         RebuildEventsList();
         _recording = true;
         SetRecordingButtons(true);
+        _loggingService.LogInfo("Macros: grabación iniciada (F9 para detener).");
         _recordStatus.Text = Bridge.T("Grabando... presioná F9 para detener.");
         _recordStatus.Foreground = _accent;
         _recordStatus.Visibility = Visibility.Visible;
@@ -599,6 +611,7 @@ internal sealed class MacrosPage : Page
             {
                 _recording = false;
                 SetRecordingButtons(false);
+                _loggingService.LogInfo($"Macros: grabación terminada ({steps.Count} pasos capturados).");
                 _recordStatus.Foreground = steps.Count > 0 ? _success : _warning;
                 _recordStatus.Text = steps.Count == 0
                     ? Bridge.T("No se capturó ningún paso.")

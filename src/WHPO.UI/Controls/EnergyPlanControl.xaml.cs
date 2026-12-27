@@ -28,8 +28,12 @@ namespace WHPO_UI.Controls;
 public sealed partial class EnergyPlanControl : UserControl
 {
     private readonly ICpuPowerService _cpuPowerService;
+    private readonly IPowerPlanAutomationService _powerPlanAutomation;
     private readonly IWinUtilService _winUtilService;
     private readonly ILoggingService _loggingService;
+
+    // Evita que el Toggled del switch se dispare al cargar su estado desde settings.
+    private bool _loadingAutoPlansSwitch;
 
     // ---- Navbar interno (Energía / Gestionar / Comparar) ----
     private int _selectedTabIndex;
@@ -59,6 +63,7 @@ public sealed partial class EnergyPlanControl : UserControl
     {
         InitializeComponent();
         _cpuPowerService = App.Services.GetRequiredService<ICpuPowerService>();
+        _powerPlanAutomation = App.Services.GetRequiredService<IPowerPlanAutomationService>();
         _winUtilService = App.Services.GetRequiredService<IWinUtilService>();
         _loggingService = App.Services.GetRequiredService<ILoggingService>();
 
@@ -126,7 +131,21 @@ public sealed partial class EnergyPlanControl : UserControl
     /// Relee el plan activo. La categoría "Energía" lo llama cada vez que se abre,
     /// para que el selector no muestre un plan viejo.
     /// </summary>
-    public void Refresh() => _ = LoadPowerPlansAsync();
+    public void Refresh()
+    {
+        LoadAutoPlansSwitch();
+        _ = LoadPowerPlansAsync();
+    }
+
+    /// <summary>Refleja en el switch si la automatización quedó activada en settings.</summary>
+    private void LoadAutoPlansSwitch()
+    {
+        if (AutoPlansSwitch == null) return;
+        _loadingAutoPlansSwitch = true;
+        try { AutoPlansSwitch.IsOn = _powerPlanAutomation.IsEnabled; }
+        catch (Exception ex) { _loggingService.LogWarning($"Energía: no se pudo leer la automatización de planes: {ex.Message}"); }
+        finally { _loadingAutoPlansSwitch = false; }
+    }
 
     // ===================== Navbar interno =====================
 
@@ -424,6 +443,48 @@ public sealed partial class EnergyPlanControl : UserControl
         finally
         {
             ApplyPowerPlanButton.IsEnabled = PowerPlanCombo.SelectedIndex >= 0;
+        }
+    }
+
+    // ===================== Automatización de planes =====================
+
+    private async void AutoPlansSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loadingAutoPlansSwitch) return;
+        bool enable = AutoPlansSwitch.IsOn;
+        AutoPlansSwitch.IsEnabled = false;
+        try
+        {
+            bool ok = await _powerPlanAutomation.SetEnabledAsync(enable);
+            if (!ok)
+            {
+                _loadingAutoPlansSwitch = true;
+                try { AutoPlansSwitch.IsOn = !enable; }
+                finally { _loadingAutoPlansSwitch = false; }
+                Feedback.Warning(AutoPlansStatusText, "No se pudo activar la automatización de planes de energía.");
+                return;
+            }
+
+            if (enable)
+                Feedback.Success(AutoPlansStatusText, "Automatización activada. El plan cambia solo según la alimentación y la inactividad.");
+            else
+                Feedback.Success(AutoPlansStatusText, "Automatización desactivada. El plan de energía actual no se cambia.");
+
+            // Al prender el switch ya se aplicó el plan del estado actual: recargar
+            // el combo para que muestre el plan que realmente quedó activo.
+            await LoadPowerPlansAsync();
+        }
+        catch (Exception ex)
+        {
+            _loggingService.LogWarning($"Energía: error cambiando la automatización de planes: {ex.Message}");
+            _loadingAutoPlansSwitch = true;
+            try { AutoPlansSwitch.IsOn = !enable; }
+            finally { _loadingAutoPlansSwitch = false; }
+            Feedback.Error(AutoPlansStatusText, ex.Message);
+        }
+        finally
+        {
+            AutoPlansSwitch.IsEnabled = true;
         }
     }
 

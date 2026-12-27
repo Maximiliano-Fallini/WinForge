@@ -49,7 +49,7 @@ public sealed partial class TurboCeilingControl : UserControl
     private const int MinSkeletonVisibleMs = 450;
     private bool _turboLoading;
     private long _skeletonShownAtMs;
-    private readonly List<Storyboard> _turboSkeletonStoryboards = new();
+    private readonly List<WHPO_UI.Controls.SkeletonShimmer.Handle> _turboSkeletonShimmers = new();
 
     // Cambios sin aplicar, uno por perfil: cambiar el desplegable no descarta lo movido en el
     // otro perfil, y "Aplicar" confirma todo junto (el perfil elegido cuenta como cambio
@@ -154,34 +154,14 @@ public sealed partial class TurboCeilingControl : UserControl
             await Task.Delay((int)(MinSkeletonVisibleMs - elapsed));
     }
 
-    /// <summary>
-    /// Pulso de opacidad por bloque (1.0 → 0.35 en 900 ms, auto-reverse infinito), el
-    /// mismo que usan los esqueletos de Biblioteca y Sistema.
-    /// </summary>
+    /// <summary>Barrido de luz sobre el esqueleto (el mismo de los demás skeletons).</summary>
     private void StartSkeletonPulse()
     {
         StopSkeletonPulse();
         try
         {
-            foreach (var block in TurboSkeleton.Children.OfType<FrameworkElement>())
-            {
-                var sb = new Storyboard
-                {
-                    RepeatBehavior = RepeatBehavior.Forever,
-                    AutoReverse = true
-                };
-                var anim = new DoubleAnimation
-                {
-                    From = 1.0,
-                    To = 0.35,
-                    Duration = new Duration(TimeSpan.FromMilliseconds(900))
-                };
-                Storyboard.SetTarget(anim, block);
-                Storyboard.SetTargetProperty(anim, "Opacity");
-                sb.Children.Add(anim);
-                _turboSkeletonStoryboards.Add(sb);
-                sb.Begin();
-            }
+            if (WHPO_UI.Controls.SkeletonShimmer.Attach(TurboSkeleton) is { } h)
+                _turboSkeletonShimmers.Add(h);
         }
         catch (Exception ex)
         {
@@ -191,11 +171,8 @@ public sealed partial class TurboCeilingControl : UserControl
 
     private void StopSkeletonPulse()
     {
-        foreach (var sb in _turboSkeletonStoryboards)
-        {
-            try { sb.Stop(); } catch { }
-        }
-        _turboSkeletonStoryboards.Clear();
+        foreach (var h in _turboSkeletonShimmers) WHPO_UI.Controls.SkeletonShimmer.Detach(h);
+        _turboSkeletonShimmers.Clear();
     }
 
     private void OnLanguageChanged()

@@ -1308,14 +1308,14 @@ public class SystemInfoService : ISystemInfoService, IDisposable
         return 0;
     }
 
-    private DateTime _lastCpuTempSensorLog = DateTime.MinValue;
+    private string? _lastCpuTempSensorName;
 
-    // Log de diagnóstico acotado (cada 30 s como máximo): confirma qué sensor
-    // alimenta la temperatura y si cambia entre lecturas (causa de saltos).
+    // Log solo cuando aparece el sensor o cambia el que alimenta la temperatura
+    // (la causa de saltos entre fuentes); no repite la misma lectura cada 30 s.
     private void LogCpuTempSensor(string sensorName, double value)
     {
-        if ((DateTime.Now - _lastCpuTempSensorLog).TotalSeconds < 30) return;
-        _lastCpuTempSensorLog = DateTime.Now;
+        if (_lastCpuTempSensorName == sensorName) return;
+        _lastCpuTempSensorName = sensorName;
         _loggingService.LogInfo($"Temp CPU vía {sensorName} = {value:F1} °C");
     }
 

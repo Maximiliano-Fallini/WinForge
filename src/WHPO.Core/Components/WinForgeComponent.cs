@@ -60,6 +60,23 @@ public interface IWinForgeComponent
     object CreatePage(IServiceProvider services);
 }
 
+/// <summary>
+/// Contrato OPCIONAL para componentes que tienen funciones que deben quedar activas
+/// aunque el usuario no abra su página (atajos globales, vigilantes en segundo plano).
+/// La app lo detecta al arrancar: si el componente lo implementa, llama a
+/// <see cref="StartBackground"/> una vez, después de cargarlo. Los componentes que no
+/// lo implementan siguen funcionando igual que antes (no hace falta recompilarlos).
+/// </summary>
+public interface IWinForgeBackgroundComponent
+{
+    /// <summary>
+    /// Arranca las funciones de fondo (atajos, vigilantes). Debe ser idempotente y no
+    /// crear UI: se ejecuta en un hilo de fondo durante el arranque. Los hilos que cree
+    /// deben ser de fondo para que terminen con la app.
+    /// </summary>
+    void StartBackground(IServiceProvider services);
+}
+
 /// <summary>Entrada del catálogo de componentes (components.json en el repo).</summary>
 public sealed class ComponentCatalogEntry
 {

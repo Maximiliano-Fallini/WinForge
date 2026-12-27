@@ -79,16 +79,9 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
         {
             if (DebugText != null)
                 DebugText.Text = $"Error init: {ex.Message}";
+            // El switch «Logs de desarrollo» decide si esto llega a app.log; no se
+            // escribe ningún archivo de errores por fuera de él.
             try { _loggingService?.LogError($"Error en constructor SistemaPage: {ex}", ex); } catch { }
-            // Sin logging service no hay registro: dejar constancia directa en
-            // errors.log para que un fallo del constructor no sea invisible.
-            try
-            {
-                var errLog = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WHPO", "errors.log");
-                System.IO.File.AppendAllText(errLog, $"[{DateTime.Now:O}] SistemaPage ctor: {ex}{Environment.NewLine}");
-            }
-            catch { }
         }
     }
 
@@ -280,7 +273,7 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
     }
 
     // ===== Skeleton de carga por tarjeta =====
-    private readonly List<Storyboard> _skeletonStoryboards = new();
+    private readonly List<WHPO_UI.Controls.SkeletonShimmer.Handle> _skeletonShimmers = new();
     private readonly List<FrameworkElement> _skeletonPanels = new();
 
     private FrameworkElement?[] AllSkeletons => new FrameworkElement?[]
@@ -545,61 +538,18 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
     private static SolidColorBrush StatusBrush(string key) => ThemeBrushes.Get(key);
 
     /// <summary>
-    /// Anima el COLOR de los bloques de cada skeleton con un pulso hasta que las cards se
-    /// revelan.
-    ///
-    /// POR QUÉ NO SE ANIMA LA OPACIDAD: animar la opacidad dentro de una card la promueve a la
-    /// capa de composición, y el vidrio del tema (el <c>backdrop</c> desenfocado que pinta
-    /// <see cref="GlassBlurBrush"/>) puede quedar sin resolver mientras la animación existe. En
-    /// las capturas, las cards con el pulso encima se veían casi negras (#16191C) frente a su
-    /// gris de vidrio (#353738). Animar el color de un pincel PROPIO de cada card repinta los
-    /// bloques sin tocar la opacidad de nada, así que el vidrio no se pierde.
-    ///
-    /// Los bloques de una card comparten un pincel propio (no el del tema, que usan todas):
-    /// una sola animación por card y ningún riesgo de pintar de más en el resto de la UI.
+    /// Barrido de luz sobre cada skeleton (el mismo efecto del esqueleto de la Workshop):
+    /// una banda clara cruza las cards en bucle sin animar la opacidad de la card, así que
+    /// el vidrio del tema no se pierde.
     /// </summary>
     private void StartSkeletonPulse()
     {
         try
         {
-            _skeletonPanels.Clear();
+            StopSkeletonPulse();
             foreach (var el in AllSkeletons)
-                if (el is FrameworkElement fe) _skeletonPanels.Add(fe);
-
-            if (_skeletonPanels.Count == 0) return;
-
-            // UN solo Storyboard para TODOS los paneles: cada Begin() trae su
-            // propio reloj, y antes se lanzaba una animación por bloque, así que
-            // los últimos arrancaban decenas de milisegundos atrasados. Por eso
-            // unas cards quedaban en el pico del pulso y otras en el valle: se
-            // veían más oscuras. Con un storyboard único comparten reloj y todas
-            // respiran al mismo tiempo.
-            var sb = new Storyboard
-            {
-                RepeatBehavior = RepeatBehavior.Forever,
-                AutoReverse = true
-            };
-
-            foreach (var fe in _skeletonPanels)
-            {
-                if (SkeletonBrush(fe) is not { } brush) continue;
-
-                var anim = new ColorAnimation
-                {
-                    From = brush.Color,
-                    To = Brighter(brush.Color),
-                    Duration = new Duration(TimeSpan.FromMilliseconds(900)),
-                    // El color de un pincel no es una propiedad "independiente": se anima
-                    // en el hilo de UI. Son 11 animaciones chicas, no un efecto por frame.
-                    EnableDependentAnimation = true
-                };
-                Storyboard.SetTarget(anim, brush);
-                Storyboard.SetTargetProperty(anim, "Color");
-                sb.Children.Add(anim);
-            }
-
-            _skeletonStoryboards.Add(sb);
-            sb.Begin();
+                if (el is FrameworkElement fe && WHPO_UI.Controls.SkeletonShimmer.Attach(fe) is { } h)
+                    _skeletonShimmers.Add(h);
         }
         catch (Exception ex)
         {
@@ -607,49 +557,11 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
         }
     }
 
-    /// <summary>
-    /// Pincel propio del pulso para un skeleton: copia el color de sus bloques en una
-    /// instancia nueva (compartida solo por los bloques de ESA card) y se la asigna. Así la
-    /// animación de color no toca el pincel del tema, que comparten todas las superficies.
-    /// </summary>
-    private static SolidColorBrush? SkeletonBrush(FrameworkElement panel)
-    {
-        var blocks = Descendants(panel).OfType<Rectangle>().ToList();
-        if (blocks.Count == 0) return null;
-
-        var baseColor = (blocks[0].Fill as SolidColorBrush)?.Color
-                        ?? Windows.UI.Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF);
-        var brush = new SolidColorBrush(baseColor);
-        foreach (var block in blocks)
-            block.Fill = brush;
-        return brush;
-    }
-
-    /// <summary>Variante más luminosa del color del pulso (sube el alfa, no el RGB).</summary>
-    private static Windows.UI.Color Brighter(Windows.UI.Color color)
-        => Windows.UI.Color.FromArgb((byte)Math.Min(255, color.A + 0x1E), color.R, color.G, color.B);
-
-    /// <summary>Recorre el subárbol de un panel sin depender del árbol visual (los hijos de un
-    /// StackPanel ya existen cuando corre la animación).</summary>
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
-    {
-        if (root is not Panel panel) yield break;
-        foreach (var child in panel.Children)
-        {
-            yield return child;
-            foreach (var nested in Descendants(child))
-                yield return nested;
-        }
-    }
-
-    /// <summary>Detiene el pulso de los skeletons.</summary>
+    /// <summary>Detiene el barrido de los skeletons.</summary>
     private void StopSkeletonPulse()
     {
-        foreach (var sb in _skeletonStoryboards)
-        {
-            try { sb.Stop(); } catch { }
-        }
-        _skeletonStoryboards.Clear();
+        foreach (var h in _skeletonShimmers) WHPO_UI.Controls.SkeletonShimmer.Detach(h);
+        _skeletonShimmers.Clear();
         _skeletonPanels.Clear();
     }
 

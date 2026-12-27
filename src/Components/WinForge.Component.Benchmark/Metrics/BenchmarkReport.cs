@@ -173,8 +173,9 @@ public static class BenchmarkStore
                 .Take(max)
                 .ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            AppBridge.LogWarning($"Benchmark: no se pudo listar los informes guardados: {ex.Message}");
             return Array.Empty<string>();
         }
     }
@@ -189,7 +190,11 @@ public static class BenchmarkStore
             if (report != null) report.FileName = Path.GetFileName(path);
             return report;
         }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            AppBridge.LogWarning($"Benchmark: no se pudo leer el informe guardado '{Path.GetFileName(path)}': {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>
@@ -204,8 +209,9 @@ public static class BenchmarkStore
             if (File.Exists(path)) File.Delete(path);
             return !File.Exists(path);
         }
-        catch
+        catch (Exception ex)
         {
+            AppBridge.LogWarning($"Benchmark: no se pudo borrar el informe '{Path.GetFileName(path)}': {ex.Message}");
             return false;
         }
     }
@@ -222,7 +228,10 @@ public static class BenchmarkStore
                 if (Delete(file)) deleted++;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppBridge.LogWarning($"Benchmark: no se pudieron borrar todos los informes guardados: {ex.Message}");
+        }
         return deleted;
     }
 
@@ -237,10 +246,17 @@ public static class BenchmarkStore
                 .ToList();
             foreach (var file in all)
             {
-                try { File.Delete(file); } catch { }
+                try { File.Delete(file); }
+                catch (Exception ex)
+                {
+                    AppBridge.LogWarning($"Benchmark: no se pudo recortar el informe viejo '{Path.GetFileName(file)}': {ex.Message}");
+                }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppBridge.LogWarning($"Benchmark: no se pudo recortar el historial de informes: {ex.Message}");
+        }
     }
 }
 

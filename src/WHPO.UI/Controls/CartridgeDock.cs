@@ -84,9 +84,9 @@ public static class CartridgeDock
 
     /// <summary>
     /// Boca del pie flotante: la hendidura es el hueco de la silueta (el chasis se mete
-    /// para adentro) y el cartucho entra detrás de él. Con cartucho puesto no se dibuja
-    /// nada encima: la pieza asoma por la boca sin que nada se le pinte por delante.
-    /// Sin cartucho queda solo el filo del asiento en el oro de los contactos. Antes
+    /// para adentro) y el cartucho entra detrás de él. El filo del asiento (la luz del
+    /// conector, en el acento de los contactos) se dibuja siempre, con o sin cartucho
+    /// puesto. Antes
     /// había además una placa casi negra dentro de la hendidura y, como el fondo de la
     /// página también es negro, se leía como una barra negra/transparente pegada al
     /// conector; esa placa ya no está.
@@ -103,15 +103,11 @@ public static class CartridgeDock
             IsHitTestVisible = false
         };
 
-        if (connected)
-        {
-            // Nada encima del cartucho: el cartucho asoma por la hendidura.
-            return mouth;
-        }
-
         // Filo del asiento según la apariencia elegida: era un oro fijo que no seguía
         // el tema. Se toma el acento actual y se aclara hacia el blanco, así se lee
         // como el brillo del contacto metálico y no como una línea de neón.
+        // Se dibuja también con el cartucho montado: la luz del conector queda encendida
+        // siempre, aunque el aviso de la boca ya no esté.
         var lipColor = Lighten(AccentUiColor(), 0.3);
         const byte lipAlpha = 0x9A;
         const byte lipEnd = 0x00;

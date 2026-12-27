@@ -58,8 +58,8 @@ public class FanControlService : IFanControlService
 
     // Índice por id de sensor de fan -> (hardware dueño, handle de ESCRITURA, sensor).
     // El handle abstrae el backend: LHM (SuperIO de la placa, NVAPI en NVIDIA, ADL
-    // en AMD) o los backends propios por fabricante (IGCL en Intel, ADL en AMD) para
-    // los canales que LHM publica solo de lectura. Ver WHPO.Core.Services.Fan.
+    // en AMD) o los backends propios por fabricante (IGCL en Intel, ADLX/ADL en AMD)
+    // para los canales que LHM publica solo de lectura. Ver WHPO.Core.Services.Fan.
     private readonly Dictionary<string, (IHardware Hardware, IFanWriteHandle Control, ISensor Sensor)> _controlsById = new();
     private readonly Dictionary<string, (IHardware Hardware, ISensor Sensor)> _fansById = new();
 
@@ -206,8 +206,10 @@ public class FanControlService : IFanControlService
                     //    SuperIO (PawnIO) y en las GPU: LHM publica el canal de
                     //    control con NVAPI en NVIDIA (NvAPI_GPU_SetCoolerLevels) y
                     //    con ADL Overdrive5 en AMD (ADL2_Overdrive5_FanSpeed_Set).
-                    //    Intel queda afuera: su implementación (IGCL) solo publica
-                    //    RPM, así que cae en el caso 2 de más abajo.
+                    //    En AMD modernas (RDNA) Overdrive5 no controla la placa: si
+                    //    ADLX reporta fan tuning manual, su handle reemplaza al de LHM
+                    //    en este mismo canal. Intel queda afuera: su implementación
+                    //    (IGCL) solo publica RPM, así que cae en el caso 2 de más abajo.
                     foreach (var c in channel.Controls)
                     {
                         var id = c.Identifier?.ToString() ?? $"{chipName}/control/{c.Index}";
@@ -216,6 +218,13 @@ public class FanControlService : IFanControlService
                         var selectedSource = GetTemperatureSource(id);
                         var control = c.Control;
                         IFanWriteHandle? write = control != null ? new LhmFanWriteHandle(control) : null;
+                        if (write != null && isGpu && owner.HardwareType == HardwareType.GpuAmd)
+                        {
+                            // LHM escribe por ADL Overdrive5 aunque el driver RDNA lo
+                            // ignore; ADLX va por la API que usa FanControl.
+                            var adlx = GpuFanVendor.TryGetAmdAdlxHandle(owner, c.Index, _loggingService);
+                            if (adlx != null) write = adlx;
+                        }
 
                         if (write != null)
                             _controlsById[id] = (owner, write, c);
@@ -234,7 +243,7 @@ public class FanControlService : IFanControlService
                             // (superIO.Controls[i] ya viene en % 0-100, ver
                             // NCT677X: value/2.55f). Es el "% de uso" en vivo del
                             // ventilador, igual que muestra FanControl.
-                            DutyPercent: c.Value,
+                            DutyPercent: c.Value ?? write?.ReadPercent(),
                             IsGpu: isGpu,
                             Temperature: channelTemp,
                             IsCurveActive: _curves.TryGetValue(id, out var cs) && cs.Enabled,
@@ -250,9 +259,9 @@ public class FanControlService : IFanControlService
                     //    RPM; LHM 0.9.6 no crea canal de control), GPUs AMD cuando LHM
                     //    no llega a activar su canal, y headers de placa sin PWM.
                     //    Si el fabricante tiene backend propio de escritura (Intel por
-                    //    IGCL, AMD por ADL), el canal pasa a ser controlable con el
-                    //    MISMO id: la card y los botones no cambian, solo deja de
-                    //    decir "Solo lectura".
+                    //    IGCL, AMD por ADLX con ADL Overdrive5 de respaldo), el canal
+                    //    pasa a ser controlable con el MISMO id: la card y los botones
+                    //    no cambian, solo deja de decir "Solo lectura".
                     foreach (var f in channel.Fans.Where(f => channel.Controls.All(c => c.Index != f.Index)))
                     {
                         var id = f.Identifier?.ToString() ?? $"{chipName}/fan/{f.Index}";
@@ -319,7 +328,7 @@ public class FanControlService : IFanControlService
                 // SetSoftware pone el canal en modo software (manual) y escribe
                 // el duty; guarda el modo/valor originales para SetDefault().
                 // El handle es de LHM (SuperIO/NVAPI/ADL de LHM) o del backend del
-                // fabricante (IGCL/ADL propios): si el backend rechaza la escritura,
+                // fabricante (IGCL/ADLX/ADL propios): si el backend rechaza la escritura,
                 // no se reporta como aplicada.
                 if (!entry.Control.SetSoftware(percent))
                 {
@@ -569,7 +578,7 @@ public class FanControlService : IFanControlService
             _lastAttempt = DateTime.MinValue;
             _redetectCount = 0;
         }
-        // Los handles del driver (IGCL/ADL) pertenecen al estado anterior: se
+        // Los handles del driver (IGCL/ADLX/ADL) pertenecen al estado anterior: se
         // descartan y se vuelven a abrir en la próxima consulta.
         GpuFanVendor.ResetSessions();
 
@@ -607,7 +616,7 @@ public class FanControlService : IFanControlService
             try { _computer?.Close(); } catch { }
             _computer = null;
         }
-        // Los backends propios de GPU (IGCL/ADL) mantienen su sesión con el driver:
+        // Los backends propios de GPU (IGCL/ADLX/ADL) mantienen su sesión con el driver:
         // se cierran recién acá, después de devolver los canales a automático.
         GpuFanVendor.Dispose();
         GC.SuppressFinalize(this);
@@ -653,9 +662,9 @@ public class FanControlService : IFanControlService
         // GPU: los ventiladores de la placa de video NO son SuperIO — viven en
         // el controlador de la GPU. LHM los expone con la API de cada fabricante:
         // NVAPI en NVIDIA (lectura de RPM + escritura de duty vía
-        // NvAPI_GPU_SetCoolerLevels), ADL Overdrive5 en AMD (lectura + escritura
-        // vía ADL2_Overdrive5_FanSpeed_Set) e IGCL en Intel (solo lectura en LHM:
-        // la escritura la aporta el backend propio, ver WHPO.Core.Services.Fan).
+        // NvAPI_GPU_SetCoolerLevels), ADL/PMLog en AMD para lectura (escritura por
+        // ADLX y, si no está, por ADL Overdrive5) e IGCL en Intel (solo lectura en
+        // LHM: la escritura la aporta el backend propio, ver WHPO.Core.Services.Fan).
         // Sin esto, la pestaña no ve los ventiladores de la gráfica.
         IsGpuEnabled = true,
         // CPU: la curva de los headers de la placa necesita la temperatura del
@@ -683,7 +692,7 @@ public class FanControlService : IFanControlService
                         computer.Open();
                         _computer = computer;
                         _initFailed = false;
-                        _loggingService.LogInfo($"{LogTag} LibreHardwareMonitor inicializado (SuperIO de la placa vía PawnIO + GPUs por NVAPI/ADL/IGCL)");
+                        _loggingService.LogInfo($"{LogTag} LibreHardwareMonitor inicializado (SuperIO de la placa vía PawnIO + GPUs por NVAPI/ADL/ADLX/IGCL)");
                     }
                     catch (Exception ex)
                     {
@@ -712,10 +721,10 @@ public class FanControlService : IFanControlService
                 try { _computer.Close(); } catch { }
                 _computer = null;
 
-                // Los handles del driver (IGCL/ADL) se sueltan ANTES de reabrir: con una
-                // sesión propia abierta, el ctlInit de LHM devuelve "ya abierta por otro
-                // llamador" y LHM trata eso como fallo, con lo que perdería los sensores
-                // de la GPU Intel. Soltando primero, LHM la reabre y nosotros después.
+                // Los handles del driver (IGCL/ADLX/ADL) se sueltan ANTES de reabrir: con
+                // una sesión propia abierta, el ctlInit de LHM devuelve "ya abierta por
+                // otro llamador" y LHM lo toma como fallo, y perdería los sensores de la
+                // GPU Intel. Soltando primero, LHM la reabre y nosotros después.
                 GpuFanVendor.ResetSessions();
 
                 try
@@ -809,16 +818,18 @@ public class FanControlService : IFanControlService
     };
 
     /// <summary>
-    /// True si atiadlxx.dll (la librería ADL del driver de AMD) está en System32.
-    /// Sin ella LHM no puede abrir ni leer/escribir los ventiladores de una GPU
-    /// AMD: el grupo AMD no se crea y la gráfica directamente no aparece.
+    /// True si el driver de AMD dejó sus librerías en System32: atiadlxx.dll (ADL,
+    /// con la que LHM lee la GPU y el respaldo Overdrive5) o amdadlx64.dll (ADLX,
+    /// el control de fan de las placas modernas). Sin ninguna LHM no puede abrir la
+    /// GPU AMD y los backends de escritura tampoco tienen API.
     /// </summary>
-    private static bool IsAmdAdlPresent()
+    private static bool IsAmdDriverPresent()
     {
         try
         {
             var system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
-            return File.Exists(Path.Combine(system32, "atiadlxx.dll"));
+            return File.Exists(Path.Combine(system32, "atiadlxx.dll")) ||
+                   File.Exists(Path.Combine(system32, "amdadlx64.dll"));
         }
         catch { return false; }
     }
@@ -828,13 +839,13 @@ public class FanControlService : IFanControlService
     /// casos que se ven iguales en la UI ("la GPU no aparece" o "es de solo lectura")
     /// se separan acá:
     ///   - NVIDIA sin cooler settings: driver viejo o API no disponible.
-    ///   - AMD sin canal de control: la tarjeta/driver no soporta ADL Overdrive, o
-    ///     falta atiadlxx.dll (driver de AMD incompleto). LHM solo activa el canal
-    ///     cuando _overdriveApiSupported es true; si no lo activa, el backend propio
-    ///     (ADL Overdrive5) igual da escritura cuando la tarjeta la soporta.
+    ///   - AMD sin canal de control: en RDNA el driver ya no controla el ventilador
+    ///     por Overdrive5 (LHM no arma el canal). La escritura va por ADLX (fan
+    ///     tuning manual) si el driver la expone; si no, por ADL Overdrive5. Si
+    ///     faltan atiadlxx.dll/amdadlx64.dll (driver de AMD incompleto), no hay API.
     ///   - Intel: LHM solo publica RPM (IGCL sin canal de control). La escritura la
-    ///     aporta el backend propio por IGCL; si el driver no reporta modo fijo
-    ///     (ctlFanGetProperties), el canal queda "Solo lectura" y el log lo dice.
+    ///     aporta el backend propio por IGCL; si el driver no reporta modo fijo con
+    ///     unidad % (ctlFanGetProperties), el canal queda "Solo lectura" y el log lo dice.
     /// Se ejecuta una sola vez por sesión. Requiere _lock tomado.
     /// </summary>
     private void LogGpuDiagnostics()
@@ -856,7 +867,7 @@ public class FanControlService : IFanControlService
                 var fans = hw.Sensors.Count(s => s.SensorType == SensorType.Fan);
 
                 // El backend propio del fabricante es el que decide si un canal sin
-                // control en LHM se puede controlar igual (IGCL en Intel, ADL en AMD).
+                // control en LHM se puede controlar igual (IGCL en Intel, ADLX/ADL en AMD).
                 var backend = GpuFanVendor.DescribeBackend(hw, _loggingService);
 
                 if (controls > 0)
@@ -870,9 +881,9 @@ public class FanControlService : IFanControlService
                 // Sin canal de control: se explica el motivo concreto del fabricante.
                 var hint = hw.HardwareType switch
                 {
-                    HardwareType.GpuAmd => IsAmdAdlPresent()
-                        ? "atiadlxx.dll presente: la tarjeta o el driver no reporta soporte de Overdrive (ADL2_Overdrive_Caps)."
-                        : "atiadlxx.dll AUSENTE en System32: falta el driver de AMD completo (solo hay driver básico de Windows).",
+                    HardwareType.GpuAmd => IsAmdDriverPresent()
+                        ? "driver AMD presente: la tarjeta no reporta control de ventilador por ADLX (fan tuning) ni por ADL Overdrive5."
+                        : "faltan atiadlxx.dll/amdadlx64.dll en System32: falta el driver de AMD completo (solo hay driver básico de Windows).",
                     HardwareType.GpuNvidia => "el driver no expone cooler settings (NVAPI_GPU_GetCoolerSettings/FanCoolers).",
                     HardwareType.GpuIntel => "LHM no publica canal de control para Intel (solo RPM por IGCL); " +
                         "la escritura depende del backend propio (IGCL/ctlFanSetFixedSpeedMode) según lo que reporte el driver.",
@@ -895,7 +906,7 @@ public class FanControlService : IFanControlService
     private static string GpuControlApi(string vendor) => vendor switch
     {
         "NVIDIA" => "NVAPI/NvAPI_GPU_SetCoolerLevels",
-        "AMD" => "ADL Overdrive5/ADL2_Overdrive5_FanSpeed_Set",
+        "AMD" => "ADL Overdrive5 (LHM); escritura por ADLX/ADL (backend)",
         "Intel" => "IGCL (lectura; escritura por backend propio)",
         _ => "desconocida"
     };

@@ -6,7 +6,10 @@ namespace WHPO.Core.Services.Fan;
 
 /// <summary>
 /// Acceso de ESCRITURA a los ventiladores de las GPU AMD por ADL Overdrive5
-/// (atiadlxx.dll, la librería del driver de AMD).
+/// (atiadlxx.dll, la librería del driver de AMD). Es el RESPALDO para placas
+/// GCN/Overdrive5 y para drivers sin ADLX: las AMD modernas (RDNA, RX 5000/6000/
+/// 7000) van por ADLX (ver AmdAdlxFanAccess), porque el driver ya no atiende
+/// Overdrive5 para controlar el ventilador.
 ///
 /// LHM ya sabe controlar AMD por este mismo camino, pero sólo cuando logra armar su
 /// canal: su implementación crea el control y lo activa únicamente si la lectura de

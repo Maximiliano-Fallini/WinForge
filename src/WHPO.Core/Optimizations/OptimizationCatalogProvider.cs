@@ -5,7 +5,7 @@ namespace WHPO.Core.Optimizations;
 
 /// <summary>
 /// Carga (y cachea) el catálogo de optimizaciones embebido en el ensamblado.
-/// El JSON es de ~1 MB con los 418 ajustes y sus textos en 5 idiomas, así que se
+/// El JSON es de ~1 MB con los 424 ajustes y sus textos en 5 idiomas, así que se
 /// lee UNA vez al primer uso y se comparte como instancia única.
 /// </summary>
 public sealed class OptimizationCatalogProvider

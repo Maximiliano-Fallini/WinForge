@@ -444,11 +444,13 @@ public sealed class ComponentCatalogService
     /// Cada actualización se valida igual que una instalación (SHA-256, extracción atómica,
     /// compatibilidad con la app). El registro de modules.json queda apuntando a la versión
     /// nueva, así el próximo arranque carga el componente actualizado.
-    /// Se llama desde el botón "Actualizar" de la app, antes de lanzar el instalador.
-    /// Devuelve true si el catálogo se pudo leer de la red (aunque no hubiera nada para
-    /// actualizar); false si se usó la copia cacheada o no hubo conexión.
+    /// <paramref name="stableOnly"/>: solo instala versiones con la badge "Estable"
+    /// (stable: true en components.json), como pide la actualización automática de
+    /// Configuración → Actualizaciones. Con false toma la última publicada.
+    /// Nunca baja de versión. Devuelve true si el catálogo se pudo leer de la red (aunque
+    /// no hubiera nada para actualizar); false si se usó la copia cacheada o no hubo conexión.
     /// </summary>
-    public async Task<bool> UpdateInstalledComponentsAsync(CancellationToken ct = default)
+    public async Task<bool> UpdateInstalledComponentsAsync(bool stableOnly, CancellationToken ct = default)
     {
         var installed = GetInstalled();
         if (installed.Count == 0) return true;
@@ -462,14 +464,26 @@ public sealed class ComponentCatalogService
             try
             {
                 var entry = catalog.Components.FirstOrDefault(c => string.Equals(c.Id, record.Id, StringComparison.OrdinalIgnoreCase));
-                if (entry == null || string.IsNullOrWhiteSpace(entry.Url)) continue;
-                if (CompareVersions(entry.Version, record.Version) <= 0) continue;
-                if (!IsVersionCompatible(entry.MinAppVersion)) continue;
+                if (entry == null) continue;
 
-                _logging.LogInfo($"Workshop: actualización automática de '{entry.Id}': v{record.Version} → v{entry.Version}.");
-                var outcome = await InstallAsync(entry, null, ct).ConfigureAwait(false);
+                // Versión objetivo: con stableOnly, la más nueva que tenga la badge
+                // "Estable" (el Workshop la marca con v.Stable); si no, la última publicada.
+                var candidates = entry.AllVersions();
+                var target = !stableOnly
+                    ? candidates.FirstOrDefault()
+                    : candidates
+                        .Where(v => v.Stable)
+                        .OrderByDescending(v => v.Version, Comparer<string>.Create(CompareVersions))
+                        .FirstOrDefault();
+                if (target == null || string.IsNullOrWhiteSpace(target.Url)) continue;
+                if (CompareVersions(target.Version, record.Version) <= 0) continue;
+                if (!IsVersionCompatible(target.MinAppVersion)) continue;
+
+                var targetEntry = entry.WithVersion(target);
+                _logging.LogInfo($"Workshop: actualización automática de '{entry.Id}': v{record.Version} → v{target.Version}.");
+                var outcome = await InstallAsync(targetEntry, null, ct).ConfigureAwait(false);
                 if (outcome.Success)
-                    _logging.LogInfo($"Workshop: componente actualizado: {entry.Id} v{entry.Version}.");
+                    _logging.LogInfo($"Workshop: componente actualizado: {entry.Id} v{target.Version}.");
                 else
                     _logging.LogWarning($"Workshop: no se pudo actualizar '{entry.Id}': {outcome.Error}");
             }

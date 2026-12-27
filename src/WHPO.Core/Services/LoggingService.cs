@@ -26,9 +26,9 @@ public class LoggingService : ILoggingService
     // y se arranca uno nuevo, así el disco nunca se llena pero queda historial reciente.
     private const long MaxLogBytes = 5 * 1024 * 1024; // 5 MB
 
-    // Archivos considerados "logs" al borrar/tamaño: app.log, el rotado, el de errores
-    // no controlados y las bitácoras de diagnóstico (i18n, apariencia), que también
-    // quedan detrás del switch de "Logs de desarrollo".
+    // Archivos considerados "logs" al borrar/tamaño: app.log, el rotado, las bitácoras
+    // de diagnóstico (i18n, apariencia) y errors.log (restos de versiones anteriores);
+    // todos quedan detrás del switch de "Logs de desarrollo".
     private static readonly string[] LogFileNames =
         { "app.log", "app.log.old", "errors.log", "i18n.log", "i18n-pagina.log", "appearance.log" };
 

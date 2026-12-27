@@ -52,7 +52,16 @@ public sealed partial class ComponentHostPage : Page
     {
         if (_cachedPages.Remove(id, out var entry) && entry.Page is IDisposable disposable)
         {
-            try { disposable.Dispose(); } catch { }
+            try { disposable.Dispose(); }
+            catch (Exception ex)
+            {
+                try
+                {
+                    App.Services.GetRequiredService<WHPO.Core.Services.Interfaces.ILoggingService>()
+                        .LogWarning($"Componente '{id}': error liberando la interfaz cacheada: {ex.Message}");
+                }
+                catch { }
+            }
         }
     }
 
@@ -92,8 +101,17 @@ public sealed partial class ComponentHostPage : Page
 
         try
         {
-            var page = component.CreatePage(App.Services) as UIElement
-                ?? Fallback(I18n.T("El componente no devolvió una interfaz válida."));
+            var logger = App.Services.GetRequiredService<WHPO.Core.Services.Interfaces.ILoggingService>();
+            var page = component.CreatePage(App.Services) as UIElement;
+            if (page == null)
+            {
+                logger.LogWarning($"Componente '{component.Id}': CreatePage no devolvió una interfaz válida.");
+                page = Fallback(I18n.T("El componente no devolvió una interfaz válida."));
+            }
+            else
+            {
+                logger.LogInfo($"Componente '{component.Id}': interfaz creada (v{component.Version}).");
+            }
             Content = page;
             _cachedPages[component.Id] = new CachedPage(component, page);
         }

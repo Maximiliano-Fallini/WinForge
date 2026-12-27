@@ -174,19 +174,19 @@ public sealed class ComponentRegistry
         yield return new BuiltinComponent
         {
             Id = "sistema", Name = "Sistema", IconGlyph = "\uE71D", Category = ComponentCategory.Sistema,
-            Description = "Monitoreo del equipo: CPU, RAM y GPU con temperaturas por dispositivo.",
+            Description = "Resumen del equipo: CPU, RAM, GPU, discos, placa base, BIOS, seguridad y virtualización.",
             PageType = typeof(SistemaPage), IsCore = true
         };
         yield return new BuiltinComponent
         {
             Id = "red", Name = "Red", IconGlyph = "\uE968", Category = ComponentCategory.Monitoreo,
-            Description = "Estadísticas de red, latencia y optimizaciones de la conexión.",
+            Description = "DNS, latencia, pérdida de paquetes y ajustes de la conexión.",
             PageType = typeof(RedPage), IsCore = true
         };
         yield return new BuiltinComponent
         {
             Id = "nucleos", Name = "Núcleos", IconGlyph = "\uE950", Category = ComponentCategory.Rendimiento,
-            Description = "Gestión de núcleos del procesador: temperatura, uso, frecuencia y afinidad.",
+            Description = "Estado del procesador: temperatura, uso, frecuencia, núcleos y techo de turbo.",
             PageType = typeof(NucleosPage), IsCore = true
         };
         // El hub de optimizaciones es CORE: es el punto de entrada único de los
@@ -206,8 +206,14 @@ public sealed class ComponentRegistry
         };
         yield return new BuiltinComponent
         {
+            Id = "configuracion", Name = "Configuración", IconGlyph = "\uE713", Category = ComponentCategory.Sistema,
+            Description = "Inicio con Windows, apariencia, drivers, actualizaciones y mantenimiento de WinForge.",
+            PageType = typeof(ConfiguracionPage), IsCore = true
+        };
+        yield return new BuiltinComponent
+        {
             Id = "workshop", Name = "Workshop", IconGlyph = "\uE719", Category = ComponentCategory.Sistema,
-            Description = "Catálogo de componentes: instalá, actualizá o desinstalá funciones de WinForge.",
+            Description = "Catálogo de componentes descargables: instalá, actualizá o desinstalá funciones de WinForge.",
             PageType = typeof(WorkshopPage), IsCore = true
         };
 
@@ -283,7 +289,7 @@ public sealed class ComponentRegistry
         yield return new BuiltinComponent
         {
             Id = "actualizaciones", Name = "Windows Update", IconGlyph = "\uE72C", Category = ComponentCategory.Sistema,
-            Description = "Gestión de las actualizaciones de Windows y del sistema de la app.",
+            Description = "Perfiles de Windows Update: predeterminado de Windows, recomendado o desactivar actualizaciones.",
             PageType = typeof(ActualizacionesPage)
         };
         yield return new BuiltinComponent

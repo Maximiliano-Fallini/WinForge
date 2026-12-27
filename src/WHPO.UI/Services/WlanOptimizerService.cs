@@ -170,6 +170,8 @@ internal sealed class WlanOptimizerService : IDisposable
         _guid = guid;
         _blockScan = blockScan;
         _streaming = streaming;
+        _applies = 0;
+        _failCount = 0;
         BlockScanActive = blockScan;
         StreamingActive = streaming;
         ApplyOnce();
@@ -206,13 +208,14 @@ internal sealed class WlanOptimizerService : IDisposable
             bool ok = _blockScan ? SetBackgroundScan(_guid, false) : SetBackgroundScan(_guid, true);
             if (_streaming && !SetMediaStreaming(_guid, true))
                 MediaStreamingSupported = false;
+            bool wasFailing = _failCount > 0;
             _failCount = ok ? 0 : _failCount + 1;
             _applies++;
-            // Log de éxito cada ~60 s (12 ticks × 5 s): permite verificar desde el log
-            // que el keep-alive sigue activo aunque la pestaña Red esté cerrada.
+            // Aviso al arrancar/reanudar y avisos espaciados si falla. No se repite
+            // "keep-alive activo" cada minuto mientras todo funciona.
             if (!ok && _failCount % 20 == 1)
                 _logging.LogWarning($"WlanOptimizer: {_failCount} re-aplicaciones fallidas (¿adaptador desconectado?)");
-            else if (ok && _applies % 12 == 1)
+            else if (ok && (_applies == 1 || wasFailing))
                 _logging.LogInfo($"WlanOptimizer: keep-alive activo (blockScan={_blockScan}, streaming={_streaming})");
         }
         catch (Exception ex)

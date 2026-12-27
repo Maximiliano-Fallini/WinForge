@@ -11,8 +11,9 @@ namespace WHPO.Core.Services.Fan;
 /// ningún canal de control: su implementación solo llama a ctlFanGetState. Por eso
 /// la pestaña mostraba estas placas como "Solo lectura". Acá vive la parte que
 /// falta: enumerar los fans por IGCL, preguntar si son controlables
-/// (ctlFanGetProperties) y exponer un handle que fija el duty
-/// (ctlFanSetFixedSpeedMode) o lo devuelve al driver (ctlFanSetDefaultMode).
+/// (ctlFanGetProperties: canControl + modo fijo + unidad %) y exponer un handle
+/// que fija el duty (ctlFanSetFixedSpeedMode) o lo devuelve al driver
+/// (ctlFanSetDefaultMode).
 ///
 /// La sesión de IGCL se abre una sola vez, se reutiliza entre lecturas y se cierra
 /// al liberar el servicio. Todo lo que puede fallar (DLL ausente, driver viejo,
@@ -34,7 +35,7 @@ internal static class IntelFanAccess
     private static readonly HashSet<string> LoggedOnce = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Un ventilador de una GPU Intel, con lo que IGCL reporta de él.</summary>
-    private sealed record IntelFan(int Index, IntelIgcl.CtlFanHandle Handle, bool CanControl, uint SupportedModes, int MaxRpm);
+    private sealed record IntelFan(int Index, IntelIgcl.CtlFanHandle Handle, bool CanControl, uint SupportedModes, uint SupportedUnits, int MaxRpm);
 
     /// <summary>Una GPU Intel abierta por IGCL (con sus ventiladores).</summary>
     private sealed record IntelDevice(string Name, string Normalized, List<IntelFan> Fans);
@@ -84,7 +85,7 @@ internal static class IntelFanAccess
                 {
                     LogOnce(log, $"no-controlable:{device.Name}:{fanIndex}",
                         $"{LogTag} '{device.Name}' fan {fanIndex + 1}: el driver no ofrece control " +
-                        $"(canControl={fan.CanControl}, modos=0x{fan.SupportedModes:X}, maxRPM={fan.MaxRpm}); se deja solo lectura.");
+                        $"(canControl={fan.CanControl}, modos=0x{fan.SupportedModes:X}, unidades=0x{fan.SupportedUnits:X}, maxRPM={fan.MaxRpm}); se deja solo lectura.");
                     return null;
                 }
 
@@ -94,7 +95,7 @@ internal static class IntelFanAccess
                     handle = new IgclFanWriteHandle(device.Name, fan);
                     HandlesByDeviceFan[key] = handle;
                     log.LogInfo($"{LogTag} '{device.Name}' fan {fanIndex + 1}: control por IGCL habilitado " +
-                                $"(modos=0x{fan.SupportedModes:X}, maxRPM={fan.MaxRpm}).");
+                                $"(modos=0x{fan.SupportedModes:X}, unidades=0x{fan.SupportedUnits:X}, maxRPM={fan.MaxRpm}).");
                 }
                 return handle;
             }
@@ -278,17 +279,23 @@ internal static class IntelFanAccess
 
             bool canControl = false;
             uint modes = 0;
+            uint units = 0;
             int maxRpm = 0;
 
             if (IntelIgcl.ctlFanGetProperties(fanHandles[i], ref props) == IntelIgcl.CtlResultSuccess)
             {
-                // Sólo se acepta el modo fijo (el que escribimos): si el driver no lo
-                // lista, el ventilador no se toca. supportedModes es un bitfield
-                // (1 << ctl_fan_speed_mode_t), no los valores del enum: el bit se arma
-                // con FanModeFixedBit. Con el layout de properties leído mal,
-                // canControl/modos quedan en 0 y el canal se muestra solo lectura.
-                canControl = props.CanControl != 0 && (props.SupportedModes & IntelIgcl.FanModeFixedBit) != 0;
+                // Sólo se acepta el modo fijo (el que escribimos) con unidad %: si
+                // el driver no lista alguno de los dos, el ventilador no se toca.
+                // supportedModes y supportedUnits son bitfields (1 << enum), no los
+                // valores del enum: los bits se arman con FanModeFixedBit y
+                // FanUnitPercentBit. Con el layout de properties leído mal,
+                // canControl/modos/unidades quedan en 0 y el canal se muestra solo
+                // lectura.
+                canControl = props.CanControl != 0 &&
+                             (props.SupportedModes & IntelIgcl.FanModeFixedBit) != 0 &&
+                             (props.SupportedUnits & IntelIgcl.FanUnitPercentBit) != 0;
                 modes = props.SupportedModes;
+                units = props.SupportedUnits;
                 maxRpm = props.MaxRpm;
             }
             else
@@ -296,7 +303,7 @@ internal static class IntelFanAccess
                 log.LogDebug($"{LogTag} '{deviceName}' fan {i + 1}: ctlFanGetProperties falló; se asume sin control.");
             }
 
-            fans.Add(new IntelFan(i, fanHandles[i], canControl, modes, maxRpm));
+            fans.Add(new IntelFan(i, fanHandles[i], canControl, modes, units, maxRpm));
         }
 
         log.LogInfo($"{LogTag} '{deviceName}': {fans.Count} ventilador(es) detectado(s) por IGCL " +

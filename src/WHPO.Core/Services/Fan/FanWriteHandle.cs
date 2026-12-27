@@ -21,9 +21,11 @@ internal enum FanWriteMode
 ///  - <see cref="LhmFanWriteHandle"/>: envuelve el IControl de LibreHardwareMonitor,
 ///    que es el camino que ya usan el chip SuperIO de la placa, NVIDIA (NVAPI) y AMD
 ///    cuando LHM arma el canal de control (ADL Overdrive5).
-///  - Los backends propios de GPU (IGCL de Intel, ADL de AMD), para los canales que
-///    LHM publica SIN escritura: una Intel Arc solo expone RPM, y una AMD puede
-///    quedar en RPM si la lectura que LHM necesita para activar el canal falla.
+///  - Los backends propios de GPU (IGCL de Intel, ADLX de AMD con ADL Overdrive5
+///    de respaldo), para los canales que LHM publica SIN escritura: una Intel Arc
+///    solo expone RPM, y una AMD puede quedar en RPM si la lectura que LHM necesita
+///    para activar el canal falla. En AMD modernas (RDNA) el handle ADLX también
+///    reemplaza al de LHM cuando Overdrive5 no controla la placa.
 ///
 /// El motor de curvas, el control manual, la calibración y "Todos al automático"
 /// escriben SIEMPRE por acá: sumar un backend nuevo no toca la UI ni la lógica de

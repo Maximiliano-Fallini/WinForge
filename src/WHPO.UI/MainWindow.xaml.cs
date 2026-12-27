@@ -66,10 +66,6 @@ public sealed partial class MainWindow : Window
     private PerformanceCounter? _cpuCounter;
     private PerformanceCounter? _gpuCounter;
     private bool _centeredOnFirstActivation;
-    // Últimos valores logueados del tooltip para no escribir en cada tick (2-5 s).
-    private double _lastLoggedCpu = double.NaN;
-    private double _lastLoggedRam = double.NaN;
-    private DateTime _lastTooltipLog = DateTime.MinValue;
 
     /// <summary>
     /// Indica si la ventana principal está visible (no oculta en bandeja).
@@ -1635,7 +1631,6 @@ public sealed partial class MainWindow : Window
                 $"{I18n.T("SLC (standby list cleaner)")}: {slcState}";
 
             _notifyIcon.Text = tooltip;
-            LogTooltipIfChanged(cpuUsage, memStats.UsedPercent);
         }
         catch (Exception ex)
         {
@@ -1649,25 +1644,6 @@ public sealed partial class MainWindow : Window
                 _notifyIcon.Text = $"WinForge\nRAM: {memStats.UsedMB:F0}/{memStats.TotalPhysicalMB:F0} MB\nTR: {trMs:F3} ms";
             }
             catch { }
-        }
-    }
-
-    /// <summary>
-    /// Loguea el tooltip solo cuando cambia el uso (>= 1 punto) o como heartbeat cada
-    /// 5 minutos: el tick corre cada 2-5 s y loguear siempre llenaría el archivo de
-    /// decenas de miles de líneas por día.
-    /// </summary>
-    private void LogTooltipIfChanged(double cpuUsage, double ramPercent)
-    {
-        var now = DateTime.Now;
-        var cpuChanged = double.IsNaN(_lastLoggedCpu) || Math.Abs(cpuUsage - _lastLoggedCpu) >= 1.0;
-        var ramChanged = double.IsNaN(_lastLoggedRam) || Math.Abs(ramPercent - _lastLoggedRam) >= 1.0;
-        if (cpuChanged || ramChanged || (now - _lastTooltipLog).TotalMinutes >= 5)
-        {
-            _lastLoggedCpu = cpuUsage;
-            _lastLoggedRam = ramPercent;
-            _lastTooltipLog = now;
-            _loggingService.LogInfo($"Tooltip actualizado: CPU={cpuUsage:F0}%, RAM={ramPercent:F0}%");
         }
     }
 
@@ -2001,6 +1977,10 @@ public sealed partial class MainWindow : Window
                 _memoryService.StartAutoCleanup(minStandby, maxFree, pollIntervalMs);
                 _loggingService.LogInfo("Limpieza automática de memoria reiniciada al iniciar");
             }
+
+            // Automatización de planes de energía (batería/inactividad): si el usuario
+            // la dejó encendida, reanuda el vigilante. Apagada, solo lee settings.
+            App.Services.GetRequiredService<IPowerPlanAutomationService>().StartIfEnabled();
 
             // Curvas de ventilador que quedaron aplicadas. Puerta de entrada barata
             // (solo settings): si no hay ninguna, no se abre el hardware (LHM/bus
@@ -3073,7 +3053,8 @@ public sealed partial class MainWindow : Window
 
         // Segunda pata del flujo único: packs de idioma desactualizados se re-bajan
         // solos (solo si el catálogo publicó una versión más nueva del pack). Los
-        // componentes NO tienen canal propio: viajan y se actualizan con la app.
+        // componentes del Workshop se actualizan aparte, solo con su opción activa
+        // (ver AutoUpdateOnStartupAsync).
         try
         {
             await LanguagePacks.RefreshOutdatedAsync(_loggingService);
@@ -3082,6 +3063,57 @@ public sealed partial class MainWindow : Window
         {
             _loggingService.LogWarning($"MainWindow: refresco de packs de idioma falló: {ex.Message}");
         }
+
+        // "Actualizar automáticamente" (Configuración → Actualizaciones): al abrir la
+        // app, si hay una versión nueva publicada se descarga e instala sola. Los
+        // componentes del Workshop solo se actualizan solos si además está activo
+        // "Actualizar componentes automáticamente".
+        try
+        {
+            if (_settingsService.Get("updates.autoUpdate", false))
+                await AutoUpdateOnStartupAsync();
+        }
+        catch (Exception ex)
+        {
+            _loggingService.LogWarning($"MainWindow: actualización automática: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// True si "Actualizar componentes automáticamente" está activo. Es una opción
+    /// aparte que vive dentro de "Actualizar automáticamente": sin las dos activas,
+    /// los componentes del Workshop no se tocan solos.
+    /// </summary>
+    private bool AutoUpdateComponentsEnabled
+        => _settingsService.Get("updates.autoUpdate", false)
+           && _settingsService.Get("updates.autoComponents", false);
+
+    /// <summary>
+    /// Actualización automática al abrir la app (opción "Actualizar automáticamente" de
+    /// Configuración → Actualizaciones). Si hay una versión nueva de WinForge, descarga
+    /// el MSI y lo instala sin preguntar (el instalador reabre la app al terminar). Los
+    /// componentes del Workshop solo se actualizan si además está activo "Actualizar
+    /// componentes automáticamente" (y solo a versiones con la badge "Estable"). Corre
+    /// en segundo plano después del chequeo del arranque; un fallo se loguea y no
+    /// frena la app.
+    /// </summary>
+    private async Task AutoUpdateOnStartupAsync()
+    {
+        var info = _latestUpdate;
+        if (info != null && info.Status == AppUpdateStatus.UpdateAvailable
+            && !string.IsNullOrWhiteSpace(info.DownloadUrl))
+        {
+            _loggingService.LogInfo($"Actualización automática: instalando WinForge v{info.LatestVersion}.");
+            // InstallUpdateAsync actualiza primero los componentes si la opción está
+            // activa y después lanza el MSI.
+            await InstallUpdateAsync(info);
+            return;
+        }
+
+        // La app ya está al día (o es una build en desarrollo): los componentes se
+        // actualizan solos solo si su opción está activa.
+        if (AutoUpdateComponentsEnabled)
+            await UpdateComponentsBeforeAppUpdateAsync();
     }
 
     /// <summary>
@@ -3250,25 +3282,44 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Flujo de instalación compartido (navbar y Configuración): guarda la línea
-    /// de relanzamiento, descarga el MSI en background y lanza la instalación
-    /// silenciosa. La app se cierra sola (el MSI la mata al reemplazar archivos
-    /// y el CustomAction la reabre al terminar). Devuelve false si falló la descarga.
+    /// Flujo de instalación compartido (navbar, Configuración y actualización automática):
+    /// guarda la línea de relanzamiento, descarga el MSI en background y lanza la
+    /// instalación silenciosa. Antes actualiza los componentes del Workshop si la opción
+    /// "Actualizar componentes automáticamente" está activa. La app se cierra sola (el MSI
+    /// la mata al reemplazar archivos y el CustomAction la reabre al terminar). Devuelve
+    /// false si falló la descarga.
     /// </summary>
     public async Task<bool> InstallUpdateAsync(AppUpdateInfo info)
     {
         if (string.IsNullOrWhiteSpace(info.DownloadUrl)) return false;
         try
         {
+            // Los componentes se actualizan solos solo con su opción activada.
+            if (AutoUpdateComponentsEnabled)
+                await UpdateComponentsBeforeAppUpdateAsync();
+
             var restartArg = App.Services.GetRequiredService<IPostUpdateRestartService>().PrepareRestartArg();
             var outcome = await Task.Run(() =>
                 _appUpdateService.DownloadAndLaunchInstaller(info.DownloadUrl!, AppUpdateService.MsiPath, restartArg));
 
             if (outcome.Launched)
             {
-                // El MSI cierra WinForge con taskkill al reemplazar archivos.
+                // El MSI cierra WinForge con taskkill al reemplazar archivos. El cierre
+                // tiene que ser REAL: con "Minimizar a la bandeja" activo (predeterminado),
+                // Close() sin este flag cancela el cierre y oculta la ventana, y el taskkill
+                // después mata el proceso sin correr la limpieza de OnWindowClosed
+                // (WLAN, GameBoost, ventiladores, sensores y mutex).
                 await Task.Delay(500);
-                Close();
+                _forceClosePending = true;
+                try
+                {
+                    Close();
+                }
+                catch
+                {
+                    _forceClosePending = false;
+                    throw;
+                }
                 return true;
             }
 
@@ -3282,6 +3333,33 @@ public sealed partial class MainWindow : Window
             _loggingService.LogWarning($"MainWindow: actualizar: {ex.Message}");
             await ShowUpdateInstallFailureAsync(NetworkError.IsConnectionFailure(ex));
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Actualiza los componentes descargados del Workshop (solo con la opción
+    /// "Actualizar componentes automáticamente" activa): busca en el catálogo la
+    /// versión más nueva con la badge "Estable" y la instala. Se llama antes de lanzar
+    /// el instalador de la app y al abrir la app cuando ya está al día.
+    /// Es best-effort: si no hay conexión, falla o tarda demasiado, la actualización de
+    /// la app sigue igual y los componentes se pueden actualizar a mano desde el Workshop.
+    /// </summary>
+    private async Task UpdateComponentsBeforeAppUpdateAsync()
+    {
+        try
+        {
+            var catalog = App.Services.GetRequiredService<WHPO.Core.Services.ComponentCatalogService>();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await Task.Run(async () =>
+            {
+                var refreshed = await catalog.UpdateInstalledComponentsAsync(stableOnly: true, cts.Token);
+                if (!refreshed)
+                    _loggingService.LogInfo("Actualizar componentes: quedaron como estaban (sin catálogo en línea).");
+            }, cts.Token);
+        }
+        catch (Exception ex)
+        {
+            _loggingService.LogWarning($"Actualizar componentes: {ex.Message}");
         }
     }
 

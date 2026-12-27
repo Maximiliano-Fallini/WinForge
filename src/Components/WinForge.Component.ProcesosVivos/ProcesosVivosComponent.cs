@@ -11,7 +11,7 @@ public sealed class ProcesosVivosComponent : IWinForgeComponent
     public string Description => "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.";
     public string IconGlyph => "\uE9F5";
     public ComponentCategory Category => ComponentCategory.Monitoreo;
-    public string Version => "1.0.3";
+    public string Version => "1.0.4";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

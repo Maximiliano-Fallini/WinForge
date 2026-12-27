@@ -54,7 +54,7 @@ in-game optimization, game management and Windows tuning.
 | 🕹️ **Game library** | Detects games from Steam, Epic, GOG, Xbox and other launchers — plus emulators — with per-game rules (priority, affinity, power plan). Includes a 3D cartridge mode with a console dock and an inspection view. |
 | 📊 **Monitoring** | CPU, memory, network, temperatures and an in-game metrics overlay with keyboard shortcuts. |
 | ⚡ **Cores and power** | Power plans, turbo ceiling (boost and performance limit) with Default and Recommended profiles, affinity and per-core monitoring. |
-| 🧠 **Optimizations** | The Windows tuning hub, Winhance-style: 418 tweaks across 10 categories (privacy, power, gaming, updates, notifications, sound, Explorer, startup, taskbar and theme), with a recommended profile and ready-made presets. The same hub hosts advanced TCP/Network, Debloat, Tools and features, Windows panel, Repair, Windows Update, Device cleanup and Startup management. |
+| 🧠 **Optimizations** | The Windows tuning hub, Winhance-style: 424 tweaks across 10 categories (privacy, power, gaming, updates, notifications, sound, Explorer, startup, taskbar and theme), with a recommended profile and ready-made presets. The same hub hosts advanced TCP/Network, Debloat, Tools and features, Windows panel, Repair, Windows Update, Device cleanup and Startup management. |
 | 🧰 **Tools** | Macros, autoclicker, cache and registry cleanup, power plans, DNS, system repair and more. |
 | 🧩 **Workshop** | The catalog of everything WinForge can do: the core sections that ship with the app plus the components you install, update or remove from there. |
 

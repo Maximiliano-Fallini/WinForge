@@ -165,12 +165,16 @@ public sealed partial class DebloatPage : Page
 
     // ===================== Skeleton de carga =====================
 
+    private readonly List<WHPO_UI.Controls.SkeletonShimmer.Handle> _skeletonShimmers = new();
+
     private void ShowSkeleton()
     {
         _contentShown = false;
         if (PageSkeleton == null || PageContent == null) return;
         PageSkeleton.Visibility = Visibility.Visible;
         PageContent.Visibility = Visibility.Collapsed;
+        if (_skeletonShimmers.Count == 0)
+            _skeletonShimmers.AddRange(WHPO_UI.Controls.SkeletonShimmer.AttachContent(PageSkeleton));
     }
 
     private void ShowContent()
@@ -178,6 +182,9 @@ public sealed partial class DebloatPage : Page
         if (_contentShown) return;
         _contentShown = true;
         if (PageSkeleton == null) return;
+        foreach (var handle in _skeletonShimmers)
+            WHPO_UI.Controls.SkeletonShimmer.Detach(handle);
+        _skeletonShimmers.Clear();
         PageSkeleton.Visibility = Visibility.Collapsed;
         PageContent.Visibility = Visibility.Visible;
 

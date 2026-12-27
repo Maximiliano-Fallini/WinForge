@@ -25,6 +25,12 @@ public interface IAutoClickerService
     /// </summary>
     void Start(TimeSpan interval, int? maxClicks, TimeSpan? maxDuration, TimeSpan startDelay, bool doubleClick, bool cornerStop, int? posX, int? posY);
 
+    /// <summary>
+    /// Guarda la configuración con la que arrancará el atajo global sin abrir la página
+    /// (se usa al iniciar la app). No inicia los clics.
+    /// </summary>
+    void Configure(TimeSpan interval, int? maxClicks, TimeSpan? maxDuration, TimeSpan startDelay, bool doubleClick, bool cornerStop, int? posX, int? posY);
+
     /// <summary>Detiene la generación de clics.</summary>
     void Stop();
 

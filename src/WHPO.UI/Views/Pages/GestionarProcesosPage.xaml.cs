@@ -170,6 +170,8 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     // que permite retirarlo (ver DockHover, CartridgeHitZone): es una afordancia de
     // agarre, no un adorno permanente.
     private Border? _dockGlowInner;
+    // Sombra del cartucho montado en el footer: se oculta al retirarlo arrastrando.
+    private Canvas? _dockCartridgeShadow;
     /// <summary>El puntero está sobre la silueta del cartucho montado (zona de agarre).</summary>
     private bool _dockHover;
     private DispatcherQueueTimer? _dockGlowTimer;
@@ -195,6 +197,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     // por bloque de cada card, y un mínimo visible para que el efecto se aprecie.
     private readonly List<(Border Card, FrameworkElement Body, FrameworkElement[] Blocks)> _skeletonCards = new();
     private readonly List<Storyboard> _skeletonStoryboards = new();
+    private readonly List<WHPO_UI.Controls.SkeletonShimmer.Handle> _skeletonShimmers = new();
     // Columnas con las que se acomodaron las filas del skeleton y modo (2D/3D) con el
     // que se construyeron: si cambia el ancho o el estilo, se reflujan/reconstruyen.
     private int _skeletonGridCols;
@@ -947,7 +950,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
  // se resetea porque el TextBox se reconstruye vacío en cada apertura.
         _allServicesCache = null;
         _servicesFilter = "";
-        _servicesRecommendedOnly = true;
+        _servicesScope = ServicesScope.Recommended;
         _servicesSearchDebounce?.Stop();
         _servicesSearchDebounce = null;
         BoostConfigHost.Content = null;
@@ -1021,6 +1024,31 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     {
         try
         {
+            // App empaquetada (entrada "pkg:<familia>"): logo del paquete en vez de
+            // intentar extraer el ícono de un exe que no existe.
+            var packagedFamily = PackagedApps.FamilyFromEntry(processName);
+            if (packagedFamily != null)
+            {
+                string pkgKey = "pkg:" + packagedFamily;
+                lock (ProcIconCache)
+                {
+                    if (ProcIconCache.TryGetValue(pkgKey, out var pkgCached))
+                    {
+                        target.Source = pkgCached;
+                        return;
+                    }
+                }
+                var pkgFallback = GetDefaultIconImage();
+                if (pkgFallback != null) target.Source = pkgFallback;
+                var logoPath = PackagedApps.GetLogoPath(packagedFamily);
+                if (!string.IsNullOrEmpty(logoPath) && File.Exists(logoPath))
+                {
+                    var logoImage = new BitmapImage(new Uri(logoPath)) { DecodePixelWidth = 64 };
+                    lock (ProcIconCache) ProcIconCache[pkgKey] = logoImage;
+                    target.Source = logoImage;
+                }
+                return;
+            }
             lock (ProcIconCache)
             {
                 if (ProcIconCache.TryGetValue(processName, out var cached))
@@ -1196,6 +1224,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             "spoolsv", "WudfHost", "WinForge"
         };
         var running = new List<string>();
+        // Apps empaquetadas (MSIX/UWP) con algún proceso vivo: se ofrecen en la lista
+        // con el nombre de la app (como el Administrador de tareas), p. ej.
+        // "Microsoft Store", y se guardan como "pkg:<familia>".
+        var packagedRunning = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -1203,6 +1235,18 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             {
                 try
                 {
+                    // App empaquetada (Store, Fotos...): se ofrece una vez con el
+                    // nombre de la app; sus procesos hospedados no se listan aparte.
+                    // Los paquetes del shell (Inicio, experiencia del shell) siguen
+                    // por nombre de proceso, como siempre.
+                    if (PackagedApps.TryGetFamily(process.Id, out var family0))
+                    {
+                        if (!PackagedApps.IsSystemFamily(family0))
+                        {
+                            packagedRunning.Add(family0);
+                            continue;
+                        }
+                    }
                     if (!string.IsNullOrWhiteSpace(process.ProcessName) && seen.Add(process.ProcessName))
                         running.Add(process.ProcessName);
                 }
@@ -1362,29 +1406,31 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
 
         var pickerGrid = MakeRowsGrid(3, 2, 10);
 
- // Alta MANUAL: un proceso que no está corriendo (WinRAR cerrado, la Store, un
- // juego aún sin abrir) no existe en la lista en vivo y antes no había forma de
- // configurarlo. Se escribe el nombre (con o sin .exe) y Enter lo agrega igual:
- // la regla queda guardada y se aplica cuando el proceso arranque.
+ // Buscador: filtra la lista de procesos en ejecución por nombre mientras se
+ // escribe. NO agrega procesos: para eso sigue el doble clic o Enter sobre
+ // una fila de la lista.
  // Declarado ANTES de RefreshRunningAsync/RefreshPicker: los local functions
  // capturan esta variable y C# exige asignación definida antes de la llamada.
-        var manualBox = new TextBox
+        var pickerSearchBox = new TextBox
         {
-            PlaceholderText = I18n.T("Agregar un proceso que no está en la lista (nombre, sin .exe)"),
+            PlaceholderText = I18n.T("Buscar proceso..."),
             FontSize = 12,
             Height = 32,
             CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(32, 5, 8, 5),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        manualBox.KeyDown += (_, e) =>
+        var pickerSearchIcon = new FontIcon
         {
-            if (e.Key is Windows.System.VirtualKey.Enter)
-            {
-                e.Handled = true;
-                AddProcess(manualBox.Text ?? "");
-                manualBox.Text = "";
-            }
+            Glyph = "\uE721",
+            FontSize = 13,
+            Foreground = muted,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0),
+            IsHitTestVisible = false
         };
+        var pickerSearchHost = new Grid { Children = { pickerSearchBox, pickerSearchIcon } };
 
  // ===== Auto-actualización + botón de pausa =====
  // La lista de procesos en ejecución se refresca sola (timer de 5 s) para que
@@ -1408,12 +1454,26 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 {
                     var list = new List<string>();
                     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var pkgs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     try
                     {
                         foreach (var process in Process.GetProcesses())
                         {
                             try
                             {
+                                // App empaquetada (Store, Fotos...): una fila por app con
+                                // su nombre; sus procesos hospedados (backgroundTaskHost,
+                                // RuntimeBroker, el exe interno) no se listan aparte. Los
+                                // paquetes del shell (Inicio, experiencia del shell) siguen
+                                // listándose por nombre de proceso, como siempre.
+                                if (PackagedApps.TryGetFamily(process.Id, out var family))
+                                {
+                                    if (!PackagedApps.IsSystemFamily(family))
+                                    {
+                                        pkgs.Add(family);
+                                        continue;
+                                    }
+                                }
                                 if (!string.IsNullOrWhiteSpace(process.ProcessName) && seen.Add(process.ProcessName))
                                     list.Add(process.ProcessName);
                             }
@@ -1422,14 +1482,16 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                         }
                     }
                     catch { }
-                    return list;
+                    return (List: list, Packages: pkgs);
                 });
 
  // La vista pudo cerrarse (o reabrirse con otra generación) mientras se
  // enumeraba: descartar el snapshot para no pisar la vista actual.
                 if (pickerPaused || pickerGen != _boostPickerGeneration || BoostConfigView.Visibility != Visibility.Visible) return;
                 running.Clear();
-                foreach (var name in snapshot) running.Add(name);
+                foreach (var name in snapshot.List) running.Add(name);
+                packagedRunning.Clear();
+                foreach (var family in snapshot.Packages) packagedRunning.Add(family);
                 RefreshPicker();
             }
             finally { pickerRefreshing = false; }
@@ -1486,16 +1548,17 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         var pickerHeader = new Grid { ColumnSpacing = 8 };
         pickerHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         pickerHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        pickerHeader.Children.Add(MakePanelHeader(I18n.T("Procesos en ejecución"), I18n.T("Doble clic para agregar a la lista del modo activo. Los ya configurados se marcan; también podés escribir un nombre y Enter.")));
+        pickerHeader.Children.Add(MakePanelHeader(I18n.T("Procesos en ejecución"), I18n.T("Doble clic para agregar a la lista del modo activo. Los ya configurados se marcan.")));
         pickerHeader.Children.Add(pauseButton);
         Grid.SetColumn(pauseButton, 1);
 
- // Layout: encabezado (fila 0), alta manual (fila 1), lista estirada (fila 2).
+ // Layout: encabezado (fila 0), buscador (fila 1), lista estirada (fila 2).
         pickerGrid.Children.Add(pickerHeader);
-        pickerGrid.Children.Add(manualBox);
+        pickerGrid.Children.Add(pickerSearchHost);
         pickerGrid.Children.Add(pickerFrame);
-        Grid.SetRow(manualBox, 1);
+        Grid.SetRow(pickerSearchHost, 1);
         Grid.SetRow(pickerFrame, 2);
+        pickerSearchBox.TextChanged += (_, _) => RefreshPicker(resetScroll: true);
         var pickerCard = MakeSettingsCard(pickerGrid);
 
         Grid MakePanelHeader(string title, string description)
@@ -1523,7 +1586,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
  // del modo eficiencia y los procesos protegidos del listado). Antes se dibujaba
  // con remove == null, y como toda fila del listado de procesos en ejecución no es
  // removible, todas terminaban con candado.
-        UIElement MakeProcessRow(string name, bool removable, Action? remove, string? stateBadge = null, bool locked = false)
+        UIElement MakeProcessRow(string name, bool removable, Action? remove, string? stateBadge = null, bool locked = false, string? label = null)
         {
             var row = new Grid { Height = 30, ColumnSpacing = 8, Padding = new Thickness(5, 0, 3, 0), Tag = name };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1533,9 +1596,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             var icon = new Microsoft.UI.Xaml.Controls.Image { Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center };
             EnsureProcessIcon(name, icon);
             row.Children.Add(icon);
-            var label = new TextBlock { Text = name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            Grid.SetColumn(label, 1);
-            row.Children.Add(label);
+            var labelText = new TextBlock { Text = label ?? name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            Grid.SetColumn(labelText, 1);
+            row.Children.Add(labelText);
  // Badge de estado (columna 2): para qué está configurado este proceso.
             if (stateBadge is not null)
             {
@@ -1585,22 +1648,31 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                || efficiencyCustom.Contains(processName, StringComparer.OrdinalIgnoreCase)
                || killCustom.Contains(processName, StringComparer.OrdinalIgnoreCase);
 
-        void RefreshPicker()
+        void RefreshPicker(bool resetScroll = false)
         {
  // La lista muestra TODOS los procesos en ejecución, con una badge que dice
  // dónde está cada uno ("En eficiencia" / "En cierre" / "Sistema"): antes se
  // ocultaban los ya configurados y parecía que faltaban procesos. Doble clic
  // sobre un proceso sin badge lo agrega al modo activo; los marcados no se
  // pueden duplicar (AddProcess además re-verifica).
+ // El buscador filtra por nombre de proceso o de app (acepta con o sin .exe).
+            var query = pickerSearchBox.Text.Trim();
+            if (query.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) query = query[..^4];
             var desired = running
-                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-                .Select(name =>
+                .Select(name => (entry: name, label: name))
+                .Concat(packagedRunning.Select(family => (entry: PackagedApps.EntryForFamily(family), label: PackagedApps.GetDisplayName(family))))
+                .Where(x => query.Length == 0
+                    || x.label.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                    || x.entry.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                .OrderBy(x => x.label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => x.entry, StringComparer.OrdinalIgnoreCase)
+                .Select(x =>
                 {
                     string? badge = null;
-                    if (blocked.Contains(name)) badge = I18n.T("Sistema");
-                    else if (defaults.Contains(name, StringComparer.OrdinalIgnoreCase) || efficiencyCustom.Contains(name, StringComparer.OrdinalIgnoreCase)) badge = I18n.T("En eficiencia");
-                    else if (killCustom.Contains(name, StringComparer.OrdinalIgnoreCase)) badge = I18n.T("En cierre");
-                    return (name, badge);
+                    if (blocked.Contains(x.entry)) badge = I18n.T("Sistema");
+                    else if (defaults.Contains(x.entry, StringComparer.OrdinalIgnoreCase) || efficiencyCustom.Contains(x.entry, StringComparer.OrdinalIgnoreCase)) badge = I18n.T("En eficiencia");
+                    else if (killCustom.Contains(x.entry, StringComparer.OrdinalIgnoreCase)) badge = I18n.T("En cierre");
+                    return (name: x.entry, label: x.label, badge);
                 })
                 .ToList();
 
@@ -1612,7 +1684,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             {
                 for (int i = 0; i < desired.Count; i++)
                 {
-                    if (pickerList.Items[i] is not Grid row || row.Tag is not string tag || !string.Equals(tag, desired[i].name, StringComparison.Ordinal) || !RowBadgeMatches(row, desired[i].badge))
+                    if (pickerList.Items[i] is not Grid row || row.Tag is not string tag || !string.Equals(tag, desired[i].name, StringComparison.Ordinal) || !string.Equals(RowLabelText(row), desired[i].label, StringComparison.Ordinal) || !RowBadgeMatches(row, desired[i].badge))
                     {
                         same = false;
                         break;
@@ -1620,6 +1692,15 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 }
             }
 
+            // Texto visible de la fila (columna del nombre): para una app empaquetada es
+            // el nombre de la app, no el token "pkg:...".
+            string? RowLabelText(Grid row)
+            {
+                foreach (var child in row.Children)
+                    if (child is TextBlock tb)
+                        return tb.Text;
+                return null;
+            }
  // La badge escrita en pantalla: cada fila pinta su pastilla como UN Border
  // con TextBlock (único hijo directo así). Comparar también el texto —no solo
  // el nombre del proceso— hace que al agregar a eficiencia/cierre la badge
@@ -1640,11 +1721,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
  // Cambió algo (entró/salió un proceso o cambió una badge): reconstruir y
  // devolver el scroll a donde estaba el usuario.
             var scroll = FindDescendant<ScrollViewer>(pickerList);
-            var offset = scroll?.VerticalOffset ?? 0;
+            var offset = resetScroll ? 0 : (scroll?.VerticalOffset ?? 0);
             pickerList.Items.Clear();
-            foreach (var (name, badge) in desired)
+            foreach (var (name, label, badge) in desired)
             {
-                var row = MakeProcessRow(name, removable: false, remove: null, stateBadge: badge, locked: IsLockedRow(name));
+                var row = MakeProcessRow(name, removable: false, remove: null, stateBadge: badge, locked: IsLockedRow(name), label: label);
                 // Protegidos (el sistema y la propia app): además del candado se
                 // atenúan y llevan su propio tooltip. WinForge se cerraría a sí mismo
                 // si se agrega a «Cerrar», así que ni siquiera debe verse elegible.
@@ -1734,7 +1815,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             foreach (var name in list.ToList())
             {
                 var copy = name;
-                rows.Children.Add(MakeProcessRow(copy, removable: true, remove: () => { list.Remove(copy); RefreshTargetRows(); RefreshPicker(); UpdateBoostSaveState(); }, stateBadge: null));
+                rows.Children.Add(MakeProcessRow(copy, removable: true, remove: () => { list.Remove(copy); RefreshTargetRows(); RefreshPicker(); UpdateBoostSaveState(); }, stateBadge: null, label: PackagedApps.LabelForEntry(copy)));
             }
         }
 
@@ -1914,10 +1995,15 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
  // estado real).
     private List<SystemServiceInfo>? _allServicesCache;
     private string _servicesFilter = "";
- // Alcance del desplegable de la pestaña Servicios: true = solo los servicios
- // recomendados para gaming (GameBoostService.ManagedServices), false = todos.
- // "Recomendados" es el default al entrar a la pestaña; se resetea al cerrar.
-    private bool _servicesRecommendedOnly = true;
+ // Alcance del desplegable de la pestaña Servicios: Recomendados (servicios
+// curados para gaming: GameBoostService.ManagedServices), Optimizados (los que
+// detiene la optimización automática: GameBoostService.BoostStopServices) o Todos.
+// "Recomendados" es el default al entrar a la pestaña; se resetea al cerrar.
+    private enum ServicesScope { Recommended, Optimized, All }
+    private ServicesScope _servicesScope = ServicesScope.Recommended;
+// Aviso que explica cómo se ven afectados los servicios en el alcance
+// "Optimizados" (se muestra solo con ese alcance activo).
+    private Border? _servicesOptimizedBanner;
     // Ítems del desplegable de alcance de la pestaña Servicios (los arma BuildServicesPanel):
     // el Tag guarda la clave fuente para re-traducirlos al cambiar de idioma. El popup no
     // está en el árbol visual, así que el recorrido de I18n no los alcanza.
@@ -1975,8 +2061,12 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
  // Desplegable de alcance: "Recomendados" (servicios típicos de tweaks de
- // gaming: update, telemetría, Hyper-V, Xbox, impresión, legacy — la misma
- // lista curada que usa el boost/card de servicios) o "Todos". Default: Recomendados.
+// gaming: update, telemetría, Hyper-V, Xbox, impresión, legacy — la misma
+// lista curada que usa el boost/card de servicios), "Optimizados" (los que
+// detiene la optimización automática al lanzar un juego) o "Todos".
+// "Optimizados" solo se ve y habilita con el switch de optimización automática
+// activo. Default: Recomendados.
+        var autoOptEnabled = _gameBoostService.IsAutomaticServiceOptimizationEnabled;
         var scopeCombo = new ComboBox
         {
             MinWidth = 136,
@@ -1985,14 +2075,27 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             CornerRadius = new CornerRadius(6)
         };
         var recommendedItem = new ComboBoxItem { Content = I18n.T("Recomendados"), Tag = "Recomendados" };
+        var optimizedItem = new ComboBoxItem
+        {
+            Content = I18n.T("Optimizados"),
+            Tag = "Optimizados",
+            Visibility = autoOptEnabled ? Visibility.Visible : Visibility.Collapsed,
+            IsEnabled = autoOptEnabled
+        };
         var allServicesItem = new ComboBoxItem { Content = I18n.T("Todos"), Tag = "Todos" };
         scopeCombo.Items.Add(recommendedItem);
+        scopeCombo.Items.Add(optimizedItem);
         scopeCombo.Items.Add(allServicesItem);
-        _servicesScopeItems = new[] { recommendedItem, allServicesItem };
+        _servicesScopeItems = new[] { recommendedItem, optimizedItem, allServicesItem };
         scopeCombo.SelectedIndex = 0;
         scopeCombo.SelectionChanged += (_, _) =>
         {
-            _servicesRecommendedOnly = scopeCombo.SelectedIndex == 0;
+            _servicesScope = (scopeCombo.SelectedItem as ComboBoxItem)?.Tag switch
+            {
+                "Optimizados" => ServicesScope.Optimized,
+                "Todos" => ServicesScope.All,
+                _ => ServicesScope.Recommended
+            };
             RefillServicesList(servicesList);
         };
 
@@ -2050,7 +2153,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
  // automática no se mezcle con cambios manuales.
         var autoOptSwitch = new ToggleSwitch
         {
-            IsOn = _gameBoostService.IsAutomaticServiceOptimizationEnabled,
+            IsOn = autoOptEnabled,
             Margin = new Thickness(0, 2, 0, 0),
  // Vacío y no null: sin OnContent/OffContent el control muestra sus textos
  // por defecto («Activado»/«Desactivado»), que quedaban colgando a la derecha.
@@ -2101,8 +2204,16 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         ToolTipService.SetToolTip(autoOptInfoButton, autoOptTip);
         autoOptSwitch.Toggled += (_, _) =>
         {
-            _gameBoostService.IsAutomaticServiceOptimizationEnabled = autoOptSwitch.IsOn;
-            RefillServicesList(servicesList);
+            var on = autoOptSwitch.IsOn;
+            _gameBoostService.IsAutomaticServiceOptimizationEnabled = on;
+            // "Optimizados" existe solo con la optimización automática activa: al
+            // apagarla se oculta y, si estaba elegido, se vuelve a Recomendados.
+            optimizedItem.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            optimizedItem.IsEnabled = on;
+            if (!on && _servicesScope == ServicesScope.Optimized)
+                scopeCombo.SelectedIndex = 0;
+            else
+                RefillServicesList(servicesList);
         };
 
  // Filtrado local (en memoria, instantáneo): por nombre técnico o nombre para
@@ -2134,14 +2245,34 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             Padding = new Thickness(12, 8, 12, 8),
             Child = autoOptRow
         };
- // 2 filas: buscador (Auto) + lista de servicios (estira y scrollea con
- // virtualización).
+ // Aviso del alcance "Optimizados": explica cómo se ven afectados los servicios.
+        var optimizedBanner = new Border
+        {
+            Background = secondaryFill,
+            BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(10, 7, 10, 7),
+            Visibility = Visibility.Collapsed,
+            Child = new TextBlock
+            {
+                Text = I18n.T("Se detienen temporalmente al lanzar un juego y se restauran al cerrarlo. Solo se detienen los que estén corriendo; el tipo de arranque no se cambia."),
+                FontSize = 11,
+                Foreground = muted,
+                TextWrapping = TextWrapping.Wrap
+            }
+        };
+        _servicesOptimizedBanner = optimizedBanner;
+// 3 filas: buscador (Auto) + aviso del alcance Optimizados + lista de servicios
+// (estira y scrollea con virtualización).
         var grid = new Grid { RowSpacing = 8 };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.Children.Add(searchRow);
+        grid.Children.Add(optimizedBanner);
+        Grid.SetRow(optimizedBanner, 1);
         grid.Children.Add(servicesList);
-        Grid.SetRow(servicesList, 1);
+        Grid.SetRow(servicesList, 2);
  // Referencia para bloquear/desbloquear los selectores de las filas según el
  // estado del switch de optimización automática.
         _servicesAutoOptSwitch = autoOptSwitch;
@@ -2150,7 +2281,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         {
             Content = new TextBlock
             {
-                Text = I18n.T("Filtrá por nombre técnico o nombre para mostrar. El desplegable separa los servicios recomendados para gaming del resto."),
+                Text = I18n.T("Filtrá por nombre técnico o nombre para mostrar. El desplegable separa los servicios recomendados, los optimizados automáticamente y el resto."),
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,
                 MaxWidth = 280
@@ -2168,38 +2299,60 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         return tabRoot;
 
 
-        void RefillServicesList(ListView list)
+                void RefillServicesList(ListView list)
         {
-            var snapshot = _allServicesCache;
-            if (snapshot is null) return;
-            var filter = _servicesFilter.Trim();
- // Alcance primero (Recomendados/Todos) y después el texto del buscador. El
- // total del contador es el del alcance: "3 de 30 servicios" (recomendados)
- // o "3 de 412" (todos).
-            IEnumerable<SystemServiceInfo> query = snapshot;
-            if (_servicesRecommendedOnly)
-            {
-                var recommended = GameBoostService.ManagedServices;
-                query = query.Where(s => recommended.Contains(s.Name, StringComparer.OrdinalIgnoreCase));
-            }
-            if (filter.Length > 0)
-            {
-                query = query.Where(s =>
-                    s.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                    s.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase));
-            }
- // Orden estable: corriendo primero no (ruido al cambiar); alfabético por
- // nombre para mostrar y, a igualdad, por nombre técnico.
-            var items = query
-                .OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
- // Filas UI directas: Items.Add (patrón pickerList). Con ItemsSource WinUI
- // presentaba ServiceRow.ToString() (el nombre del tipo) en vez de la fila.
-            list.Items.Clear();
-            foreach (var info in items)
-                list.Items.Add(MakeSystemServiceRow(new ServiceRow(info)));
+            FillServicesList();
         }
+    }
+
+    /// <summary>
+    /// Rellena la lista de servicios según el alcance elegido (Recomendados /
+    /// Optimizados / Todos) y el texto del buscador. El aviso del alcance
+    /// Optimizados se muestra solo con ese alcance activo.
+    /// </summary>
+    private void FillServicesList()
+    {
+        var snapshot = _allServicesCache;
+        var list = _servicesListView;
+        if (snapshot is null || list is null) return;
+        // "Optimizados" solo vale con la optimización automática activa.
+        if (_servicesScope == ServicesScope.Optimized && !ServicesAutoOptimizationOn)
+            _servicesScope = ServicesScope.Recommended;
+        if (_servicesOptimizedBanner != null)
+            _servicesOptimizedBanner.Visibility = _servicesScope == ServicesScope.Optimized ? Visibility.Visible : Visibility.Collapsed;
+        var filter = _servicesFilter.Trim();
+// Alcance primero (Recomendados / Optimizados / Todos) y después el texto del
+// buscador.
+        IEnumerable<SystemServiceInfo> query = snapshot;
+        if (_servicesScope == ServicesScope.Recommended)
+        {
+            var recommended = GameBoostService.ManagedServices;
+            query = query.Where(s => recommended.Contains(s.Name, StringComparer.OrdinalIgnoreCase));
+        }
+        else if (_servicesScope == ServicesScope.Optimized)
+        {
+            var optimized = GameBoostService.BoostStopServices;
+            query = query.Where(s => optimized.Contains(s.Name, StringComparer.OrdinalIgnoreCase));
+        }
+        if (filter.Length > 0)
+        {
+            query = query.Where(s =>
+                s.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                s.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase));
+        }
+
+// Orden estable: corriendo primero no (ruido al cambiar); alfabético por
+// nombre para mostrar y, a igualdad, por nombre técnico.
+        var items = query
+            .OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+// Filas UI directas: Items.Add (patrón pickerList). Con ItemsSource WinUI
+// presentaba ServiceRow.ToString() (el nombre del tipo) en vez de la fila.
+        list.Items.Clear();
+        foreach (var info in items)
+            list.Items.Add(MakeSystemServiceRow(new ServiceRow(info)));
     }
 
  /// <summary>
@@ -2835,26 +2988,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         if (_servicesListView is null) return;
 
  // Re-pintar la lista (la primera vez estaba vacía; luego re-filtra).
-        var filter = _servicesFilter.Trim();
-        IEnumerable<SystemServiceInfo> query = _allServicesCache;
-        if (_servicesRecommendedOnly)
-        {
-            var recommended = GameBoostService.ManagedServices;
-            query = query.Where(s => recommended.Contains(s.Name, StringComparer.OrdinalIgnoreCase));
-        }
-        if (filter.Length > 0)
-        {
-            query = query.Where(s =>
-                s.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                s.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase));
-        }
-        var items = query
-            .OrderBy(s => s.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        _servicesListView.Items.Clear();
-        foreach (var info in items)
-            _servicesListView.Items.Add(MakeSystemServiceRow(new ServiceRow(info)));
+        FillServicesList();
     }
 
  /// <summary>Primer descendiente de tipo T en el árbol visual (o null).</summary>
@@ -2944,6 +3078,38 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         if (critical || fixedAuto)
         {
             namePanel.Children.Add(new FontIcon { Glyph = "\uE72E", FontSize = 10, Foreground = muted, VerticalAlignment = VerticalAlignment.Center });
+        }
+// En el alcance "Optimizados", una pastilla dice CÓMO afecta la optimización
+        // automática al servicio (parada temporal por partida, no cambio de arranque).
+        if (_servicesScope == ServicesScope.Optimized)
+        {
+            var badgeText = new TextBlock
+            {
+                Text = I18n.T("Se detiene mientras jugás"),
+                FontSize = 11,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = ThemeBrushes.Get("AccentBrush")
+            };
+            var badge = new Border
+            {
+                Padding = new Thickness(8, 2, 8, 2),
+                CornerRadius = new CornerRadius(8),
+                Background = ThemeBrushes.Get("AccentTintBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = badgeText
+            };
+            ToolTipService.SetToolTip(badge, new ToolTip
+            {
+                Content = new TextBlock
+                {
+                    Text = I18n.T("Se detiene al lanzar un juego y se restaura al cerrarlo."),
+                    FontSize = 11,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 260
+                },
+                Placement = PlacementMode.Top
+            });
+            namePanel.Children.Add(badge);
         }
         Grid.SetColumn(namePanel, 1);
         row.Children.Add(namePanel);
@@ -3065,6 +3231,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                     Foreground = Feedback.ErrorBrush,
                     TextWrapping = TextWrapping.Wrap
                 });
+            if (_servicesScope == ServicesScope.Optimized)
+                tip.Children.Add(new TextBlock
+                {
+                    Text = I18n.T("Se detiene al lanzar un juego y se restaura al cerrarlo."),
+                    FontSize = 11,
+                    Foreground = muted,
+                    TextWrapping = TextWrapping.Wrap
+                });
             return tip;
         }        ToolTipService.SetToolTip(infoButton, new ToolTip { Content = MakeTip(), Placement = PlacementMode.Top });
 
@@ -3147,6 +3321,18 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     }
 
     /// <summary>
+    /// Suma a "en ejecución" las apps empaquetadas agregadas a la biblioteca cuya
+    /// familia tenga algún proceso vivo.
+    /// </summary>
+    private void AddPackagedRunning(HashSet<string> set)
+    {
+        foreach (var (exe, _, _) in _manual)
+            if (PackagedApps.FamilyFromEntry(exe) is { } family
+                && PackagedApps.FindPidsForFamily(family).Count > 0)
+                set.Add(exe);
+    }
+
+    /// <summary>
     /// Refleja el snapshot de juegos en ejecución (eventos WMI) en el botón Iniciar
     /// de cada card (muestra "En ejecución" y se deshabilita) y en el contador del
     /// encabezado. El evento llega de un hilo de fondo: se marshaliza al dispatcher
@@ -3164,6 +3350,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 _runningExes = new HashSet<string>(
                     _processService.RunningGameExes.Concat(_processService.RunningRuleExes),
                     StringComparer.OrdinalIgnoreCase);
+                AddPackagedRunning(_runningExes);
                 foreach (var (exe, btn, canLaunch) in _gameLaunchButtons)
                 {
                     if (_runningExes.Contains(exe))
@@ -3199,6 +3386,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                     if (_runningExes.Contains(status.Exe)) _deviceLaunching.Remove(status.Exe);
                     UpdateDeviceStatus(status);
                 }
+                CheckDockGameClosed();
                 UpdateDockGlow();
                 if (_cards3D) RequestCartridgeDockUpdate();
                 if (_counterStatusVisible)
@@ -3479,6 +3667,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 _processService.RunningGameExes.Concat(_processService.RunningRuleExes)
                     .Where(e => knownExes.Contains(e)),
                 StringComparer.OrdinalIgnoreCase);
+            AddPackagedRunning(_runningExes);
 
             // Garantizar un mínimo de tiempo visible del skeleton (como en SistemaPage)
             // para que el efecto de carga se aprecie aunque el escaneo sea veloz.
@@ -3705,6 +3894,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         {
             StopSkeletonPulse();
             _skeletonActive = false;
+            DetachSkeletonShimmer();
             if (_skeletonSection != null)
                 LibraryPanel.Children.Remove(_skeletonSection);
             _skeletonSection = null;
@@ -3768,6 +3958,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         {
             // Re-mostrar skeletons ya construidos dentro de una sección completa:
             // la cabecera reserva el mismo alto que la sección real.
+            DetachSkeletonShimmer();
             if (_skeletonSection != null)
                 LibraryPanel.Children.Remove(_skeletonSection);
             _skeletonSection = BuildSkeletonSection();
@@ -3793,6 +3984,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     {
         if (_skeletonPanel == null) return;
         perRow = Math.Max(1, perRow);
+        // Las cards se mueven de fila: hay que soltar los envoltorios del barrido
+        // antes de reparentarlas y volver a engancharlos después.
+        DetachSkeletonShimmer();
         _skeletonGridCols = perRow;
         foreach (var child in _skeletonPanel.Children)
             if (child is Panel oldRow)
@@ -3815,6 +4009,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             }
             _skeletonPanel.Children.Add(row);
         }
+        if (_skeletonActive) AttachSkeletonShimmer();
     }
 
     private void HideSkeleton()
@@ -3844,47 +4039,15 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     }
 
     /// <summary>
-    /// Anima las cards del skeleton con un pulso de opacidad suave: 1.0 → 0.58
-    /// en 1150 ms con auto-reverse infinito. Menos contraste y más lento que el
-    /// 1.0 → 0.35 anterior, que parpadeaba y se sentía como un error de carga.
+    /// Barrido de luz sobre la sección fantasma (el mismo efecto del esqueleto de la
+    /// Workshop): una banda clara cruza la sección en bucle.
     /// </summary>
     private void StartSkeletonPulse()
     {
         try
         {
-            // Evita duplicar storyboards si el skeleton se re-mostró sin recrear
-            // los bloques. Stop también devuelve las opacidades a su base.
             StopSkeletonPulse();
-
-            foreach (var (_, _, blocks) in _skeletonCards)
-                foreach (var block in blocks)
-                    AddPulse(block, 0.58);
-
-            // La cabecera acompaña el pulso de las cards, pero un poco más tenue:
-            // se lee como contexto y no compite con los placeholders.
-            if (_skeletonHeader != null)
-                AddPulse(_skeletonHeader, 0.66);
-
-            void AddPulse(FrameworkElement block, double to)
-            {
-                var sb = new Storyboard
-                {
-                    RepeatBehavior = RepeatBehavior.Forever,
-                    AutoReverse = true
-                };
-                var anim = new DoubleAnimation
-                {
-                    From = 1.0,
-                    To = to,
-                    Duration = new Duration(TimeSpan.FromMilliseconds(1150)),
-                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-                };
-                Storyboard.SetTarget(anim, block);
-                Storyboard.SetTargetProperty(anim, "Opacity");
-                sb.Children.Add(anim);
-                _skeletonStoryboards.Add(sb);
-                sb.Begin();
-            }
+            AttachSkeletonShimmer();
         }
         catch (Exception ex)
         {
@@ -3892,8 +4055,26 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         }
     }
 
+    private void AttachSkeletonShimmer()
+    {
+        if (_skeletonShimmers.Count > 0) return;
+        // Barrido recortado dentro de cada card placeholder, no sobre toda la sección.
+        foreach (var (card, _, _) in _skeletonCards)
+            if (WHPO_UI.Controls.SkeletonShimmer.Attach(card) is { } handle)
+                _skeletonShimmers.Add(handle);
+    }
+
+    private void DetachSkeletonShimmer()
+    {
+        if (_skeletonShimmers.Count == 0) return;
+        foreach (var handle in _skeletonShimmers)
+            WHPO_UI.Controls.SkeletonShimmer.Detach(handle);
+        _skeletonShimmers.Clear();
+    }
+
     private void StopSkeletonPulse()
     {
+        DetachSkeletonShimmer();
         foreach (var sb in _skeletonStoryboards)
         {
             try { sb.Stop(); } catch { }
@@ -4373,6 +4554,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     {
         public string Label => string.IsNullOrWhiteSpace(Title) ? Name : $"{Name} — {Title}";
         public bool HasWindow => !string.IsNullOrWhiteSpace(Title);
+        public bool IsPackaged => PackagedApps.IsEntry(Exe);
     }
 
     private async void AddProcessButton_Click(object sender, RoutedEventArgs e)
@@ -4445,12 +4627,13 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             if (list.SelectedItem is not ListViewItem { Tag: ActiveProcessOption selected }) return;
 
             _processService.AddProcessExe(selected.Exe, selected.Name, selected.InstallPath);
-            if (GameLauncher.IsDarkAndDarker(selected.InstallPath, selected.Exe))
+            if (!selected.IsPackaged && GameLauncher.IsDarkAndDarker(selected.InstallPath, selected.Exe))
                 _processService.SetManualGameLauncher(selected.Exe, "Blacksmith");
 
             await RefreshAsync();
 
-            StatusText.Text = I18n.T("Se agregó «{0}» a la biblioteca.", selected.Exe);
+            StatusText.Text = I18n.T("Se agregó «{0}» a la biblioteca.",
+                selected.IsPackaged ? selected.Name : selected.Exe);
             StatusText.Foreground = Feedback.SuccessBrush;
             StatusText.Visibility = Visibility.Visible;
         }
@@ -4476,7 +4659,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             Height = 28,
             VerticalAlignment = VerticalAlignment.Center
         };
-        EnsureProcessIcon(option.Name, icon);
+        EnsureProcessIcon(option.IsPackaged ? option.Exe : option.Name, icon);
 
         var name = new TextBlock
         {
@@ -4558,6 +4741,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     {
         var result = new List<ActiveProcessOption>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenPackages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? self = null;
         try { self = Environment.ProcessPath; } catch { }
 
@@ -4565,6 +4749,31 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         {
             using (process)
             {
+                // App empaquetada (Store, Fotos...): una opción por app con su nombre
+                // visible, en lugar de sus procesos hospedados (backgroundTaskHost,
+                // RuntimeBroker) o su exe interno. Los paquetes del shell (Inicio,
+                // experiencia del shell) no se ofrecen: siguen por nombre de proceso.
+                if (PackagedApps.TryGetFamily(process.Id, out var family) && !PackagedApps.IsSystemFamily(family))
+                {
+                    string pkgTitle = string.Empty;
+                    try { pkgTitle = process.MainWindowTitle ?? string.Empty; } catch { }
+                    string pkgEntry = PackagedApps.EntryForFamily(family);
+                    if (seenPackages.Add(family))
+                    {
+                        string display = PackagedApps.GetDisplayName(family);
+                        if (string.IsNullOrWhiteSpace(display)) display = family;
+                        result.Add(new ActiveProcessOption(pkgEntry, display, null, pkgTitle));
+                    }
+                    else if (!string.IsNullOrWhiteSpace(pkgTitle))
+                    {
+                        // Otra ventana/proceso de la misma app: conservar un título visible.
+                        int idx = result.FindIndex(o => o.IsPackaged
+                            && string.Equals(o.Exe, pkgEntry, StringComparison.OrdinalIgnoreCase));
+                        if (idx >= 0 && string.IsNullOrWhiteSpace(result[idx].Title))
+                            result[idx] = result[idx] with { Title = pkgTitle };
+                    }
+                    continue;
+                }
                 string? path = null;
                 try { path = process.MainModule?.FileName; } catch { }
                 if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) continue;
@@ -4890,6 +5099,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             if (c != null && !_runningExes.Contains(c.Exe))
             {
                 _connectedCartridge = null;
+                _connectedGameWasSeen = false;
                 _dockMessage = null;
                 _dockLaunchFailed = false;
             }
@@ -5241,18 +5451,24 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         if (_cards3D) return BuildGameCard3D(game, exe, name, installPath, isManual);
 
         bool fav = _processService.IsFavorite(exe);
-        string? exePath = GameLauncher.FindExePath(installPath ?? "", exe);
+        // App empaquetada (MSIX/UWP) agregada desde «Agregar proceso»: no tiene exe
+        // en disco; su ícono es el logo del paquete y se abre por shell:AppsFolder.
+        string? pkgFamily = PackagedApps.FamilyFromEntry(exe);
+        bool packaged = pkgFamily != null;
+        string? exePath = packaged ? null : GameLauncher.FindExePath(installPath ?? "", exe);
         // Si el registro/launcher no entregó una ruta válida, resolver el exe desde
         // la carpeta completa. Esto es especialmente importante para Battle.net:
         // Hearthstone suele llegar con un nombre de exe vacío o con una ruta distinta
         // a la carpeta real, aunque Hearthstone.exe exista en el disco.
-        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+        if (!packaged && (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)))
             exePath = GameExeResolver.FindMainExePath(installPath ?? "");
         // El ícono de la card sale del exe REAL del juego, no del lanzador: stub de
         // anti-cheat (start_protected_game.exe, vconsole2.exe) o bootstrap firmado por
         // EAC (Bodycam.exe) o root de Unreal con su *-Shipping.exe al lado. El exe de
         // lanzamiento NO se toca: los juegos con anti-cheat arrancan por el stub.
-        string? iconPath = GameExeResolver.ResolveIconExePath(exePath, installPath);
+        string? iconPath = packaged
+            ? PackagedApps.GetLogoPath(pkgFamily ?? "")
+            : GameExeResolver.ResolveIconExePath(exePath, installPath);
 
         // ===== Banner e ícono (imagen principal del juego) =====
         // Cadena de visualización: banner remoto → ícono local del exe/.ico →
@@ -5342,8 +5558,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         string? defenderFolder = !string.IsNullOrEmpty(installPath) ? installPath
             : (!string.IsNullOrEmpty(exePath) ? Path.GetDirectoryName(exePath) : null);
         // Ejecutable para el CFG: el exe REAL del juego (el mismo que se usa para
-        // el ícono, saltando stubs de anti-cheat), o el exe detectado.
-        string? cfgExe = !string.IsNullOrEmpty(iconPath) ? Path.GetFileName(iconPath) : exe;
+        // el ícono, saltando stubs de anti-cheat), o el exe detectado. Una app
+        // empaquetada no tiene exe propio: CFG queda deshabilitado.
+        string? cfgExe = packaged ? null
+            : (!string.IsNullOrEmpty(iconPath) ? Path.GetFileName(iconPath) : exe);
         gearBtn.Click += (s, e) => ShowRuleMenu(gearBtn, exe, name, isManual, defenderFolder?.TrimEnd('\\'), cfgExe);
 
         // ===== Título sobre el banner =====
@@ -5451,7 +5669,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             : null;
         string launchFile;
         string launchArgs;
-        if (steamLaunch)
+        if (packaged)
+        {
+            // App empaquetada: se activa por su AUMID vía shell:AppsFolder, igual que
+            // el acceso directo del menú Inicio.
+            launchFile = PackagedApps.GetLaunchTarget(pkgFamily ?? "") ?? "";
+            launchArgs = "";
+        }
+        else if (steamLaunch)
         {
             launchFile = $"steam://rungameid/{game!.AppId}";
             launchArgs = "";
@@ -5712,7 +5937,15 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         ToolTipService.SetToolTip(card, I18n.T("Doble clic para ver el cartucho 3D"));
 
         _cards.Add((card, banner));
-        if (!string.IsNullOrEmpty(game?.BannerUrl))
+        if (packaged)
+        {
+            if (!string.IsNullOrEmpty(iconPath) && File.Exists(iconPath))
+            {
+                var logoImage = new BitmapImage(new Uri(iconPath)) { DecodePixelWidth = 72 };
+                ShowExeIconImage(mediaImage, fallbackIcon, logoImage);
+            }
+        }
+        else if (!string.IsNullOrEmpty(game?.BannerUrl))
             _ = LoadBannerAsync(banner, mediaImage, fallbackIcon, game!.AppId, game.BannerUrl, iconPath);
         else if (game?.Launcher == "Epic" && !string.IsNullOrEmpty(game.AppId) && !string.IsNullOrEmpty(game.ArtNamespace))
             _ = LoadEpicBannerAsync(banner, mediaImage, fallbackIcon, game.ArtNamespace, game.AppId, iconPath);
@@ -5801,13 +6034,21 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         string cacheKey = (installPath ?? "") + "|" + exe;
         if (!_exeCache.TryGetValue(cacheKey, out var cached))
         {
-            string? exePath = GameLauncher.FindExePath(installPath ?? "", exe);
-            if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
-                exePath = GameExeResolver.FindMainExePath(installPath ?? "");
-            // Ícono: resolvedor general (stub de anti-cheat, bootstrap firmado por EAC
-            // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
-            string? iconPath = GameExeResolver.ResolveIconExePath(exePath, installPath);
-            cached = (exePath, iconPath);
+            // App empaquetada: sin exe en disco; el arte sale del logo del paquete.
+            if (PackagedApps.FamilyFromEntry(exe) is { } pkgFamily)
+            {
+                cached = (null, PackagedApps.GetLogoPath(pkgFamily));
+            }
+            else
+            {
+                string? exePath = GameLauncher.FindExePath(installPath ?? "", exe);
+                if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+                    exePath = GameExeResolver.FindMainExePath(installPath ?? "");
+                // Ícono: resolvedor general (stub de anti-cheat, bootstrap firmado por EAC
+                // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
+                string? iconPath = GameExeResolver.ResolveIconExePath(exePath, installPath);
+                cached = (exePath, iconPath);
+            }
             _exeCache[cacheKey] = cached;
         }
         string? exePath2 = cached.ExePath;
@@ -5840,7 +6081,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // porque la ficha del dispositivo arma su propia botonera con el engranaje.
         string? defenderFolder = !string.IsNullOrEmpty(installPath) ? installPath
             : (!string.IsNullOrEmpty(exePath2) ? Path.GetDirectoryName(exePath2) : null);
-        string? cfgExe = !string.IsNullOrEmpty(iconPath2) ? Path.GetFileName(iconPath2) : exe;
+        string? cfgExe = PackagedApps.IsEntry(exe)
+            ? null
+            : (!string.IsNullOrEmpty(iconPath2) ? Path.GetFileName(iconPath2) : exe);
 
         // Presentación de los dispositivos: consola a la izquierda y, a la derecha,
         // nombre, tipo y botón Iniciar. La consola no es un cartucho: se presenta
@@ -6262,6 +6505,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 ?? (string.IsNullOrWhiteSpace(exePath) ? null : Path.GetFileName(exePath)));
             if (custom != null) return custom;
 
+            // App empaquetada: su única imagen es el logo del paquete (exePath es el PNG).
+            if (PackagedApps.IsEntry(exe ?? "") && !string.IsNullOrWhiteSpace(exePath)
+                && File.Exists(exePath) && IsValidImageFile(exePath))
+                return exePath;
+
             if (game != null && !string.IsNullOrEmpty(game.AppId))
             {
                 if (!string.IsNullOrEmpty(game.BannerUrl))
@@ -6463,6 +6711,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 ?? (string.IsNullOrWhiteSpace(exePath) ? null : Path.GetFileName(exePath)));
             if (custom != null) return custom;
 
+            // App empaquetada: su única imagen es el logo del paquete (exePath es el PNG).
+            if (PackagedApps.IsEntry(exe ?? "") && !string.IsNullOrWhiteSpace(exePath)
+                && File.Exists(exePath) && IsValidImageFile(exePath))
+                return exePath;
+
             if (game != null)
             {
                 if (!string.IsNullOrEmpty(game.BannerUrl) && !string.IsNullOrEmpty(game.AppId))
@@ -6526,6 +6779,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
 
     private ActiveCartridgeDrag? _activeDrag;
     private ActiveCartridgeDrag? _connectedCartridge;
+    // El juego del cartucho montado llegó a verse en pantalla: recién a partir de ahí
+    // su cierre desconecta el cartucho solo (ver CheckDockGameClosed). Evita que un
+    // lanzamiento que todavía no apareció se retire antes de tiempo.
+    private bool _connectedGameWasSeen;
     private ActiveCartridgeDrag? _flightDrag;
     private Storyboard? _cartridgeStoryboard;
     private bool _cartridgeFlight;
@@ -6607,13 +6864,20 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         string cacheKey = (installPath ?? "") + "|" + exe;
         if (!_exeCache.TryGetValue(cacheKey, out var cached))
         {
-            string? ep = GameLauncher.FindExePath(installPath ?? "", exe);
-            if (string.IsNullOrWhiteSpace(ep) || !File.Exists(ep))
-                ep = GameExeResolver.FindMainExePath(installPath ?? "");
-            // Ícono: mismo resolver general que la bandeja (stub, firma de anti-cheat
-            // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
-            string? ip = GameExeResolver.ResolveIconExePath(ep, installPath);
-            cached = (ep, ip);
+            if (PackagedApps.FamilyFromEntry(exe) is { } pkgFamily)
+            {
+                cached = (null, PackagedApps.GetLogoPath(pkgFamily));
+            }
+            else
+            {
+                string? ep = GameLauncher.FindExePath(installPath ?? "", exe);
+                if (string.IsNullOrWhiteSpace(ep) || !File.Exists(ep))
+                    ep = GameExeResolver.FindMainExePath(installPath ?? "");
+                // Ícono: mismo resolver general que la bandeja (stub, firma de anti-cheat
+                // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
+                string? ip = GameExeResolver.ResolveIconExePath(ep, installPath);
+                cached = (ep, ip);
+            }
             _exeCache[cacheKey] = cached;
         }
         string? exePath = cached.ExePath;
@@ -6641,7 +6905,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
 
         string launchFile;
         string launchArgs = "";
-        if (steamLaunch)
+        if (PackagedApps.FamilyFromEntry(exe) is { } pkgLaunchFamily)
+        {
+            launchFile = PackagedApps.GetLaunchTarget(pkgLaunchFamily) ?? "";
+        }
+        else if (steamLaunch)
         {
             launchFile = $"steam://rungameid/{game!.AppId}";
         }
@@ -6843,12 +7111,13 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
 
         var proxyVisual = CartridgeTile.CreateVisual(
             name, string.IsNullOrWhiteSpace(game?.Launcher) ? "Manual" : game.Launcher, proxyImg, kind);
-        // El proxy arrastrable tampoco proyecta sombra (coherente con la grilla).
         var proxyHost = new Border
         {
             CornerRadius = new CornerRadius(10),
             Child = proxyVisual
         };
+        // Sombra del cartucho mientras se arrastra: la misma silueta que la del asiento.
+        var proxyShadow = BuildCartridgeShadow(cardW, cardH, kind);
         var proxyRoot = new Grid
         {
             Width = cardW,
@@ -6857,6 +7126,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             IsHitTestVisible = false,
             Children =
             {
+                proxyShadow,
                 proxyHost,
                 hintBadge
             }
@@ -7028,6 +7298,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                                     _cartridgeFlight = false;
                                     _cartridgeStoryboard = null;
                                     _connectedCartridge = d;
+                                    _connectedGameWasSeen = IsDockGamePlaying(d.Exe);
                                     _dockLaunchFailed = false;
                                     _dockMessage = null;
                                     _dockLaunching = !_runningExes.Contains(d.Exe);
@@ -7171,12 +7442,15 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // Desconectar en el estado SIN reconstruir el dock: el asiento sigue vivo
         // (oculto) para conducir el gesto hasta que se suelte el puntero.
         _connectedCartridge = null;
+        _connectedGameWasSeen = false;
         // El cartucho salió: el reborde del footer se apaga y el refresco deja de correr.
         UpdateDockGlow();
         StopDockGlowTimer();
         _dockMessage = null;
         _dockLaunchFailed = false;
         seat.Opacity = 0;
+        // La sombra del asiento sale con el cartucho: el arrastre lleva la suya.
+        if (_dockCartridgeShadow != null) _dockCartridgeShadow.Visibility = Visibility.Collapsed;
 
         StartCartridgeDrag(entry.Card, source.Visual, c.Artwork, c.Game, c.Exe, c.Name,
             c.InstallPath, c.IsManual, grab.X, grab.Y, pointInRoot,
@@ -7265,6 +7539,39 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     }
 
     /// <summary>
+    /// Sombra de un cartucho 3D: la silueta del cartucho (con sus muescas) dibujada
+    /// varias veces, algo más grande y corrida hacia abajo, cada capa más tenue para
+    /// simular el difuminado. Mismo criterio que la sombra del chasis: silueta corrida
+    /// hacia abajo, sin blur. La usan el asiento del footer y el proxy del arrastre.
+    /// </summary>
+    private static Canvas BuildCartridgeShadow(double w, double h, DeviceKind kind = DeviceKind.Cartridge)
+    {
+        var layer = new Canvas
+        {
+            Width = w,
+            Height = h,
+            IsHitTestVisible = false
+        };
+        // (escala, corrimiento hacia abajo, opacidad): capas finas para que el borde se lea suave.
+        foreach (var (spread, dy, alpha) in new[] { (1.012, 0.5, 0x14), (1.02, 1.5, 0x11), (1.028, 2.5, 0x0E), (1.036, 3.5, 0x0B), (1.044, 5.0, 0x08) })
+        {
+            double sw = w * spread;
+            double sh = h * spread;
+            var points = CartridgeTile.BuildSilhouettePoints(sw, sh,
+                -(sw - w) / 2,
+                -(sh - h) / 2 + dy,
+                kind);
+            layer.Children.Add(new Polygon
+            {
+                Points = points,
+                Fill = new SolidColorBrush(Windows.UI.Color.FromArgb((byte)alpha, 0, 0, 0)),
+                IsHitTestVisible = false
+            });
+        }
+        return layer;
+    }
+
+    /// <summary>
     /// Zona de agarre del cartucho montado: una capa transparente que cubre toda la
     /// silueta visible (la torre que asoma sobre el chasis + la boca del pozo) para que
     /// el cartucho se pueda tomar desde cualquier punto, no solo desde la franja baja.
@@ -7286,7 +7593,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             VerticalAlignment = VerticalAlignment.Top,
             Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0))
         };
-        ToolTipService.SetToolTip(zone, I18n.T("Retirar cartucho"));
 
         // Estado del gesto limpio ANTES de soltar la captura: ReleasePointerCapture
         // dispara PointerCaptureLost en el acto.
@@ -7934,6 +8240,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         timer.Tick += (_, _) =>
         {
             if (!_cards3D || _connectedCartridge == null) { StopDockGlowTimer(); return; }
+            CheckDockGameClosed();
             UpdateDockGlow();
         };
         timer.Start();
@@ -7946,6 +8253,50 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         _dockGlowTimer = null;
         if (timer == null) return;
         try { timer.Stop(); } catch { }
+    }
+
+    /// <summary>
+    /// Desconecta solo el cartucho montado cuando su juego ya no está en pantalla
+    /// (ver IsDockGamePlaying): el proceso terminó o el cliente quedó sin ventana más
+    /// allá de la gracia. Solo actúa si el juego llegó a verse en pantalla, así un
+    /// lanzamiento que todavía no apareció no se retira antes de tiempo. No corre
+    /// mientras hay un arrastre o un vuelo en curso. Debe correr en el hilo de UI.
+    /// </summary>
+    private void CheckDockGameClosed()
+    {
+        if (!_cards3D) return;
+        var c = _connectedCartridge;
+        if (c == null || _dockLaunching || _cartridgeFlight || _activeDrag != null) return;
+        if (IsDockGamePlaying(c.Exe))
+        {
+            _connectedGameWasSeen = true;
+            return;
+        }
+        if (!_connectedGameWasSeen) return;
+        DisconnectDockCartridge();
+    }
+
+    /// <summary>
+    /// Suelta el cartucho montado sin gesto del usuario y rearma el dock con la ranura
+    /// vacía: es el mismo estado que deja el retiro por arrastre, sin finalizar procesos
+    /// (el juego ya no está en pantalla).
+    /// </summary>
+    private void DisconnectDockCartridge()
+    {
+        var c = _connectedCartridge;
+        if (c == null) return;
+        _connectedCartridge = null;
+        _connectedGameWasSeen = false;
+        _dockMessage = null;
+        _dockLaunchFailed = false;
+        _dockHover = false;
+        StopDockGlowTimer();
+        _loggingService.LogInfo($"Dock: cartucho de {c.Exe} desconectado (juego cerrado).");
+        // Rebuild directo (no RequestCartridgeDockUpdate): el pedido coalescado se
+        // saltea si la card ya vive en el dock y acá el dock TIENE que cambiar.
+        UpdateCartridgeDock();
+        UpdateDockGlow();
+        EnsureDockGlowTimer();
     }
 
     /// <summary>
@@ -8032,6 +8383,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // el árbol, así que se sueltan antes de armar los nuevos. El hover arranca apagado
         // porque la zona de agarre nueva todavía no recibió al puntero.
         _dockGlowInner = null;
+        _dockCartridgeShadow = null;
         _dockHover = false;
 
         // Indicador LED (verde con un cartucho puesto o jugando, negro apagado en espera).
@@ -8143,15 +8495,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             // Sin cavidad oscura detrás del cartucho: la hendidura es un hueco de la
             // silueta y se deja ver el mismo fondo que con la ranura vacía. El relleno
             // casi negro que había acá se leía como una sombra generada al conectar.
-            // Sentado en la ranura: sin sombra propia (la sombra cálida del puerto ya la
-            // dibuja el labio frontal). El asiento no lleva ThemeShadow.
+            // Sentado en la ranura: sin ThemeShadow (en el plástico se ve como un marco);
+            // la sombra es la silueta dibujada detrás (ver BuildDockCartridgeShadow).
             seat.DragStarted += (p, g) => BeginDockCartridgePull(seat, p, g);
             seat.DragMoved += MoveCartridgeDrag;
             seat.DragCompleted += EndCartridgeDrag;
             // Sin InspectRequested: el asiento montado no abre el popup de reglas. Un
             // clic sobre el cartucho conectado no hace nada y el gesto que queda es el
             // arrastre hacia afuera.
-            ToolTipService.SetToolTip(seat, I18n.T("Retirar cartucho"));
             // Reborde de la pieza montada: UN solo filo, encima del cartucho, así el contorno
             // se lee también donde el labio tapa la base. (Antes había además un halo de 6 px
             // alrededor: se veían dos bordes.)
@@ -8171,6 +8522,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             // veía como una card gigante tapando la biblioteca cuando se conectaba un juego.
             Canvas.SetLeft(seat, DockCardLeft);
             Canvas.SetTop(seat, DockSeatedTop);
+            // Sombra de contacto del cartucho montado (el chasis ya trae la suya):
+            // se agrega antes del asiento para quedar detrás de la pieza.
+            var shadowLayer = BuildCartridgeShadow(DockCardWidth, DockCardHeight);
+            _dockCartridgeShadow = shadowLayer;
+            Canvas.SetLeft(shadowLayer, DockCardLeft);
+            Canvas.SetTop(shadowLayer, DockSeatedTop);
+            _dockCartridgeBay.Children.Clear();
+            _dockCartridgeBay.Children.Add(shadowLayer);
             _dockCartridgeBay.Children.Add(seat);
             _dockCartridgeBay.Children.Add(_dockGlowInner);
             UpdateDockGlow();
@@ -8605,20 +8964,29 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         string cacheKey = (installPath ?? "") + "|" + exe;
         if (!_exeCache.TryGetValue(cacheKey, out var cached))
         {
-            string? ep = GameLauncher.FindExePath(installPath ?? "", exe);
-            if (string.IsNullOrWhiteSpace(ep) || !File.Exists(ep))
-                ep = GameExeResolver.FindMainExePath(installPath ?? "");
-            // Ícono: mismo resolver general que la bandeja (stub, firma de anti-cheat
-            // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
-            string? ip = GameExeResolver.ResolveIconExePath(ep, installPath);
-            cached = (ep, ip);
+            if (PackagedApps.FamilyFromEntry(exe) is { } pkgFamily)
+            {
+                cached = (null, PackagedApps.GetLogoPath(pkgFamily));
+            }
+            else
+            {
+                string? ep = GameLauncher.FindExePath(installPath ?? "", exe);
+                if (string.IsNullOrWhiteSpace(ep) || !File.Exists(ep))
+                    ep = GameExeResolver.FindMainExePath(installPath ?? "");
+                // Ícono: mismo resolver general que la bandeja (stub, firma de anti-cheat
+                // o lanzador Unreal → binario real). El exe de lanzamiento no se toca.
+                string? ip = GameExeResolver.ResolveIconExePath(ep, installPath);
+                cached = (ep, ip);
+            }
             _exeCache[cacheKey] = cached;
         }
         string? exePath = cached.ExePath;
         string? iconPath = cached.IconPath;
-        string? defenderFolder = !string.IsNullOrEmpty(installPath) ? installPath
-            : (!string.IsNullOrEmpty(exePath) ? Path.GetDirectoryName(exePath) : null);
-        string? cfgExe = !string.IsNullOrEmpty(iconPath) ? Path.GetFileName(iconPath) : exe;
+        bool detailPackaged = PackagedApps.IsEntry(exe);
+        string? defenderFolder = !detailPackaged && !string.IsNullOrEmpty(installPath) ? installPath
+            : (!detailPackaged && !string.IsNullOrEmpty(exePath) ? Path.GetDirectoryName(exePath) : null);
+        string? cfgExe = detailPackaged ? null
+            : (!string.IsNullOrEmpty(iconPath) ? Path.GetFileName(iconPath) : exe);
 
         string launcherDetalle = string.IsNullOrWhiteSpace(game?.Launcher) ? "Manual" : game!.Launcher!;
         string code = CartridgeModel.Code(launcherDetalle, game?.AppId, name);
@@ -9512,7 +9880,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 Text = title,
                 FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = DetailBrush("PrimaryTextBrush"),
+                Foreground = ThemeBrushes.Get("PrimaryTextBrush"),
                 VerticalAlignment = VerticalAlignment.Center
             };
             // Título e info juntos a la izquierda; el estado debajo. El switch
@@ -9525,7 +9893,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 Children = { titleText, info }
             };
             description.FontSize = 11.5;
-            description.Foreground = DetailBrush("SecondaryTextBrush");
+            description.Foreground = ThemeBrushes.Get("SecondaryTextBrush");
             var texts = new StackPanel
             {
                 Spacing = 1,
@@ -9543,12 +9911,10 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             grid.Children.Add(toggle);
             return new Border
             {
-                // Fila sobre el velo oscuro del panel: fondo translúcido claro fijo
-                // (no el chip del tema, que en apariencia blanca quedaba blanco con
-                // el texto claro encima y no se leía).
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(35, 255, 255, 255)),
-                BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(60, 255, 255, 255)),
-                BorderThickness = new Thickness(1),
+                // Misma superficie de card del tema (respeta la apariencia elegida
+                // y el desenfoque de paneles), sin reborde.
+                Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
+                BorderThickness = new Thickness(0),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10, 7, 8, 7),
                 Child = grid

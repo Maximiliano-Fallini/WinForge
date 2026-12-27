@@ -132,6 +132,17 @@ internal static class AppBridge
     }
 
     // =====================================================================
+    // Logs de desarrollo (los escribe la app solo con el switch activo)
+    // =====================================================================
+
+    public static void LogInfo(string message) => GetService<ILoggingService>()?.LogInfo(message);
+
+    public static void LogWarning(string message) => GetService<ILoggingService>()?.LogWarning(message);
+
+    public static void LogError(string message, Exception? exception = null)
+        => GetService<ILoggingService>()?.LogError(message, exception);
+
+    // =====================================================================
     // Idioma y tema (como cualquier página de la app)
     // =====================================================================
 

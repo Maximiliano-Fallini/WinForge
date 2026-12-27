@@ -246,12 +246,15 @@ internal sealed class TecladoPage : Page
             }
             if (_keyboardService.Apply(ignore.Value, delay.Value, rate.Value, _saveSwitch.IsOn, out string error))
             {
+                _loggingService?.LogInfo(
+                    $"Teclado: configuración aplicada (filtro {ignore.Value} ms, repetición {delay.Value}/{rate.Value} ms, guardar={_saveSwitch.IsOn}).");
                 FeedbackSuccess(_saveSwitch.IsOn
                     ? "Aplicado en vivo y guardado en el registro."
                     : "Aplicado en vivo (sin guardar en el registro).");
             }
             else
             {
+                _loggingService?.LogWarning($"Teclado: no se pudo aplicar la configuración: {error}");
                 FeedbackError(Bridge.T("No se pudo aplicar: {0}", error));
             }
         }

@@ -19,6 +19,13 @@ namespace WHPO.Core.Services;
 /// </summary>
 public sealed class KeyboardService : IKeyboardService
 {
+    private readonly ILoggingService _loggingService;
+
+    public KeyboardService(ILoggingService loggingService)
+    {
+        _loggingService = loggingService;
+    }
+
     private const string KeyPath = @"Control Panel\Accessibility\Keyboard Response";
 
     // FKF_* (FilterKeys, winuser.h)
@@ -60,10 +67,14 @@ public sealed class KeyboardService : IKeyboardService
         public uint iBounceMSec; // BounceTime
     }
 
-    private static RegistryKey? BaseKey()
+    private RegistryKey? BaseKey()
     {
         try { return RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64); }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            _loggingService.LogWarning($"Teclado: no se pudo abrir HKCU: {ex.Message}");
+            return null;
+        }
     }
 
     public KeyboardSettings GetSettings()
@@ -82,9 +93,10 @@ public sealed class KeyboardService : IKeyboardService
                 flags = ReadInt(key, "Flags", 0);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Sin valores en el registro: se devuelven los por defecto.
+            // Sin valores legibles en el registro: se devuelven los por defecto.
+            _loggingService.LogWarning($"Teclado: no se pudo leer la configuración del registro: {ex.Message}");
         }
         return new KeyboardSettings(ignore, delay, rate, bounce, flags);
     }
@@ -101,8 +113,9 @@ public sealed class KeyboardService : IKeyboardService
                 return false;
             return (fk.dwFlags & FKF_FilterKeysOn) != 0;
         }
-        catch
+        catch (Exception ex)
         {
+            _loggingService.LogWarning($"Teclado: no se pudo consultar el estado en vivo de Filter Keys: {ex.Message}");
             return false;
         }
     }
@@ -166,11 +179,12 @@ public sealed class KeyboardService : IKeyboardService
         catch (Exception ex)
         {
             error = ex.Message;
+            _loggingService.LogWarning($"Teclado: no se pudieron restaurar los valores por defecto: {ex.Message}");
             return false;
         }
     }
 
-    private static void WriteValues(int ignore, int delay, int rate, int bounce, uint flags)
+    private void WriteValues(int ignore, int delay, int rate, int bounce, uint flags)
     {
         using var baseKey = BaseKey() ?? throw new InvalidOperationException("No se pudo abrir HKCU.");
         using var key = baseKey.CreateSubKey(KeyPath, writable: true)

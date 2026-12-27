@@ -255,9 +255,15 @@ internal sealed class TemporizadorPage : Page
         bool enable = _globalToggle.IsOn;
         CommandResult result;
         try { result = await _memoryService.SetGlobalTimerResolutionRequestEnabledAsync(enable); }
-        catch (Exception ex) { FeedbackError(ex.Message); return; }
+        catch (Exception ex)
+        {
+            _loggingService?.LogWarning($"Temporizador: error cambiando GlobalTimerResolutionRequests: {ex.Message}");
+            FeedbackError(ex.Message);
+            return;
+        }
         if (!result.Success)
         {
+            _loggingService?.LogWarning($"Temporizador: no se pudo cambiar GlobalTimerResolutionRequests: {result.Output}");
             _suppressToggle = true;
             _globalToggle.IsOn = !enable;
             _suppressToggle = false;

@@ -86,7 +86,7 @@ public sealed partial class GuiaPage : Page
             new[]
             {
                 "Abrí Workshop y buscá el nombre o la función que necesitás.",
-                "Instalá el componente desde su tarjeta. Los componentes integrados pueden requerir reiniciar WinForge para aparecer."
+                "Instalá el componente desde su tarjeta: la pestaña aparece en el menú al terminar la instalación."
             },
             new[] { new GuideLink("Abrir Workshop", "workshop"), new GuideLink("Abrir Configuración", "configuracion") },
             "instalar activar componente pestaña workshop",
@@ -97,12 +97,13 @@ public sealed partial class GuiaPage : Page
             null,
             new[]
             {
-                "Abrí Sistema para ver CPU, memoria y GPU en una vista general.",
+                "Abrí Sistema para ver CPU, memoria, GPU, discos y temperaturas en una vista general.",
                 "Para temperaturas, frecuencias y voltajes disponibles, buscá Monitor de sensores en Workshop.",
-                "La disponibilidad de cada lectura depende del hardware y de los sensores que exponga el equipo."
+                "La disponibilidad de cada lectura depende del hardware y de los sensores que exponga el equipo.",
+                "La temperatura, el reloj y la potencia del CPU necesitan el driver PawnIO; se instala desde Configuración → Drivers."
             },
             new[] { new GuideLink("Abrir Sistema", "sistema"), new GuideLink("Buscar componentes", "workshop") },
-            "temperatura sensores uso cpu ram memoria gpu voltaje frecuencia",
+            "temperatura sensores uso cpu ram memoria gpu voltaje frecuencia pawnio",
             HelpGlyph, null, null),
         new(
             "¿Cómo mido y reduzco la latencia de red?",
@@ -111,13 +112,13 @@ public sealed partial class GuiaPage : Page
             new[]
             {
                 "Abrí Red y corré la prueba de latencia y pérdida de paquetes: te da el tiempo de ida y vuelta y cuántos paquetes se pierden.",
-                "Si hay picos o cortes, probá una plantilla de red en TCP, que ajusta parámetros de conexión.",
+                "Si hay picos o cortes, probá una plantilla de red en Optimizaciones → TCP / Red avanzado, que ajusta parámetros de conexión.",
                 "Si una página tarda en empezar a cargar pero el ping es bajo, el problema es la resolución de nombres: cambiá el proveedor de DNS."
             },
             new[]
             {
                 new GuideLink("Medir en Red", "red"),
-                new GuideLink("Abrir TCP", "tcp")
+                new GuideLink("Abrir TCP / Red avanzado", "tcp")
             },
             "latencia de red ping lag ms milisegundos dns tcp conexion servidor paquetes",
             HelpGlyph, null, null),
@@ -129,14 +130,15 @@ public sealed partial class GuiaPage : Page
             {
                 "Abrí Overclock USB, elegí el dispositivo y mirá el medidor: muestra el intervalo real de reporte.",
                 "Subí la frecuencia de reporte y volvé a medir para confirmar que el intervalo bajó.",
-                "Para la respuesta general del sistema, revisá también la resolución del temporizador de Windows en Temporizador."
+                "Si falta el driver hidusbf, instalalo desde Configuración → Drivers.",
+                "Para la respuesta general del sistema, revisá también la resolución del temporizador de Windows en Resolución del Temporizador."
             },
             new[]
             {
                 new GuideLink("Medir sondeo", "overclockusb"),
-                new GuideLink("Abrir Temporizador", "temporizador")
+                new GuideLink("Abrir Resolución del Temporizador", "temporizador")
             },
-            "latencia de sondeo polling usb mouse teclado mando intervalo reporte input lag",
+            "latencia de sondeo polling usb mouse teclado mando intervalo reporte input lag hidusbf",
             HelpGlyph, null, null),
         new(
             "¿Cómo cambio el tema y la transparencia?",
@@ -153,30 +155,30 @@ public sealed partial class GuiaPage : Page
             HelpGlyph, null, null),
         new(
             "¿Dónde configuro los planes de energía?",
-            "El plan de energía vive en Optimizaciones, en la categoría Energía, junto al resto de los ajustes de rendimiento.",
+            "El plan de energía se elige en Optimizaciones, en la categoría Energía, que también permite automatizarlo por batería e inactividad.",
             null,
             new[]
             {
                 "Abrí Optimizaciones desde el menú lateral.",
                 "Entrá en la tarjeta Energía.",
-                "Revisá el plan activo y los controles disponibles para tu versión de Windows.",
-                "Aplicá un cambio por vez y verificá el resultado antes de combinar varios ajustes."
+                "Elegí el plan activo y tocá Aplicar plan; desde ahí también podés gestionar, instalar y comparar planes.",
+                "Activá «Automatizar planes de energía por batería e inactividad» si querés que cambie solo: Alto rendimiento o Equilibrado con corriente, Equilibrado o Economizador con batería, y tras 5 minutos inactivo."
             },
             new[] { new GuideLink("Abrir Energía", "optimizaciones") },
-            "energía planes rendimiento procesador cpu núcleos optimizaciones",
+            "energía planes rendimiento procesador cpu optimizaciones automatizar batería inactividad",
             HelpGlyph, null, null),
         new(
             "¿Cómo configuro WinForge para un juego?",
-            "La Biblioteca de juegos permite elegir juegos y configurar el comportamiento del Modo juego.",
+            "La Biblioteca permite elegir juegos y configurar el comportamiento del Modo juego y sus reglas.",
             null,
             new[]
             {
-                "Abrí Biblioteca de juegos y seleccioná un juego de la lista.",
-                "Revisá las opciones del Modo juego y los procesos asociados antes de activarlas.",
-                "Podés volver a esta sección para cambiar o quitar la configuración."
+                "Abrí Biblioteca y seleccioná un juego de la lista.",
+                "Abrí sus reglas (engranaje) y configurá prioridad de CPU, GPU y E/S, afinidad, plan de energía, exclusión de Windows Defender o Control Flow Guard.",
+                "Elegí el alcance de las reglas y, si querés, ajustá el Modo juego general desde Configuración."
             },
-            new[] { new GuideLink("Abrir Biblioteca de juegos", "procesos") },
-            "juegos biblioteca boost modo juego procesos",
+            new[] { new GuideLink("Abrir Biblioteca", "procesos") },
+            "juegos biblioteca boost modo juego procesos reglas prioridad afinidad defender cfg",
             HelpGlyph, null, null),
         new(
             "¿Qué diferencia hay entre «Actual» y «Siempre»?",
@@ -188,7 +190,7 @@ public sealed partial class GuiaPage : Page
                 "«Actual» se aplica solo cuando abrís el juego desde WinForge, con el botón Iniciar de la Biblioteca.",
                 "Cualquiera de las dos se borra desde Eliminar reglas, en la configuración del juego."
             },
-            new[] { new GuideLink("Abrir Biblioteca de juegos", "procesos") },
+            new[] { new GuideLink("Abrir Biblioteca", "procesos") },
             "actual siempre regla sesión alcance recordar juego",
             HelpGlyph, null, null),
         new(
@@ -197,13 +199,13 @@ public sealed partial class GuiaPage : Page
             null,
             new[]
             {
-                "Abrí Arranque y apagá las aplicaciones que no necesitás que se abran solas (no se desinstalan).",
+                "Abrí Optimizaciones y elegí «Administración de inicio» para apagar las aplicaciones que no necesitás que se abran solas (no se desinstalan).",
                 "En Optimizaciones, activá los ajustes de rendimiento que correspondan a tu uso, de a uno.",
                 "Reiniciá y compará el tiempo de arranque: si algo empeora, desactivá ese ajuste."
             },
             new[]
             {
-                new GuideLink("Abrir Arranque", "arranque"),
+                new GuideLink("Abrir Administración de inicio", "arranque"),
                 new GuideLink("Abrir Optimizaciones", "optimizaciones")
             },
             "velocidad rápido arranque inicio boot lentitud rendimiento",
@@ -229,7 +231,7 @@ public sealed partial class GuiaPage : Page
             {
                 "En Optimizaciones, cada ajuste vuelve a su valor original al desactivarlo.",
                 "Las reglas de un juego se revierten cuando el juego se cierra (el plan de energía, por ejemplo).",
-                "Las herramientas de un solo uso —reparación, limpieza— no cambian configuración, así que no hay nada que deshacer."
+                "Las herramientas de un solo uso —reparación, limpieza— no cambian configuración; lo que borra la limpieza no se puede recuperar desde la papelera."
             },
             new[]
             {
@@ -245,6 +247,7 @@ public sealed partial class GuiaPage : Page
             new[]
             {
                 "Si la función depende de hardware, comprobá que Windows o el fabricante expongan ese dispositivo.",
+                "Monitor de sensores, Ventiladores y Overclock USB necesitan drivers: revisalos en Configuración → Drivers.",
                 "Para problemas de Windows, consultá las herramientas de Reparación. Algunas operaciones requieren permisos de administrador."
             },
             new[] { new GuideLink("Revisar componentes", "workshop"), new GuideLink("Configuración", "configuracion") },
@@ -271,54 +274,57 @@ public sealed partial class GuiaPage : Page
         new(StringComparer.OrdinalIgnoreCase)
         {
             ["sistema"] = (
-                "Información general del equipo: procesador, memoria, placa de video y discos, con temperaturas por dispositivo.",
-                "Abrí la página y mirá el resumen. Sirve para saber qué hay instalado y detectar de entrada si algo se está recalentando.",
+                "Resumen del equipo: procesador, memoria, placa de video, discos, placa base, BIOS, seguridad y virtualización, con temperaturas por dispositivo.",
+                "Abrí la página y recorré el resumen. Sirve para saber qué hay instalado, revisar temperaturas y ver el estado de TPM, Arranque seguro, IOMMU y VBS.",
                 new[]
                 {
                     "Abrí Sistema desde el menú lateral.",
-                    "Recorré el resumen: procesador, memoria, placa de video y discos.",
-                    "Mirá las temperaturas de cada dispositivo para detectar algo fuera de rango."
+                    "Recorré el resumen: procesador, memoria, placa de video, discos y temperaturas.",
+                    "Más abajo revisá placa base, BIOS y el estado de seguridad y virtualización."
                 }),
             ["red"] = (
-                "Estado de la conexión: adaptadores, DNS y pruebas de latencia y pérdida de paquetes.",
-                "Elegí un proveedor de DNS y aplicalo para cambiarlo, o corré el test de paquetes para ver si la conexión es estable.",
+                "DNS, pruebas de latencia y pérdida de paquetes, y ajustes de la conexión.",
+                "Elegí un proveedor de DNS o cargá uno manual y aplicalo. El test de DNS compara proveedores y aplica el más rápido; el test de paquetes mide latencia y pérdida.",
                 new[]
                 {
-                    "Abrí Red y revisá los adaptadores y el DNS actual.",
-                    "Elegí un proveedor de DNS y aplicalo para cambiarlo.",
-                    "Corré la prueba de latencia y pérdida de paquetes para ver si la conexión es estable."
+                    "Abrí Red y revisá el DNS actual.",
+                    "Elegí un proveedor de DNS o cargá uno manual y aplicalo.",
+                    "Corré el test de DNS para comparar proveedores, o el test de paquetes para medir latencia y pérdida."
                 }),
             ["nucleos"] = (
-                "Planes de energía de Windows, estado de los núcleos y el techo de turbo del procesador.",
-                "Elegí un plan de energía y tocá Aplicar. También podés comparar dos planes para ver la diferencia entre ellos.",
+                "Estado del procesador: temperatura, uso y frecuencia, núcleos activos o estacionados, y el techo de turbo (límite de rendimiento y modo boost).",
+                "Mirá las métricas y los núcleos. Para limitar el turbo, elegí el perfil Predeterminado o Recomendado, ajustá los valores y tocá Aplicar.",
                 new[]
                 {
-                    "Abrí Núcleos para ver el plan de energía activo.",
-                    "Elegí un plan de la lista y tocá Aplicar.",
-                    "Opcional: compará dos planes para ver la diferencia entre ellos."
+                    "Abrí Núcleos para ver temperatura, uso, frecuencia y estado de los núcleos.",
+                    "Revisá qué núcleos están activos o estacionados.",
+                    "Para el techo de turbo, elegí Predeterminado o Recomendado y tocá Aplicar: se aplica al plan de energía activo.",
+                    "Los planes de energía se eligen en Optimizaciones → Energía."
                 }),
             ["procesos"] = (
-                "Biblioteca de juegos y Modo juego: detecta los juegos instalados y optimiza el equipo mientras jugás.",
-                "Seleccioná un juego y configurá su Modo juego (prioridad, afinidad de núcleos, plan de energía). Se aplica al abrirlo y se revierte al cerrarlo.",
+                "Biblioteca de juegos y Modo juego: detecta juegos de launchers y emuladores, y permite crear reglas por juego.",
+                "Seleccioná un juego y configurá sus reglas: prioridad de CPU, GPU y E/S, afinidad, plan de energía, exclusión de Windows Defender y Control Flow Guard. El Modo juego general se ajusta aparte.",
                 new[]
                 {
-                    "Abrí Biblioteca de juegos y ubicá el juego en la lista.",
-                    "Abrí su configuración (engranaje) y elegí prioridad, afinidad y plan de energía.",
+                    "Abrí Biblioteca y ubicá el juego en la lista.",
+                    "Abrí sus reglas (engranaje) y elegí prioridad, afinidad, plan de energía, Defender o Control Flow Guard.",
                     "Elegí el alcance: Siempre aplica en cada apertura; Actual solo al lanzarlo desde WinForge.",
                     "Iniciá el juego desde la biblioteca para que la regla se aplique."
                 }),
             ["configuracion"] = (
-                "Todo lo que se puede dejar a tu gusto: apariencia, idioma, inicio con Windows y el arranque.",
-                "Entrá en Apariencia para el tema y la transparencia, y en Idioma para cambiar el idioma de la app.",
+                "Preferencias de WinForge: inicio con Windows y bandeja, apariencia, drivers, actualizaciones, caché y logs de desarrollo.",
+                "Usá las pestañas Inicio, Apariencia, Drivers y Actualizaciones. El idioma se cambia desde el botón de la barra lateral.",
                 new[]
                 {
-                    "Abrí Configuración desde el menú lateral.",
-                    "En Apariencia elegí el tema y ajustá transparencia y desenfoque.",
-                    "En Idioma cambiá el idioma de la app."
+                    "Abrí Configuración: en Inicio ajustás inicio con Windows, inicio minimizado, bandeja, modo eficiencia, caché y logs de desarrollo.",
+                    "En Apariencia elegí el tema, las cards de la biblioteca (2D, planas o 3D), la transparencia y el desenfoque.",
+                    "En Drivers instalá o repará PawnIO (sensores y ventiladores) e hidusbf (Overclock USB).",
+                    "En Actualizaciones controlás las actualizaciones de WinForge, el canal de desarrollo y el historial de versiones.",
+                    "Para el idioma, tocá el botón de la barra lateral (bandera y código)."
                 }),
             ["workshop"] = (
-                "Todos los componentes de WinForge en un solo lugar: se instalan, actualizan o desinstalan desde acá.",
-                "Buscá el componente que te interesa y tocá Instalar. Los que ya tengas se pueden quitar desde su propia tarjeta.",
+                "Componentes descargables de WinForge: se instalan, actualizan o desinstalan desde acá.",
+                "Buscá el componente que te interesa y tocá Instalar. Los que ya tengas se actualizan o se quitan desde su propia tarjeta.",
                 new[]
                 {
                     "Abrí Workshop y buscá el componente por nombre o función.",
@@ -326,66 +332,68 @@ public sealed partial class GuiaPage : Page
                     "Actualizá o quitá cada componente desde su propia tarjeta."
                 }),
             ["memoria"] = (
-                "Limpieza de la memoria RAM: vacía la lista de reserva de Windows para liberar memoria ocupada por programas cerrados.",
-                "Elegí un preajuste o definí a qué cantidad de memoria usada se limpia sola, y tocá Limpiar para hacerlo a mano.",
+                "Limpieza de la memoria RAM: vacía la lista en espera (caché) y puede limpiarla sola cuando sube la caché y queda poca memoria libre.",
+                "Elegí un preajuste (Liviano, Normal, Agresivo o Personalizado), ajustá los umbrales y tocá Iniciar para activar la limpieza automática. Para limpiar ahora, tocá Liberar memoria ahora.",
                 new[]
                 {
-                    "Abrí Memoria y elegí un preajuste de limpieza automática.",
-                    "Tocá Limpiar para vaciar la lista de reserva ahora mismo.",
-                    "Repetilo cuando notes el equipo lento después de cerrar programas pesados."
+                    "Abrí Memoria y mirá cuánta memoria hay en la lista en espera.",
+                    "Elegí un preajuste de limpieza automática o definí los umbrales de caché y de memoria libre, y tocá Iniciar.",
+                    "Para vaciar la lista en espera ahora mismo, tocá Liberar memoria ahora."
                 }),
             ["optimizaciones"] = (
-                "Los ajustes de rendimiento de Windows en una lista, cada uno con su explicación y su estado.",
-                "Revisá la lista y activá los que te sirvan. Se pueden revertir: cada ajuste vuelve a su valor original al desactivarlo.",
+                "Centro de ajustes de Windows: 424 ajustes en 10 categorías, con perfil Recomendado y presets, más las herramientas del sistema.",
+                "Recorré las categorías, revisá cada ajuste y aplicá con Aplicar cambios. Podés descartar lo pendiente o restaurar el valor de fábrica.",
                 new[]
                 {
-                    "Abrí Optimizaciones y recorré las categorías.",
-                    "Leé qué hace cada ajuste antes de activarlo.",
-                    "Activá los que te sirvan: al desactivarlos vuelven a su valor original."
+                    "Abrí Optimizaciones y elegí una categoría.",
+                    "Leé qué hace cada ajuste y activá los que te sirvan; el perfil Recomendado propone un conjunto.",
+                    "Tocá Aplicar cambios. Al desactivar un ajuste vuelve a su valor original.",
+                    "Desde la misma página abrís las herramientas del sistema: TCP / Red avanzado, Debloat, Ajustes del sistema, Herramientas y funciones, Panel de Windows, Reparación, Windows Update, Limpieza del dispositivo y Administración de inicio."
                 }),
             ["sensores"] = (
-                "Lecturas de hardware en vivo: temperaturas, frecuencias, voltajes y consumo de cada componente.",
-                "Dejá la página abierta mientras usás el equipo para ver cómo se comporta. Qué sensores aparecen depende de tu hardware.",
+                "Monitor de sensores: lecturas en vivo de temperaturas, frecuencias, voltajes y consumo. La GPU, la memoria y los discos se leen sin driver; la temperatura, el reloj y la potencia del CPU necesitan PawnIO.",
+                "Dejá la página abierta mientras usás el equipo. Si falta PawnIO, la página avisa y ofrece abrir Configuración → Drivers; también podés ver las lecturas que no lo necesitan.",
                 new[]
                 {
-                    "Abrí Sensores y dejá la página abierta mientras usás el equipo.",
-                    "Compará temperaturas, frecuencias y consumo bajo carga.",
-                    "Qué lecturas aparecen depende del hardware y de los controladores instalados."
+                    "Abrí Monitor de sensores y dejá la página abierta mientras usás el equipo.",
+                    "Si aparece el aviso de PawnIO, instalalo desde Configuración → Drivers y reintentá.",
+                    "Compará temperaturas, frecuencias y consumo bajo carga; qué lecturas aparecen depende del hardware."
                 }),
             ["ventiladores"] = (
-                "Curvas de ventilador: la velocidad de cada ventilador según la temperatura que informe el sensor.",
-                "Elegí el sensor de referencia, armá la curva y aplicala. Andá de a poco: una curva agresiva puede recalentar el equipo.",
+                "Curvas PWM por canal: la velocidad de cada ventilador según el sensor que elijas (CPU, GPU o placa) o el más caliente de CPU y GPU.",
+                "Elegí el sensor de cada ventilador, armá la curva de temperatura a velocidad y tocá Aplicar esta curva. El control de la placa necesita PawnIO; los ventiladores de la GPU se ven sin ese driver.",
                 new[]
                 {
-                    "Abrí Ventiladores y elegí el sensor de referencia.",
-                    "Armá la curva de temperatura a velocidad con puntos suaves.",
-                    "Aplicala y verificá que los ventiladores respondan; andá de a poco."
+                    "Abrí Ventiladores y elegí el sensor de referencia de cada ventilador.",
+                    "Armá la curva con puntos suaves y tocá Aplicar esta curva.",
+                    "Si falta el driver PawnIO, instalalo desde la misma página o desde Configuración → Drivers.",
+                    "Revisá que los ventiladores respondan; andá de a poco."
                 }),
             ["procesosvivos"] = (
-                "Gestor de procesos: qué se está ejecutando, cuántos recursos usa y con qué prioridad.",
-                "Ordená por la columna que te interese y usá las acciones de cada proceso para cambiar su prioridad o afinidad, o cerrarlo.",
+                "Gestión de procesos: qué se ejecuta, cuánto consume y sus reglas de prioridad y afinidad.",
+                "Buscá el proceso, ordená por CPU, memoria o disco y usá sus acciones para aplicar reglas (prioridad de CPU, GPU y E/S, afinidad, modo eficiencia) o cerrarlo.",
                 new[]
                 {
-                    "Abrí Procesos vivos para ver qué se está ejecutando.",
+                    "Abrí Gestión de procesos para ver qué se está ejecutando; usá Buscar proceso si no lo encontrás.",
                     "Ordená por CPU, memoria o disco para encontrar qué consume.",
-                    "Usá las acciones de cada fila para cambiar prioridad o afinidad, o cerrar el proceso."
+                    "En las acciones de cada fila cambiá prioridad, GPU, E/S, afinidad o modo eficiencia, o cerrá el proceso."
                 }),
             ["estabilidad"] = (
                 "Test de estabilidad: pruebas de esfuerzo para comprobar si el equipo aguanta.",
                 "Elegí el tipo de prueba y el tiempo, y mirá temperaturas y consumo mientras corre. Sirve para validar un cambio antes de darlo por bueno.",
                 new[]
                 {
-                    "Abrí Estabilidad y elegí el tipo de prueba y su duración.",
+                    "Abrí Test de estabilidad y elegí el tipo de prueba y su duración.",
                     "Iniciá el test y mirá temperaturas y consumo mientras corre.",
                     "Usalo para validar un cambio antes de darlo por bueno."
                 }),
             ["overlay"] = (
-                "Métricas sobre el juego: FPS, uso de CPU, placa, memoria y temperatura, dibujadas encima.",
-                "Configurá la esquina y el formato, y usá el atajo de teclado para mostrar u ocultar el overlay mientras jugás.",
+                "Overlay de métricas sobre el juego: FPS, CPU, GPU, RAM y temperaturas, en barra horizontal o vertical.",
+                "Elegí las métricas y su orden, detectá el juego automáticamente o seleccioná su ejecutable, y asigná los atajos para mostrar, ocultar y bloquear el overlay.",
                 new[]
                 {
-                    "Abrí Overlay y elegí qué métricas mostrar y en qué esquina.",
-                    "Asigná el atajo de teclado para mostrarlo u ocultarlo.",
+                    "Abrí Overlay de métricas y elegí qué métricas mostrar y en qué orden.",
+                    "Elegí la detección automática o seleccioná el ejecutable del juego, y asigná los atajos.",
                     "Con un juego abierto, usá el atajo para verlo encima."
                 }),
             ["macros"] = (
@@ -411,8 +419,8 @@ public sealed partial class GuiaPage : Page
                 "Revisá la lista y marcá lo que quieras quitar. Conviene ir de a poco y saber qué se está quitando: hay cosas que pueden hacer falta.",
                 new[]
                 {
-                    "Abrí Debloat y revisá la lista de aplicaciones.",
-                    "Marcá solo lo que sepas que no usás.",
+                    "Abrí Optimizaciones y elegí «Debloat».",
+                    "Revisá la lista y marcá solo lo que sepas que no usás.",
                     "Aplicá los cambios y revisá el resultado antes de seguir con más."
                 }),
             ["sistematweaks"] = (
@@ -429,8 +437,8 @@ public sealed partial class GuiaPage : Page
                 "Buscá la función por su nombre y activala o desactivala. Las utilidades de reparación explican qué hacen antes de ejecutarse.",
                 new[]
                 {
-                    "Abrí Herramientas y buscá la función por su nombre.",
-                    "Leé qué hace antes de ejecutarla.",
+                    "Abrí Optimizaciones y elegí «Herramientas y funciones».",
+                    "Buscá la función por su nombre y leé qué hace antes de ejecutarla.",
                     "Activala o desactivala y, si es una reparación, esperá a que termine."
                 }),
             ["panelwindows"] = (
@@ -438,8 +446,8 @@ public sealed partial class GuiaPage : Page
                 "Buscá el panel que necesitás y tocalo para abrirlo, en vez de ir caminando hasta él por el menú de Windows.",
                 new[]
                 {
-                    "Abrí Panel de Windows y buscá el panel que necesitás.",
-                    "Tocá el acceso para abrirlo directamente.",
+                    "Abrí Optimizaciones y elegí «Panel de Windows».",
+                    "Buscá el panel que necesitás y tocá el acceso para abrirlo.",
                     "Usalo para llegar rápido a configuraciones escondidas de Windows."
                 }),
             ["reparacion"] = (
@@ -447,90 +455,82 @@ public sealed partial class GuiaPage : Page
                 "Elegí la reparación según el problema. Algunas tardan bastante y piden reiniciar: conviene correrlas de a una.",
                 new[]
                 {
-                    "Abrí Reparación y elegí la herramienta según el problema.",
-                    "Leé qué hace: algunas tardan bastante y piden reiniciar.",
+                    "Abrí Optimizaciones y elegí «Reparación».",
+                    "Elegí la herramienta según el problema y leé qué hace: algunas tardan y piden reiniciar.",
                     "Corré una a la vez y revisá el resultado antes de la siguiente."
                 }),
             ["actualizaciones"] = (
-                "Windows Update y las actualizaciones de la propia app, en un solo lugar.",
-                "Desde acá podés pausar o reanudar las actualizaciones de Windows, y ver si hay una versión nueva de WinForge.",
+                "Perfiles de Windows Update: predeterminado de Windows, recomendado (seguridad sí, reinicios automáticos no) o desactivar actualizaciones.",
+                "Elegí un perfil, seleccionalo y tocá Aplicar perfil seleccionado. Los cambios afectan a todo el sistema y conviene reiniciar.",
                 new[]
                 {
-                    "Abrí Actualizaciones.",
-                    "Pausá o reanudá Windows Update según lo que necesites.",
-                    "En la misma página se ve si hay una versión nueva de WinForge."
+                    "Abrí Optimizaciones y elegí «Windows Update».",
+                    "Seleccioná el perfil: Predeterminado de Windows, Recomendado o Desactivar actualizaciones.",
+                    "Tocá Aplicar perfil seleccionado y reiniciá cuando lo indique."
                 }),
             ["limpieza"] = (
                 "Libera espacio en el disco: caché, archivos temporales y archivos duplicados.",
                 "Hacé el chequeo del disco y limpiá lo que te marque. El buscador de duplicados te muestra qué va a borrar antes de borrarlo.",
                 new[]
                 {
-                    "Abrí Limpieza y analizá el disco.",
-                    "Revisá qué ocupa espacio y marcá lo que quieras borrar.",
-                    "Confirmá la limpieza; en duplicados, la vista previa muestra qué se va a borrar."
+                    "Abrí Optimizaciones y elegí «Limpieza del dispositivo».",
+                    "Analizá el disco y revisá qué ocupa espacio.",
+                    "Marcá lo que quieras borrar y confirmá; en duplicados, la vista previa muestra qué se va a borrar."
                 }),
             ["arranque"] = (
                 "Las aplicaciones que se abren solas al iniciar Windows, con su interruptor de encendido.",
                 "Apagá las que no necesites para que el arranque sea más rápido. No se desinstalan: las podés volver a prender cuando quieras.",
                 new[]
                 {
-                    "Abrí Arranque para ver qué se abre solo con Windows.",
-                    "Apagá las que no necesites para que el inicio sea más rápido.",
+                    "Abrí Optimizaciones y elegí «Administración de inicio».",
+                    "Apagá las aplicaciones que no necesites para que el inicio sea más rápido.",
                     "Volvé a prenderlas cuando quieras: no se desinstala nada."
                 }),
             ["overclockusb"] = (
-                "Ajusta la frecuencia de reporte (polling) de mouse, teclado y mandos, y mide la latencia real.",
-                "Elegí el dispositivo y la frecuencia que quieras. El medidor te muestra el intervalo real para saber si el cambio surtió efecto.",
+                "Ajusta la frecuencia de reporte (polling) de mouse, teclado y mandos, mide la latencia real y necesita el driver hidusbf.",
+                "Instalá hidusbf desde Configuración → Drivers si falta; después elegí el dispositivo, la frecuencia y aplicala. El medidor te muestra el intervalo real.",
                 new[]
                 {
-                    "Abrí Overclock USB y elegí el dispositivo.",
-                    "Seleccioná la frecuencia de reporte y aplicala.",
-                    "Mirá el medidor para confirmar el intervalo real."
+                    "Abrí Overclock USB; si falta hidusbf, instalalo desde Configuración → Drivers.",
+                    "Elegí el dispositivo y la frecuencia de reporte.",
+                    "Aplicala y mirá el medidor para confirmar el intervalo real."
                 }),
             ["teclado"] = (
-                "Repetición del teclado: la velocidad de repetición y el retardo, más allá de lo que permite el panel de Windows.",
-                "Ajustá el retardo y la velocidad, y probá el resultado en el cuadro de la misma página antes de aplicarlo.",
+                "Filtro de teclas: repetición del teclado en milisegundos y filtro de pulsaciones (Filter Keys).",
+                "Elegí un preset o escribí retardo, velocidad e intervalo, y tocá Aplicar. Se aplica en vivo; con «Guardar en el registro» queda para el próximo inicio de sesión.",
                 new[]
                 {
-                    "Abrí Teclado y ajustá el retardo y la velocidad de repetición.",
-                    "Probá el resultado en el cuadro de la misma página.",
-                    "Aplicá cuando el ritmo te resulte cómodo."
+                    "Abrí Filtro de teclas y elegí un preset o cargá tus valores.",
+                    "Ajustá el retardo y la velocidad de repetición en milisegundos.",
+                    "Tocá Aplicar y probá la repetición en cualquier ventana; activá Guardar en el registro si querés conservarla."
                 }),
             ["temporizador"] = (
-                "Resolución del temporizador de Windows: el intervalo con el que el sistema despierta al procesador.",
-                "Activá la resolución más fina y verificá con el medidor. Es lo que suele mejorar la respuesta en juegos.",
+                "Resolución del temporizador de Windows para esta sesión y la regla GlobalTimerResolutionRequest del kernel, que requiere reiniciar.",
+                "Ajustá la resolución deseada en ms y tocá Iniciar o Detener. Si querés que aplique a todo el sistema, activá GlobalTimerResolutionRequest y reiniciá.",
                 new[]
                 {
-                    "Abrí Temporizador y activá la resolución más fina.",
-                    "Verificá con el medidor que el intervalo cambió.",
-                    "Se nota sobre todo en la respuesta dentro de juegos."
+                    "Abrí Resolución del Temporizador y mirá la resolución actual.",
+                    "Escribí la resolución deseada o usá Autoajuste y tocá Iniciar.",
+                    "Para que aplique a todo el sistema, activá «Usar GlobalTimerResolutionRequest» y reiniciá."
                 }),
             ["tcp"] = (
-                "Plantillas de red: perfiles de parámetros TCP y proveedor de congestión ya probados.",
-                "Elegí una plantilla y aplicala. Si algo anda mal, el botón de restaurar vuelve todo a los valores de Windows.",
+                "Plantillas de red para TCP: perfiles de parámetros y proveedor de congestión ya probados.",
+                "Abrí Optimizaciones → TCP / Red avanzado, elegí una plantilla y aplicala. Si algo anda mal, Restaurar vuelve a los valores de Windows.",
                 new[]
                 {
-                    "Abrí TCP y elegí una plantilla de red.",
-                    "Aplicala y probá la conexión.",
-                    "Si algo empeora, usá Restaurar para volver a los valores de Windows."
-                }),
-            ["fancontrol"] = (
-                "Control manual de los ventiladores cuando la placa o la placa de video lo permiten.",
-                "Fijá la velocidad en porcentaje y aplicala. Si no aparece tu ventilador, puede que el hardware no lo exponga.",
-                new[]
-                {
-                    "Abrí Control de ventiladores.",
-                    "Fijá la velocidad en porcentaje y aplicala.",
-                    "Si tu ventilador no aparece, el hardware no expone el control."
+                    "Abrí Optimizaciones y elegí «TCP / Red avanzado».",
+                    "Elegí una plantilla y aplicala.",
+                    "Probá la conexión; si algo empeora, usá Restaurar."
                 }),
             ["benchmark"] = (
-                "Prueba de rendimiento gráfico: escenas 3D que miden los FPS reales de tu equipo.",
-                "Elegí la API gráfica y la escena, y dejá correr la medición. Al final te da el promedio y los mínimos.",
+                "Benchmark de escenas 3D propias: FPS, percentiles, hitches, tiempos de GPU y CPU, temperaturas, frecuencias y potencias, sin puntaje.",
+                "Elegí la escena, la API gráfica disponible y la configuración; tocá Iniciar escenario. Cada corrida guarda un informe con la huella del equipo y podés comparar corridas.",
                 new[]
                 {
-                    "Abrí Benchmark y elegí la API gráfica y la escena.",
-                    "Iniciá la medición y dejá correr sin tocar el equipo.",
-                    "Al final compará el promedio y los mínimos."
+                    "Abrí Benchmark de escenas 3D, elegí la escena y la API gráfica disponible.",
+                    "Revisá la configuración de la escena y tocá Iniciar escenario.",
+                    "Dejá correr sin tocar el equipo; Esc corta la medición.",
+                    "Mirá el informe y el historial: podés marcar dos corridas para compararlas."
                 }),
         };
 
@@ -563,10 +563,12 @@ public sealed partial class GuiaPage : Page
             },
             ["nucleos"] = new[]
             {
-                new GuideQa("¿Cómo sé qué plan de energía está activo?",
-                    "La página muestra el plan activo al abrirse y se actualiza cuando aplicás otro."),
+                new GuideQa("¿Dónde cambio el plan de energía?",
+                    "Los planes de energía están en Optimizaciones → Energía. Núcleos muestra el plan activo solo como referencia del techo de turbo."),
                 new GuideQa("¿Qué plan conviene para jugar?",
-                    "Un plan de alto rendimiento evita que el procesador baje de frecuencia. Compará dos planes para ver la diferencia antes de decidir."),
+                    "Un plan de alto rendimiento evita que el procesador baje de frecuencia. Podés elegirlo en Optimizaciones → Energía o automatizarlo por batería e inactividad."),
+                new GuideQa("¿Qué hace el techo de turbo?",
+                    "Limita el porcentaje máximo del procesador y el modo boost del plan activo. Predeterminado vuelve a los valores de Windows; Recomendado aplica los sugeridos."),
             },
             ["procesos"] = new[]
             {
@@ -582,21 +584,23 @@ public sealed partial class GuiaPage : Page
                 new GuideQa("¿Cómo quito una pestaña que no uso?",
                     "Desinstalá su componente desde Workshop: la pestaña desaparece del menú y podés reinstalarlo cuando quieras. No hay forma de esconderla sin desinstalarla."),
                 new GuideQa("¿Cómo cambio el idioma?",
-                    "En Configuración → Idioma. Si el pack no está descargado, la app lo baja sola."),
+                    "Tocá el botón de idioma de la barra lateral (bandera y código). Si el pack no está instalado, lo descargás desde ese mismo menú."),
+                new GuideQa("¿Dónde activo los logs de desarrollo?",
+                    "En Configuración → Inicio, en la tarjeta Logs de desarrollo. Solo escribe cuando el interruptor está activado."),
             },
             ["workshop"] = new[]
             {
                 new GuideQa("¿Por qué no puedo instalar un componente?",
-                    "Si está marcado como en desarrollo, solo se instala desde builds de desarrollo de la app; en la versión estable aparece sin botón."),
+                    "Si está marcado como en desarrollo, solo se instala desde builds de desarrollo de la app; en la versión estable el botón queda deshabilitado."),
                 new GuideQa("¿Cómo desinstalo un componente?",
-                    "Desde su propia tarjeta en Workshop. Algunos cambios de la interfaz se ven recién al reiniciar WinForge."),
+                    "Desde su propia tarjeta en Workshop. La pestaña desaparece del menú y el componente se libera por completo al reiniciar WinForge."),
             },
             ["memoria"] = new[]
             {
                 new GuideQa("¿La limpieza hace más rápido el equipo?",
                     "Libera memoria que quedó retenida por programas cerrados. Ayuda cuando queda poca disponible; no acelera un equipo que ya tiene memoria de sobra."),
                 new GuideQa("¿Cuándo conviene limpiar?",
-                    "Cuando notes el equipo lento después de cerrar programas pesados, o dejá la limpieza automática por umbral."),
+                    "Cuando notes el equipo lento después de cerrar programas pesados, o dejá la limpieza automática por umbral de caché y memoria libre."),
             },
             ["optimizaciones"] = new[]
             {
@@ -608,7 +612,7 @@ public sealed partial class GuiaPage : Page
             ["sensores"] = new[]
             {
                 new GuideQa("¿Por qué faltan lecturas?",
-                    "Cada placa y cada controlador expone sensores distintos. Lo que el hardware no informa no se puede mostrar."),
+                    "Cada placa y cada controlador expone sensores distintos. Además, la temperatura, el reloj y la potencia del CPU necesitan el driver PawnIO; revisalo en Configuración → Drivers."),
                 new GuideQa("¿En qué se diferencia de Sistema?",
                     "Sistema es el resumen del equipo; Sensores muestra las lecturas en vivo, con más detalle."),
             },
@@ -617,14 +621,14 @@ public sealed partial class GuiaPage : Page
                 new GuideQa("¿Cómo aumento la velocidad de los ventiladores?",
                     "Con la curva: subí el porcentaje de los tramos de temperatura alta (o bajá el umbral al que empieza a subir) y aplicá. La página ajusta cada ventilador según esa curva."),
                 new GuideQa("¿Por qué no aparece mi ventilador?",
-                    "Solo se muestran los canales que la placa o la placa de video permiten controlar; los que no lo permiten quedan afuera."),
+                    "Solo se muestran los canales controlables. Los de la placa madre necesitan el driver PawnIO; los de la GPU se ven sin él. Si no aparece ninguno, cerrá otros monitores de hardware."),
                 new GuideQa("¿Una curva más agresiva enfría más?",
                     "Sí, a costa de más ruido. Subí la velocidad de a poco y mirá la temperatura real antes de exagerar."),
             },
             ["procesosvivos"] = new[]
             {
-                new GuideQa("¿Cómo cambio las reglas de un proceso del sistema?",
-                    "Buscá el proceso en la lista y usá sus acciones para cambiar prioridad o afinidad, o para cerrarlo."),
+                new GuideQa("¿Cómo cambio las reglas de un proceso?",
+                    "En los procesos normales, usá las acciones de la fila para cambiar prioridad, GPU, E/S, afinidad o modo eficiencia. Los procesos del sistema no se pueden modificar: WinForge lo avisa."),
                 new GuideQa("¿Es seguro cerrar un proceso?",
                     "Cerrá solo lo que reconozcas. Terminar un proceso de Windows puede forzar el cierre de la sesión."),
             },
@@ -695,10 +699,10 @@ public sealed partial class GuiaPage : Page
             },
             ["actualizaciones"] = new[]
             {
-                new GuideQa("¿Pausar Windows Update es seguro?",
-                    "Es una pausa temporal. Al reanudar se instalan las actualizaciones pendientes."),
+                new GuideQa("¿Qué perfil conviene?",
+                    "El Recomendado mantiene las actualizaciones de seguridad, evita reinicios automáticos y aplaza las de calidad y versión. El Predeterminado restaura el comportamiento normal de Windows."),
                 new GuideQa("¿Cómo actualizo WinForge?",
-                    "La misma página avisa si hay una versión nueva de la app y permite instalarla."),
+                    "Las actualizaciones de WinForge se ven en Configuración → Actualizaciones, no en esta página."),
             },
             ["limpieza"] = new[]
             {
@@ -728,7 +732,7 @@ public sealed partial class GuiaPage : Page
             ["teclado"] = new[]
             {
                 new GuideQa("¿Cómo aumento la velocidad de repetición del teclado?",
-                    "Bajá el retardo (cuánto tarda en empezar a repetir) y subí la velocidad (cuántas repeticiones por segundo). Probá en el cuadro de la página antes de aplicar."),
+                    "Bajá el retardo y el intervalo entre repeticiones (10-50 ms repite más rápido). Se aplica en vivo al tocar Aplicar."),
                 new GuideQa("¿Se nota en los juegos?",
                     "Afecta la repetición de teclas, no el tiempo de respuesta del juego."),
             },
@@ -745,15 +749,6 @@ public sealed partial class GuiaPage : Page
                     "No. Ajusta parámetros de TCP que pueden mejorar la estabilidad y reducir cortes, no el ancho de banda."),
                 new GuideQa("¿Cómo vuelvo a los valores de Windows?",
                     "Con Restaurar, que deja la configuración de red como la tenía Windows."),
-            },
-            ["fancontrol"] = new[]
-            {
-                new GuideQa("¿Cómo subo la velocidad de un ventilador?",
-                    "Elegí el ventilador, fijá el porcentaje y aplicá. El cambio se mantiene mientras la página controla ese canal."),
-                new GuideQa("¿Por qué no aparece ningún ventilador?",
-                    "El hardware no expone el control. La página solo muestra canales controlables."),
-                new GuideQa("¿Puedo fijarlo en 0 %?",
-                    "No conviene: con el ventilador detenido el equipo puede recalentarse."),
             },
             ["benchmark"] = new[]
             {

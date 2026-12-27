@@ -290,19 +290,69 @@ public sealed partial class NucleosPage : Page, IBackgroundPausable
 
     // ===================== Skeleton de carga =====================
 
+    private readonly List<WHPO_UI.Controls.SkeletonShimmer.Handle> _skeletonShimmers = new();
+    // El esqueleto no se va antes de este tiempo: si no, con la primera muestra lista en
+    // milisegundos el barrido de luz no llega a verse.
+    private const int MinSkeletonVisibleMs = 950;
+    private long _skeletonShownAtMs;
+    private bool _contentDelayPending;
+
     private void ShowSkeleton()
     {
         _contentShown = false;
         if (PageSkeleton == null || PageContent == null) return;
+        _skeletonShownAtMs = Environment.TickCount64;
         PageSkeleton.Visibility = Visibility.Visible;
         PageContent.Visibility = Visibility.Collapsed;
+        if (_skeletonShimmers.Count > 0) return;
+        // OnNavigatedTo corre ANTES de que la página se cargue la primera vez: con los fondos
+        // ThemeResource todavía sin resolver, el barrido no reconocía ninguna card y no se
+        // enganchaba a nada. Se engancha recién cuando el esqueleto ya está cargado.
+        if (PageSkeleton.IsLoaded)
+            AttachSkeletonShimmers();
+        else
+            PageSkeleton.Loaded += OnSkeletonLoaded;
+    }
+
+    private void OnSkeletonLoaded(object sender, RoutedEventArgs e)
+    {
+        PageSkeleton.Loaded -= OnSkeletonLoaded;
+        if (_contentShown || PageSkeleton.Visibility != Visibility.Visible) return;
+        if (_skeletonShimmers.Count == 0)
+            AttachSkeletonShimmers();
+    }
+
+    private void AttachSkeletonShimmers()
+        => _skeletonShimmers.AddRange(WHPO_UI.Controls.SkeletonShimmer.AttachContent(PageSkeleton));
+
+    private async Task DelayShowContentAsync(int ms)
+    {
+        await Task.Delay(ms);
+        _contentDelayPending = false;
+        ShowContent();
     }
 
     private void ShowContent()
     {
         if (_contentShown) return;
+        if (PageSkeleton != null && PageSkeleton.Visibility == Visibility.Visible)
+        {
+            long shownMs = Environment.TickCount64 - _skeletonShownAtMs;
+            if (shownMs < MinSkeletonVisibleMs)
+            {
+                if (!_contentDelayPending)
+                {
+                    _contentDelayPending = true;
+                    _ = DelayShowContentAsync((int)(MinSkeletonVisibleMs - shownMs));
+                }
+                return;
+            }
+        }
         _contentShown = true;
         if (PageSkeleton == null) return;
+        foreach (var handle in _skeletonShimmers)
+            WHPO_UI.Controls.SkeletonShimmer.Detach(handle);
+        _skeletonShimmers.Clear();
         PageSkeleton.Visibility = Visibility.Collapsed;
 
         // El contenido arranca (y vuelve a quedar, en cada entrada a la pestaña) en

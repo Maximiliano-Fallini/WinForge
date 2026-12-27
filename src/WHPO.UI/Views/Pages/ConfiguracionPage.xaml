@@ -899,8 +899,6 @@
                                             Click="DriverRepoButton_Click">
                                         <FontIcon Glyph="&#xE71B;" FontSize="13"/>
                                     </Button>
-                                    <ProgressRing x:Name="PawnIoProgressRing" Width="18" Height="18"
-                                                  IsActive="False" Visibility="Collapsed"/>
                                     <Button x:Name="PawnIoRestartButton" Content="Reiniciar WinForge"
                                             FontSize="12" Padding="12,5" VerticalAlignment="Center"
                                             Visibility="Collapsed"
@@ -916,8 +914,29 @@
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock x:Name="PawnIoFeedbackText" FontSize="12" TextWrapping="Wrap"
-                                       Margin="0,8,0,0"/>
+                            <Grid ColumnSpacing="8" RowSpacing="6" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <ProgressRing x:Name="PawnIoProgressRing" Width="14" Height="14"
+                                              IsActive="False" Visibility="Collapsed"
+                                              VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PawnIoFeedbackText" Grid.Column="1" FontSize="12"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PawnIoDownloadSizeText" Grid.Column="2" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <ProgressBar x:Name="PawnIoDownloadBar" Grid.Row="1" Grid.ColumnSpan="3"
+                                             Height="4" Minimum="0" Maximum="100" Value="0"
+                                             CornerRadius="2" Foreground="{ThemeResource AccentBrush}"
+                                             Visibility="Collapsed"/>
+                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -974,8 +993,6 @@
                                             Click="DriverRepoButton_Click">
                                         <FontIcon Glyph="&#xE71B;" FontSize="13"/>
                                     </Button>
-                                    <ProgressRing x:Name="HidUsbfProgressRing" Width="18" Height="18"
-                                                  IsActive="False" Visibility="Collapsed"/>
                                     <Button x:Name="HidUsbfUninstallButton" Content="Desinstalar hidusbf"
                                             FontSize="12" Padding="12,5" VerticalAlignment="Center"
                                             Visibility="Collapsed"
@@ -987,8 +1004,29 @@
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock x:Name="HidUsbfFeedbackText" FontSize="12" TextWrapping="Wrap"
-                                       Margin="0,8,0,0"/>
+                            <Grid ColumnSpacing="8" RowSpacing="6" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <ProgressRing x:Name="HidUsbfProgressRing" Width="14" Height="14"
+                                              IsActive="False" Visibility="Collapsed"
+                                              VerticalAlignment="Center"/>
+                                <TextBlock x:Name="HidUsbfFeedbackText" Grid.Column="1" FontSize="12"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="HidUsbfDownloadSizeText" Grid.Column="2" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <ProgressBar x:Name="HidUsbfDownloadBar" Grid.Row="1" Grid.ColumnSpan="3"
+                                             Height="4" Minimum="0" Maximum="100" Value="0"
+                                             CornerRadius="2" Foreground="{ThemeResource AccentBrush}"
+                                             Visibility="Collapsed"/>
+                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -1046,6 +1084,42 @@
                                               IsActive="False" Visibility="Collapsed" VerticalAlignment="Center"/>
                             </StackPanel>
                         </StackPanel>
+                    </Border>
+
+                    <!-- Actualización automática de la app: al abrirse, si hay una versión
+                         más nueva publicada, se descarga e instala sola. -->
+                    <Border Style="{StaticResource CardStyle}" Padding="20" CornerRadius="12" HorizontalAlignment="Stretch" Tag="reveal">
+                        <Grid ColumnSpacing="24" HorizontalAlignment="Stretch">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="Actualizar automáticamente" FontSize="16" FontWeight="SemiBold"/>
+                                <TextBlock Text="Al abrir WinForge, si hay una versión más nueva de la app, se descarga e instala sola."
+                                           FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="AutoUpdateToggle" Grid.Column="1" Style="{StaticResource CompactToggleSwitchStyle}"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Componentes: se despliega solo con "Actualizar automáticamente"
+                         activo y solo instala versiones con la badge "Estable" del Workshop. -->
+                    <Border x:Name="AutoComponentsCard" Style="{StaticResource CardStyle}" Padding="20" CornerRadius="12" HorizontalAlignment="Stretch" Tag="reveal" Visibility="Collapsed">
+                        <Grid ColumnSpacing="24" HorizontalAlignment="Stretch">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="Actualizar componentes automáticamente" FontSize="16" FontWeight="SemiBold"/>
+                                <TextBlock Text="Actualiza solos los componentes del Workshop instalados cuando se publica una versión nueva con la insignia «Estable». Las versiones sin esa insignia no se instalan solas; podés instalarlas a mano desde el Workshop."
+                                           FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="AutoComponentsToggle" Grid.Column="1" Style="{StaticResource CompactToggleSwitchStyle}"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
                     </Border>
 
                     <!-- Canal de desarrollo: la beta no es la actualización principal;

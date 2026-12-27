@@ -6985,6 +6985,394 @@
      "power": [],
      "tasks": [],
      "scripts": []
+    },
+    {
+     "id": "privacy-hide-m365-copilot-setup",
+     "group": "Windows AI",
+     "groupText": {
+      "es": "IA de Windows",
+      "en": "Windows AI",
+      "pt": "IA do Windows",
+      "de": "Windows-KI",
+      "fr": "IA Windows"
+     },
+     "icon": "AccountOff",
+     "inputType": "Toggle",
+     "isSubjectivePreference": false,
+     "requiresConfirmation": false,
+     "requiresRestart": false,
+     "isWindows11Only": false,
+     "isWindows10Only": false,
+     "recommendedToggleState": true,
+     "defaultToggleState": false,
+     "resolveUnmatchedToDefault": false,
+     "texts": {
+      "es": {
+       "name": "Pantalla de configuración de Microsoft 365 Copilot",
+       "description": "Evita que la pantalla de configuración de Microsoft 365 Copilot aparezca al iniciar sesión"
+      },
+      "en": {
+       "name": "Microsoft 365 Copilot Setup Screen",
+       "description": "Prevents the Microsoft 365 Copilot setup screen from appearing at sign-in"
+      },
+      "pt": {
+       "name": "Ecrã de configuração do Microsoft 365 Copilot",
+       "description": "Impede que o ecrã de configuração do Microsoft 365 Copilot apareça ao iniciar sessão"
+      },
+      "de": {
+       "name": "Microsoft 365 Copilot-Einrichtungsbildschirm",
+       "description": "Verhindert, dass der Microsoft 365 Copilot-Einrichtungsbildschirm bei der Anmeldung angezeigt wird"
+      },
+      "fr": {
+       "name": "Écran de configuration Microsoft 365 Copilot",
+       "description": "Empêche l'écran de configuration Microsoft 365 Copilot d'apparaître à la connexion"
+      }
+     },
+     "registry": [
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+       "valueName": "DisableCopilotPinScreen",
+       "recommendedValue": 1,
+       "enabledValue": [
+        1
+       ],
+       "disabledValue": [
+        null
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      }
+     ],
+     "options": [],
+     "power": [],
+     "tasks": [],
+     "scripts": []
+    },
+    {
+     "id": "privacy-disable-chrome-ai",
+     "group": "Google Chrome AI",
+     "groupText": {
+      "es": "IA de Google Chrome",
+      "en": "Google Chrome AI",
+      "pt": "IA do Google Chrome",
+      "de": "Google Chrome-KI",
+      "fr": "IA Google Chrome"
+     },
+     "icon": "Robot",
+     "inputType": "Toggle",
+     "isSubjectivePreference": false,
+     "requiresConfirmation": false,
+     "requiresRestart": false,
+     "isWindows11Only": false,
+     "isWindows10Only": false,
+     "recommendedToggleState": false,
+     "defaultToggleState": true,
+     "resolveUnmatchedToDefault": false,
+     "texts": {
+      "es": {
+       "name": "Funciones de IA de Google Chrome",
+       "description": "Desactiva las funciones de IA de Google Chrome (Gemini, sugerencias, ayuda de escritura, autocompletado y más) mediante políticas del equipo"
+      },
+      "en": {
+       "name": "Google Chrome AI Features",
+       "description": "Disables Google Chrome AI features (Gemini, suggestions, writing help, autofill and more) via machine policies"
+      },
+      "pt": {
+       "name": "Funcionalidades de IA do Google Chrome",
+       "description": "Desativa as funcionalidades de IA do Google Chrome (Gemini, sugestões, ajuda de escrita, preenchimento automático e mais) através de políticas do computador"
+      },
+      "de": {
+       "name": "KI-Funktionen von Google Chrome",
+       "description": "Deaktiviert die KI-Funktionen von Google Chrome (Gemini, Vorschläge, Schreibhilfe, Autovervollständigung und mehr) über Computerrichtlinien"
+      },
+      "fr": {
+       "name": "Fonctionnalités IA de Google Chrome",
+       "description": "Désactive les fonctionnalités IA de Google Chrome (Gemini, suggestions, aide à l'écriture, remplissage automatique, etc.) via des stratégies de l'ordinateur"
+      }
+     },
+     "registry": [
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "AIModeSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        1
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "AutofillPredictionSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        2
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "ChromeSuggestionsSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        1
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "CreateThemesSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        2
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "DevToolsGenAiSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        2
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "FindAndFillWithGeminiSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        2
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "GeminiSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        1
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "GeminiSparkSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        1
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "GenAILocalFoundationalModelSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        1
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "HelpMeWriteSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        2
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "HistorySearchSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        2
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "SearchContentSharingSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        1
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "SmartTabSharingSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        1
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "TabCompareSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        2
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "ThirdPartyAiChatSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        1
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome",
+       "valueName": "VoiceTypingSettings",
+       "enabledValue": [
+        null
+       ],
+       "disabledValue": [
+        2
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      }
+     ],
+     "options": [],
+     "power": [],
+     "tasks": [],
+     "scripts": []
     }
    ]
   },
@@ -14480,185 +14868,6 @@
      "scripts": []
     },
     {
-     "id": "gaming-dns-server",
-     "group": "Network",
-     "groupText": {
-      "es": "Red",
-      "en": "Network",
-      "pt": "Rede",
-      "de": "Netzwerk",
-      "fr": "Réseau"
-     },
-     "icon": "Dns",
-     "inputType": "Toggle",
-     "isSubjectivePreference": true,
-     "requiresConfirmation": false,
-     "requiresRestart": false,
-     "isWindows11Only": false,
-     "isWindows10Only": false,
-     "addedInVersion": "26.04.08",
-     "resolveUnmatchedToDefault": false,
-     "texts": {
-      "es": {
-       "name": "Servidor DNS",
-       "description": "Seleccione un servidor DNS para todos los adaptadores de red. Los cambios se aplican a cada adaptador de su sistema (Wi-Fi y Ethernet). Use Automático para restaurar el DNS predeterminado de su ISP/router"
-      },
-      "en": {
-       "name": "DNS Server",
-       "description": "Select a DNS server for all network adapters. Changes apply to every adapter on your system (Wi-Fi and Ethernet). Use Automatic to restore your default ISP/router DNS"
-      },
-      "pt": {
-       "name": "Servidor DNS",
-       "description": "Selecione um servidor DNS para todos os adaptadores de rede. As alterações aplicam-se a cada adaptador no seu sistema (Wi-Fi e Ethernet). Use Automático para restaurar o DNS predefinido do seu ISP/router"
-      },
-      "de": {
-       "name": "DNS-Server",
-       "description": "Wählen Sie einen DNS-Server für alle Netzwerkadapter. Änderungen gelten für jeden Adapter in Ihrem System (WLAN und Ethernet). Verwenden Sie Automatisch, um den Standard-DNS Ihres ISP/Routers wiederherzustellen"
-      },
-      "fr": {
-       "name": "Serveur DNS",
-       "description": "Sélectionnez un serveur DNS pour tous les adaptateurs réseau. Les modifications s'appliquent à chaque adaptateur de votre système (Wi-Fi et Ethernet). Utilisez Automatique pour restaurer le DNS par défaut de votre FAI/routeur"
-      }
-     },
-     "registry": [],
-     "options": [
-      {
-       "displayName": "Setting_gaming-dns-server_Option_0",
-       "isDefault": true,
-       "isRecommended": true,
-       "text": {
-        "es": "Automático (DHCP)",
-        "en": "Automatic (DHCP)",
-        "pt": "Automático (DHCP)",
-        "de": "Automatisch (DHCP)",
-        "fr": "Automatique (DHCP)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_1",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "Cloudflare (1.1.1.1)",
-        "en": "Cloudflare (1.1.1.1)",
-        "pt": "Cloudflare (1.1.1.1)",
-        "de": "Cloudflare (1.1.1.1)",
-        "fr": "Cloudflare (1.1.1.1)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_2",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "Cloudflare Bloqueo de malware (1.1.1.2)",
-        "en": "Cloudflare Malware Blocking (1.1.1.2)",
-        "pt": "Cloudflare Bloqueio de malware (1.1.1.2)",
-        "de": "Cloudflare Malware-Blockierung (1.1.1.2)",
-        "fr": "Cloudflare Blocage des malwares (1.1.1.2)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_3",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "Cloudflare Bloqueo malware + adultos (1.1.1.3)",
-        "en": "Cloudflare Malware + Adult Blocking (1.1.1.3)",
-        "pt": "Cloudflare Bloqueio malware + adultos (1.1.1.3)",
-        "de": "Cloudflare Malware- + Erwachsenenblockierung (1.1.1.3)",
-        "fr": "Cloudflare Blocage malwares + adulte (1.1.1.3)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_4",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "Google (8.8.8.8)",
-        "en": "Google (8.8.8.8)",
-        "pt": "Google (8.8.8.8)",
-        "de": "Google (8.8.8.8)",
-        "fr": "Google (8.8.8.8)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_5",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "Quad9 (9.9.9.9)",
-        "en": "Quad9 (9.9.9.9)",
-        "pt": "Quad9 (9.9.9.9)",
-        "de": "Quad9 (9.9.9.9)",
-        "fr": "Quad9 (9.9.9.9)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_6",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "OpenDNS (208.67.222.222)",
-        "en": "OpenDNS (208.67.222.222)",
-        "pt": "OpenDNS (208.67.222.222)",
-        "de": "OpenDNS (208.67.222.222)",
-        "fr": "OpenDNS (208.67.222.222)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_7",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "Cloudflare DoH (1.1.1.1)",
-        "en": "Cloudflare DoH (1.1.1.1)",
-        "pt": "Cloudflare DoH (1.1.1.1)",
-        "de": "Cloudflare DoH (1.1.1.1)",
-        "fr": "Cloudflare DoH (1.1.1.1)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_8",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "Google DoH (8.8.8.8)",
-        "en": "Google DoH (8.8.8.8)",
-        "pt": "Google DoH (8.8.8.8)",
-        "de": "Google DoH (8.8.8.8)",
-        "fr": "Google DoH (8.8.8.8)"
-       }
-      },
-      {
-       "displayName": "Setting_gaming-dns-server_Option_9",
-       "isDefault": false,
-       "isRecommended": false,
-       "text": {
-        "es": "Quad9 DoH (9.9.9.9)",
-        "en": "Quad9 DoH (9.9.9.9)",
-        "pt": "Quad9 DoH (9.9.9.9)",
-        "de": "Quad9 DoH (9.9.9.9)",
-        "fr": "Quad9 DoH (9.9.9.9)"
-       }
-      }
-     ],
-     "power": [],
-     "tasks": [],
-     "scripts": [
-      {
-       "enabledScript": "Get-NetAdapter | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ServerAddresses @('{{primary}}','{{secondary}}') }",
-       "disabledScript": "Get-NetAdapter | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.InterfaceIndex -ResetServerAddresses }",
-       "requiresElevation": true
-      },
-      {
-       "enabledScript": "$known = @('1.1.1.1','1.0.0.1','8.8.8.8','8.8.4.4','9.9.9.9','149.112.112.112'); foreach ($s in $known) { netsh dns delete encryption server=$s 2>$null | Out-Null }; $t = '{{dohtemplate}}'; if ($t -and $t -notmatch '^\\{\\{') { netsh dns add encryption server={{primary}} dohtemplate=$t autoupgrade=yes udpfallback=no | Out-Null; netsh dns add encryption server={{secondary}} dohtemplate=$t autoupgrade=yes udpfallback=no | Out-Null }",
-       "disabledScript": "$known = @('1.1.1.1','1.0.0.1','8.8.8.8','8.8.4.4','9.9.9.9','149.112.112.112'); foreach ($s in $known) { netsh dns delete encryption server=$s 2>$null | Out-Null }",
-       "requiresElevation": true
-      }
-     ]
-    },
-    {
      "id": "gaming-virtualization-based-security",
      "group": "Security",
      "groupText": {
@@ -21650,6 +21859,163 @@
        "requiresElevation": true
       }
      ]
+    },
+    {
+     "id": "gaming-system-detailed-bsod",
+     "group": "",
+     "groupText": {
+      "es": "",
+      "en": "",
+      "pt": "",
+      "de": "",
+      "fr": ""
+     },
+     "icon": "Bug",
+     "inputType": "Toggle",
+     "isSubjectivePreference": true,
+     "requiresConfirmation": false,
+     "requiresRestart": false,
+     "isWindows11Only": false,
+     "isWindows10Only": false,
+     "addedInVersion": "26.12.20",
+     "recommendedToggleState": true,
+     "defaultToggleState": false,
+     "resolveUnmatchedToDefault": false,
+     "texts": {
+      "es": {
+       "name": "Información detallada de pantalla azul (BSOD)",
+       "description": "Muestra los parámetros técnicos y oculta la carita triste en la pantalla azul de error"
+      },
+      "en": {
+       "name": "Detailed Blue Screen (BSOD) Info",
+       "description": "Shows technical bug check parameters and hides the sad face on the blue screen"
+      },
+      "pt": {
+       "name": "Informações detalhadas de ecrã azul (BSOD)",
+       "description": "Mostra os parâmetros técnicos e oculta a cara triste no ecrã azul de erro"
+      },
+      "de": {
+       "name": "Ausführliche Bluescreen-Informationen (BSOD)",
+       "description": "Zeigt technische Fehlerparameter an und blendet das traurige Gesicht auf dem Bluescreen aus"
+      },
+      "fr": {
+       "name": "Informations détaillées d'écran bleu (BSOD)",
+       "description": "Affiche les paramètres techniques et masque le visage triste sur l'écran bleu"
+      }
+     },
+     "registry": [
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\CrashControl",
+       "valueName": "DisplayParameters",
+       "recommendedValue": 1,
+       "defaultValue": 0,
+       "enabledValue": [
+        1
+       ],
+       "disabledValue": [
+        0
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": false,
+       "lockKeyAccess": false
+      },
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\CrashControl",
+       "valueName": "DisableEmoticon",
+       "recommendedValue": 1,
+       "defaultValue": 0,
+       "enabledValue": [
+        1
+       ],
+       "disabledValue": [
+        0
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": false,
+       "lockKeyAccess": false
+      }
+     ],
+     "options": [],
+     "power": [],
+     "tasks": [],
+     "scripts": []
+    },
+    {
+     "id": "gaming-system-verbose-logon-status",
+     "group": "",
+     "groupText": {
+      "es": "",
+      "en": "",
+      "pt": "",
+      "de": "",
+      "fr": ""
+     },
+     "icon": "Console",
+     "inputType": "Toggle",
+     "isSubjectivePreference": true,
+     "requiresConfirmation": false,
+     "requiresRestart": false,
+     "isWindows11Only": false,
+     "isWindows10Only": false,
+     "addedInVersion": "26.12.20",
+     "recommendedToggleState": false,
+     "defaultToggleState": false,
+     "resolveUnmatchedToDefault": false,
+     "texts": {
+      "es": {
+       "name": "Mensajes detallados de estado de inicio de sesión",
+       "description": "Muestra los mensajes detallados de servicios y directivas mientras Windows inicia, apaga, inicia sesión o cierra sesión"
+      },
+      "en": {
+       "name": "Verbose Logon Status Messages",
+       "description": "Shows detailed service and policy messages while Windows starts, shuts down, signs in or signs out"
+      },
+      "pt": {
+       "name": "Mensagens detalhadas de estado de início de sessão",
+       "description": "Mostra mensagens detalhadas de serviços e políticas enquanto o Windows inicia, encerra, inicia sessão ou termina sessão"
+      },
+      "de": {
+       "name": "Ausführliche Anmeldestatusmeldungen",
+       "description": "Zeigt ausführliche Dienst- und Richtlinienmeldungen beim Starten, Herunterfahren, Anmelden und Abmelden von Windows"
+      },
+      "fr": {
+       "name": "Messages détaillés d'état de connexion",
+       "description": "Affiche les messages détaillés des services et stratégies pendant le démarrage, l'arrêt, la connexion ou la déconnexion de Windows"
+      }
+     },
+     "registry": [
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System",
+       "valueName": "VerboseStatus",
+       "recommendedValue": 0,
+       "defaultValue": 0,
+       "enabledValue": [
+        1
+       ],
+       "disabledValue": [
+        0
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": true,
+       "lockKeyAccess": false
+      }
+     ],
+     "options": [],
+     "power": [],
+     "tasks": [],
+     "scripts": []
     }
    ]
   },
@@ -30740,6 +31106,75 @@
      "scripts": []
     },
     {
+     "id": "explorer-customization-nav-recycle-bin",
+     "group": "Navigation Pane",
+     "groupText": {
+      "es": "Panel de Navegación",
+      "en": "Navigation Pane",
+      "pt": "Painel de Navegação",
+      "de": "Navigationsbereich",
+      "fr": "Volet de navigation"
+     },
+     "icon": "TrashCanOutline",
+     "inputType": "Toggle",
+     "isSubjectivePreference": true,
+     "requiresConfirmation": false,
+     "requiresRestart": false,
+     "restartProcess": "Explorer",
+     "isWindows11Only": false,
+     "isWindows10Only": false,
+     "addedInVersion": "26.12.20",
+     "recommendedToggleState": true,
+     "defaultToggleState": false,
+     "resolveUnmatchedToDefault": false,
+     "texts": {
+      "es": {
+       "name": "Mostrar Papelera de reciclaje en el panel de navegación",
+       "description": "Muestra la Papelera de reciclaje en el panel de navegación del Explorador"
+      },
+      "en": {
+       "name": "Show Recycle Bin in Navigation Pane",
+       "description": "Shows the Recycle Bin in the File Explorer navigation pane"
+      },
+      "pt": {
+       "name": "Mostrar Reciclagem no painel de navegação",
+       "description": "Mostra a Reciclagem no painel de navegação do Explorador de Ficheiros"
+      },
+      "de": {
+       "name": "Papierkorb im Navigationsbereich anzeigen",
+       "description": "Zeigt den Papierkorb im Navigationsbereich des Datei-Explorers an"
+      },
+      "fr": {
+       "name": "Afficher la Corbeille dans le volet de navigation",
+       "description": "Affiche la Corbeille dans le volet de navigation de l'Explorateur de fichiers"
+      }
+     },
+     "registry": [
+      {
+       "keyPath": "HKEY_CURRENT_USER\\Software\\Classes\\CLSID\\{645FF040-5081-101B-9F08-00AA002F954E}",
+       "valueName": "System.IsPinnedToNameSpaceTree",
+       "recommendedValue": 1,
+       "enabledValue": [
+        1
+       ],
+       "disabledValue": [
+        null
+       ],
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": false,
+       "lockKeyAccess": false
+      }
+     ],
+     "options": [],
+     "power": [],
+     "tasks": [],
+     "scripts": []
+    },
+    {
      "id": "explorer-long-file-paths",
      "group": "Files and Folders",
      "groupText": {
@@ -30801,6 +31236,126 @@
       }
      ],
      "options": [],
+     "power": [],
+     "tasks": [],
+     "scripts": []
+    },
+    {
+     "id": "explorer-ntfs-8dot3-names",
+     "group": "Files and Folders",
+     "groupText": {
+      "es": "Archivos y Carpetas",
+      "en": "Files and Folders",
+      "pt": "Ficheiros e Pastas",
+      "de": "Dateien und Ordner",
+      "fr": "Fichiers et dossiers"
+     },
+     "icon": "FileHidden",
+     "inputType": "Selection",
+     "isSubjectivePreference": true,
+     "requiresConfirmation": false,
+     "requiresRestart": false,
+     "isWindows11Only": false,
+     "isWindows10Only": false,
+     "addedInVersion": "26.12.20",
+     "resolveUnmatchedToDefault": false,
+     "texts": {
+      "es": {
+       "name": "Nombres cortos NTFS (8.3)",
+       "description": "Controla si NTFS crea nombres cortos compatibles con MS-DOS (8.3) para archivos y carpetas nuevos"
+      },
+      "en": {
+       "name": "NTFS Short Names (8.3)",
+       "description": "Controls whether NTFS creates MS-DOS-compatible short (8.3) names for new files and folders"
+      },
+      "pt": {
+       "name": "Nomes curtos NTFS (8.3)",
+       "description": "Controla se o NTFS cria nomes curtos compatíveis com MS-DOS (8.3) para novos ficheiros e pastas"
+      },
+      "de": {
+       "name": "NTFS-Kurznamen (8.3)",
+       "description": "Legt fest, ob NTFS kurze MS-DOS-kompatible Namen (8.3) für neue Dateien und Ordner erstellt"
+      },
+      "fr": {
+       "name": "Noms courts NTFS (8.3)",
+       "description": "Contrôle si NTFS crée des noms courts compatibles MS-DOS (8.3) pour les nouveaux fichiers et dossiers"
+      }
+     },
+     "registry": [
+      {
+       "keyPath": "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+       "valueName": "NtfsDisable8dot3NameCreation",
+       "valueType": "DWord",
+       "isPrimary": false,
+       "modifyByteOnly": false,
+       "applyPerNetworkInterface": false,
+       "applyPerMonitor": false,
+       "isGroupPolicy": false,
+       "lockKeyAccess": false
+      }
+     ],
+     "options": [
+      {
+       "displayName": "Per Volume (Default)",
+       "isDefault": true,
+       "isRecommended": true,
+       "valueMappings": {
+        "NtfsDisable8dot3NameCreation": 2
+       },
+       "text": {
+        "es": "Por volumen (Predeterminado)",
+        "en": "Per Volume (Default)",
+        "pt": "Por volume (Padrão)",
+        "de": "Pro Volume (Standard)",
+        "fr": "Par volume (Par défaut)"
+       }
+      },
+      {
+       "displayName": "Disabled (All Volumes)",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "NtfsDisable8dot3NameCreation": 1
+       },
+       "text": {
+        "es": "Desactivados (todos los volúmenes)",
+        "en": "Disabled (All Volumes)",
+        "pt": "Desativados (todos os volumes)",
+        "de": "Deaktiviert (alle Datenträger)",
+        "fr": "Désactivés (tous les volumes)"
+       }
+      },
+      {
+       "displayName": "Disabled (Except System Volume)",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "NtfsDisable8dot3NameCreation": 3
+       },
+       "text": {
+        "es": "Desactivados (excepto volumen del sistema)",
+        "en": "Disabled (Except System Volume)",
+        "pt": "Desativados (exceto volume do sistema)",
+        "de": "Deaktiviert (außer Systemdatenträger)",
+        "fr": "Désactivés (sauf volume système)"
+       }
+      },
+      {
+       "displayName": "Enabled (All Volumes)",
+       "isDefault": false,
+       "isRecommended": false,
+       "valueMappings": {
+        "NtfsDisable8dot3NameCreation": 0
+       },
+       "text": {
+        "es": "Activados (todos los volúmenes)",
+        "en": "Enabled (All Volumes)",
+        "pt": "Ativados (todos os volumes)",
+        "de": "Aktiviert (alle Datenträger)",
+        "fr": "Activés (tous les volumes)"
+       }
+      }
+     ],
      "power": [],
      "tasks": [],
      "scripts": []

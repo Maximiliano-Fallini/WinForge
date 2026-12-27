@@ -119,6 +119,8 @@ public sealed partial class ConfiguracionPage : Page
         DeveloperLogsToggle.Toggled += OnDeveloperLogsToggled;
         LaunchAtStartupToggle.Toggled += OnLaunchAtStartupToggled;
         StartMinimizedToggle.Toggled += OnStartMinimizedToggled;
+        AutoUpdateToggle.Toggled += OnAutoUpdateToggled;
+        AutoComponentsToggle.Toggled += OnAutoComponentsToggled;
         CardTiltToggle.Toggled += OnCardTiltToggled;
         CardSkinCustomButton.Click += CardSkinCustomButton_Click;
         // Selector 2D / 3D de las cards: toda la tarjeta es un RadioButton lookless
@@ -198,6 +200,9 @@ public sealed partial class ConfiguracionPage : Page
             DeveloperLogsToggle.IsOn = _settingsService.Get("logging.developerLogs", false);
             LaunchAtStartupToggle.IsOn = _startupService.IsEnabled();
             StartMinimizedToggle.IsOn = _settingsService.Get("window.startMinimized", false);
+            AutoUpdateToggle.IsOn = _settingsService.Get("updates.autoUpdate", false);
+            AutoComponentsToggle.IsOn = _settingsService.Get("updates.autoComponents", false);
+            AutoComponentsCard.Visibility = AutoUpdateToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
             // Estilo de las cards de la biblioteca de juegos: 2D (tarjetas planas) ↔ 3D
             // (cartuchos con profundidad). Por defecto, 3D: es el estilo con el que la
             // biblioteca arranca si el usuario nunca eligió. El ajuste lo relee la
@@ -1333,11 +1338,12 @@ public sealed partial class ConfiguracionPage : Page
         bool force = _pawnIoService.GetStatus().Installed;
         SetPawnIoBusy(true);
         // persistent: el progreso queda hasta que lo reemplaza el resultado (o falla).
-        Feedback.Set(PawnIoFeedbackText, I18n.T("Descargando e instalando PawnIO…"), Feedback.AccentBrush, persistent: true);
+        Feedback.Running(PawnIoFeedbackText, "Descargando e instalando PawnIO…", persistent: true);
+        var progress = new Progress<DriverDownloadProgress>(UpdatePawnIoDownloadProgress);
 
         try
         {
-            var result = await Task.Run(() => _pawnIoService.InstallAsync(force));
+            var result = await Task.Run(() => _pawnIoService.InstallAsync(force, progress));
             if (result.Success)
             {
                 // Instalar el driver y no reiniciar no sirve de nada: LHM cachea la
@@ -1387,7 +1393,7 @@ public sealed partial class ConfiguracionPage : Page
 
         _pawnIoBusy = true;
         SetPawnIoBusy(true);
-        Feedback.Set(PawnIoFeedbackText, I18n.T("Desinstalando PawnIO…"), Feedback.AccentBrush, persistent: true);
+        Feedback.Running(PawnIoFeedbackText, "Desinstalando PawnIO…", persistent: true);
 
         try
         {
@@ -1420,12 +1426,43 @@ public sealed partial class ConfiguracionPage : Page
             Feedback.Error(PawnIoFeedbackText, I18n.T("No se pudo reiniciar WinForge. Cerralo y abrilo a mano."));
     }
 
+    /// <summary>
+    /// Pinta el avance de la descarga de PawnIO: porcentaje y barra fina en la card
+    /// (mismo estilo que el Workshop) y el peso total del instalador a la derecha.
+    /// </summary>
+    private void UpdatePawnIoDownloadProgress(DriverDownloadProgress progress)
+    {
+        if (progress.Completed)
+        {
+            Feedback.Running(PawnIoFeedbackText, "Instalando PawnIO…", persistent: true);
+            PawnIoDownloadBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        Feedback.Running(PawnIoFeedbackText, I18n.T("Descargando... {0}%", progress.Percent), persistent: true);
+        PawnIoDownloadBar.Value = progress.Percent;
+        PawnIoDownloadBar.Visibility = Visibility.Visible;
+        long total = progress.TotalBytes > 0 ? progress.TotalBytes : progress.BytesRead;
+        if (total > 0)
+        {
+            PawnIoDownloadSizeText.Text = FormatBytes(total);
+            PawnIoDownloadSizeText.Visibility = Visibility.Visible;
+        }
+    }
+
     private void SetPawnIoBusy(bool busy)
     {
         PawnIoProgressRing.IsActive = busy;
         PawnIoProgressRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        PawnIoRepoButton.IsEnabled = !busy;
         PawnIoInstallButton.IsEnabled = !busy;
         PawnIoUninstallButton.IsEnabled = !busy;
+        if (!busy)
+        {
+            PawnIoDownloadBar.Visibility = Visibility.Collapsed;
+            PawnIoDownloadSizeText.Visibility = Visibility.Collapsed;
+            PawnIoDownloadBar.Value = 0;
+        }
     }
 
     // ===================== hidusbf =====================
@@ -1439,11 +1476,12 @@ public sealed partial class ConfiguracionPage : Page
         if (_hidUsbfBusy) return;
         _hidUsbfBusy = true;
         SetHidUsbfBusy(true);
-        Feedback.Set(HidUsbfFeedbackText, I18n.T("Descargando e instalando hidusbf…"), Feedback.AccentBrush);
+        Feedback.Running(HidUsbfFeedbackText, "Descargando e instalando hidusbf…", persistent: true);
+        var progress = new Progress<DriverDownloadProgress>(UpdateHidUsbfDownloadProgress);
 
         try
         {
-            string? driverPath = await _usbOverclockService.DownloadComponentAsync();
+            string? driverPath = await _usbOverclockService.DownloadComponentAsync(progress: progress);
             if (string.IsNullOrEmpty(driverPath))
             {
                 string? reason = _usbOverclockService.LastComponentDownloadError;
@@ -1454,6 +1492,7 @@ public sealed partial class ConfiguracionPage : Page
                 return;
             }
 
+            Feedback.Running(HidUsbfFeedbackText, "Instalando hidusbf…", persistent: true);
             bool installed = await _usbOverclockService.InstallFilterServiceAsync(driverPath);
             if (!installed)
             {
@@ -1502,7 +1541,7 @@ public sealed partial class ConfiguracionPage : Page
 
         _hidUsbfBusy = true;
         SetHidUsbfBusy(true);
-        Feedback.Set(HidUsbfFeedbackText, I18n.T("Desinstalando hidusbf…"), Feedback.AccentBrush);
+        Feedback.Running(HidUsbfFeedbackText, "Desinstalando hidusbf…", persistent: true);
 
         try
         {
@@ -1533,12 +1572,43 @@ public sealed partial class ConfiguracionPage : Page
         }
     }
 
+    /// <summary>
+    /// Pinta el avance de la descarga de hidusbf: porcentaje, barra fina y peso del
+    /// paquete a la derecha, con el mismo aspecto que la descarga del Workshop.
+    /// </summary>
+    private void UpdateHidUsbfDownloadProgress(DriverDownloadProgress progress)
+    {
+        if (progress.Completed)
+        {
+            Feedback.Running(HidUsbfFeedbackText, "Instalando hidusbf…", persistent: true);
+            HidUsbfDownloadBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        Feedback.Running(HidUsbfFeedbackText, I18n.T("Descargando... {0}%", progress.Percent), persistent: true);
+        HidUsbfDownloadBar.Value = progress.Percent;
+        HidUsbfDownloadBar.Visibility = Visibility.Visible;
+        long total = progress.TotalBytes > 0 ? progress.TotalBytes : progress.BytesRead;
+        if (total > 0)
+        {
+            HidUsbfDownloadSizeText.Text = FormatBytes(total);
+            HidUsbfDownloadSizeText.Visibility = Visibility.Visible;
+        }
+    }
+
     private void SetHidUsbfBusy(bool busy)
     {
         HidUsbfProgressRing.IsActive = busy;
         HidUsbfProgressRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        HidUsbfRepoButton.IsEnabled = !busy;
         HidUsbfInstallButton.IsEnabled = !busy;
         HidUsbfUninstallButton.IsEnabled = !busy;
+        if (!busy)
+        {
+            HidUsbfDownloadBar.Visibility = Visibility.Collapsed;
+            HidUsbfDownloadSizeText.Visibility = Visibility.Collapsed;
+            HidUsbfDownloadBar.Value = 0;
+        }
     }
 
     private async void ClearCacheButton_Click(object sender, RoutedEventArgs e)
@@ -2689,6 +2759,23 @@ public sealed partial class ConfiguracionPage : Page
                 }
             }
         }
+    }
+
+    private void OnAutoUpdateToggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading) return;
+        _settingsService.Set("updates.autoUpdate", AutoUpdateToggle.IsOn);
+        _settingsService.Save();
+        // La opción de componentes vive dentro de esta: se despliega al activarla y se
+        // oculta al apagarla (sin borrar su valor, para que vuelva como estaba).
+        AutoComponentsCard.Visibility = AutoUpdateToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnAutoComponentsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading) return;
+        _settingsService.Set("updates.autoComponents", AutoComponentsToggle.IsOn);
+        _settingsService.Save();
     }
 
     private void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)

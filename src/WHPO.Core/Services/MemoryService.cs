@@ -77,8 +77,12 @@ public class MemoryService : IMemoryService
     private int _minTimerResolution = 156250; // 15.625ms (la más gruesa)
     private int _maxTimerResolution = 5000; // 0.5ms (la más fina)
     private bool _timerResolutionQueried = false;
-    private System.Diagnostics.PerformanceCounter? _standbyCounter;
-    private bool _standbyCounterInitialized = false;
+    // Respaldo de la lista en espera por contadores de rendimiento (solo si
+    // NtQuerySystemInformation no responde). La lectura principal es nativa.
+    private PerformanceCounter? _standbyCoreCounter;
+    private PerformanceCounter? _standbyNormalCounter;
+    private PerformanceCounter? _standbyReserveCounter;
+    private readonly object _standbyFallbackLock = new();
     private readonly object _statsCacheLock = new();
     private MemoryStats? _cachedMemoryStats;
     private DateTime _lastMemoryStatsRefresh = DateTime.MinValue;
@@ -231,6 +235,35 @@ public class MemoryService : IMemoryService
         public ulong TimerRequestCount;
     }
 
+    // SYSTEM_MEMORY_LIST_INFORMATION (clase 0x50): conteo de páginas por lista del
+    // sistema. La lista en espera (standby) es la suma de sus 8 prioridades.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEM_MEMORY_LIST_INFORMATION
+    {
+        public nuint ZeroPageCount;
+        public nuint FreePageCount;
+        public nuint ModifiedPageCount;
+        public nuint ModifiedNoWritePageCount;
+        public nuint BadPageCount;
+        public nuint Priority0;
+        public nuint Priority1;
+        public nuint Priority2;
+        public nuint Priority3;
+        public nuint Priority4;
+        public nuint Priority5;
+        public nuint Priority6;
+        public nuint Priority7;
+        public nuint Repurposed0;
+        public nuint Repurposed1;
+        public nuint Repurposed2;
+        public nuint Repurposed3;
+        public nuint Repurposed4;
+        public nuint Repurposed5;
+        public nuint Repurposed6;
+        public nuint Repurposed7;
+        public nuint ModifiedPageCountPageFile;
+    }
+
     [DllImport("ntdll.dll", SetLastError = true)]
     private static extern int NtSetSystemInformation(int SystemInformationClass, ref uint SystemInformation, int SystemInformationLength);
 
@@ -245,6 +278,9 @@ public class MemoryService : IMemoryService
 
     [DllImport("ntdll.dll", SetLastError = true)]
     private static extern int NtQuerySystemInformation(int SystemInformationClass, ref SYSTEM_TIMER_INFORMATION SystemInformation, int SystemInformationLength, out int ReturnLength);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQuerySystemInformation(int SystemInformationClass, out SYSTEM_MEMORY_LIST_INFORMATION SystemInformation, int SystemInformationLength, out int ReturnLength);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX lpBuffer);
@@ -361,42 +397,68 @@ public class MemoryService : IMemoryService
 
     public double GetStandbyListSizeMB()
     {
+        // Lectura nativa de la lista en espera completa: suma de las 8 prioridades.
+        // Antes se leía solo el contador "Standby Cache Normal Priority Bytes", que
+        // deja afuera las listas reserva y core (casi la mitad del total real) y por
+        // eso el valor no coincidía ni bajaba como corresponde tras limpiar.
         try
         {
-            // Usar Performance Counter cacheado para obtener la lista standby.
-            // Crear un PerformanceCounter nuevo en cada llamada es muy costoso y causa picos de CPU.
-            if (_standbyCounter == null)
+            int size = Marshal.SizeOf<SYSTEM_MEMORY_LIST_INFORMATION>();
+            int status = NtQuerySystemInformation(SystemMemoryListInformation, out var info, size, out _);
+            if (status >= 0)
             {
-                _standbyCounter = new System.Diagnostics.PerformanceCounter("Memory", "Standby Cache Normal Priority Bytes");
+                ulong pages = (ulong)info.Priority0 + (ulong)info.Priority1 + (ulong)info.Priority2 + (ulong)info.Priority3
+                    + (ulong)info.Priority4 + (ulong)info.Priority5 + (ulong)info.Priority6 + (ulong)info.Priority7;
+                return pages * (ulong)Environment.SystemPageSize / (1024.0 * 1024.0);
             }
-
-            var standbyBytes = _standbyCounter.NextValue();
-
-            // Solo la primera vez esperar para obtener un valor inicial estable
-            if (!_standbyCounterInitialized)
-            {
-                Thread.Sleep(100);
-                standbyBytes = _standbyCounter.NextValue();
-                _standbyCounterInitialized = true;
-            }
-
-            return standbyBytes / (1024.0 * 1024.0);
+            _loggingService.LogWarning($"No se pudo consultar la lista en espera (código 0x{status:X8}); se usa el respaldo por contadores");
         }
         catch (Exception ex)
         {
-            _loggingService.LogError("Error obteniendo tamaño de lista standby", ex);
-            // Fallback: estimar usando la memoria disponible
-            try
-            {
-                var status = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
-                if (GlobalMemoryStatusEx(ref status))
-                {
-                    // La lista standby suele ser una parte de la memoria disponible
-                    return status.ullAvailPhys / (1024.0 * 1024.0) * 0.3;
-                }
-            }
-            catch { }
-            return 0;
+            _loggingService.LogWarning($"Error consultando la lista en espera: {ex.Message}; se usa el respaldo por contadores");
+        }
+
+        return GetStandbyListSizeMBFallback();
+    }
+
+    /// <summary>
+    /// Respaldo para cuando la consulta nativa falla: la lista en espera completa es
+    /// la suma de las listas core, normal y reserva.
+    /// </summary>
+    private double GetStandbyListSizeMBFallback()
+    {
+        lock (_standbyFallbackLock)
+        {
+            double core = ReadStandbyCounterMB(ref _standbyCoreCounter, "Standby Cache Core Bytes");
+            double normal = ReadStandbyCounterMB(ref _standbyNormalCounter, "Standby Cache Normal Priority Bytes");
+            double reserve = ReadStandbyCounterMB(ref _standbyReserveCounter, "Standby Cache Reserve Bytes");
+            if (core >= 0 || normal >= 0 || reserve >= 0)
+                return Math.Max(0, core) + Math.Max(0, normal) + Math.Max(0, reserve);
+        }
+
+        // Último recurso: estimar usando la memoria disponible.
+        try
+        {
+            var status = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
+            if (GlobalMemoryStatusEx(ref status))
+                return status.ullAvailPhys / (1024.0 * 1024.0) * 0.3;
+        }
+        catch { }
+        return 0;
+    }
+
+    /// <summary>Lee un contador de rendimiento de la lista en espera; -1 si no está disponible.</summary>
+    private double ReadStandbyCounterMB(ref PerformanceCounter? counter, string name)
+    {
+        try
+        {
+            counter ??= new PerformanceCounter("Memory", name);
+            return counter.NextValue() / (1024.0 * 1024.0);
+        }
+        catch (Exception ex)
+        {
+            _loggingService.LogDebug($"Contador '{name}' no disponible: {ex.Message}");
+            return -1;
         }
     }
 
@@ -461,6 +523,7 @@ public class MemoryService : IMemoryService
             try
             {
                 progress?.Report(0);
+                InvalidateStatsCache();
 
                 var before = GetMemoryStats();
                 double standbyBeforeMB = before.StandbyMB;
@@ -1076,6 +1139,9 @@ public class MemoryService : IMemoryService
                 if (status == 0)
                 {
                     Thread.Sleep(500);
+                    // Que la UI y la bandeja vean el valor nuevo ya mismo, sin esperar
+                    // a que venza la caché de estadísticas.
+                    InvalidateStatsCache();
                     double afterMB = GetStandbyListSizeMB();
                     double freedMB = Math.Max(0, beforeMB - afterMB);
 

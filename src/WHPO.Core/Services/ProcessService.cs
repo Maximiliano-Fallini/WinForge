@@ -664,6 +664,19 @@ public sealed class ProcessService : IProcessService
         return MatchesRulePath(processPath, ruleExe);
     }
 
+    /// <summary>
+    /// Igual que MatchesRuleKey pero con el pid: una entrada de app empaquetada
+    /// ("pkg:&lt;familia&gt;") matchea a cualquier proceso de esa familia (la app y
+    /// sus hospedados: backgroundTaskHost, RuntimeBroker...).
+    /// </summary>
+    private bool MatchesRuleKey(int pid, string processName, string? processPath, string ruleExe)
+    {
+        if (PackagedApps.FamilyFromEntry(ruleExe) is { } family)
+            return PackagedApps.TryGetFamily(pid, out var procFamily)
+                && string.Equals(procFamily, family, StringComparison.OrdinalIgnoreCase);
+        return MatchesRuleKey(processName, processPath, ruleExe);
+    }
+
     /// <summary>Nombre exacto o alias declarado (VM de emulador, stub resuelto…).</summary>
     private bool MatchesRuleName(string processName, string ruleExe)
     {
@@ -1777,6 +1790,13 @@ public sealed class ProcessService : IProcessService
         try
         {
             EnsureExpectedExe(session);
+            // App empaquetada: la regla "pkg:<familia>" abarca a todos los procesos
+            // vivos de la familia, sin heurísticas de launcher/helper.
+            if (PackagedApps.FamilyFromEntry(session.RuleKey) is { } pkgFamily)
+            {
+                ScanPackagedForLaunchSession(session, pkgFamily);
+                return;
+            }
             var now = DateTime.UtcNow;
             var candidates = new List<LaunchCandidate>();
             var alivePids = new HashSet<int>();
@@ -1793,7 +1813,7 @@ public sealed class ProcessService : IProcessService
                     lock (session.Sync) already = session.AppliedPids.Contains(p.Id);
                     if (already) continue;
                     TryGetProcessPath(p, out var ppath);
-                    var quality = MatchLaunchSession(session, pname, ppath);
+                    var quality = MatchLaunchSession(session, p.Id, pname, ppath);
                     if (quality == LaunchMatchQuality.None) continue;
 
                     DateTime start = now;
@@ -1924,6 +1944,32 @@ public sealed class ProcessService : IProcessService
         }
     }
 
+    /// <summary>
+    /// Barrido de una sesión de app empaquetada: la regla "pkg:&lt;familia&gt;" alcanza
+    /// a todos los procesos vivos de la familia (la app y sus hospedados).
+    /// </summary>
+    private void ScanPackagedForLaunchSession(LaunchSession session, string family)
+    {
+        foreach (var pid in PackagedApps.FindPidsForFamily(family))
+        {
+            bool already;
+            lock (session.Sync) already = session.AppliedPids.Contains(pid);
+            if (already) continue;
+            string pname = "packaged.exe";
+            string? ppath = null;
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                if (p.HasExited) continue;
+                pname = p.ProcessName + ".exe";
+                TryGetProcessPath(p, out ppath);
+            }
+            catch { continue; }
+            MarkSessionProcess(pid, pname, ppath, session.RuleKey);
+            ApplyRuleToSessionProcess(session, pid, pname, ppath, LaunchMatchQuality.Name);
+        }
+    }
+
     private static bool IsCandidateSettled(LaunchSession session, LaunchCandidate candidate, DateTime now, TimeSpan settle)
     {
         if (settle <= TimeSpan.Zero) return true;
@@ -1967,8 +2013,14 @@ public sealed class ProcessService : IProcessService
     /// alias es la señal más confiable; la ruta exacta del exe esperado, la
     /// siguiente; estar dentro de la carpeta, solo un candidato débil.
     /// </summary>
-    private LaunchMatchQuality MatchLaunchSession(LaunchSession session, string pname, string? ppath)
+    private LaunchMatchQuality MatchLaunchSession(LaunchSession session, int pid, string pname, string? ppath)
     {
+        // App empaquetada: matchea cualquier proceso de la familia (la app y sus hospedados).
+        if (PackagedApps.FamilyFromEntry(session.RuleKey) is { } family)
+            return PackagedApps.TryGetFamily(pid, out var procFamily)
+                && string.Equals(procFamily, family, StringComparison.OrdinalIgnoreCase)
+                ? LaunchMatchQuality.Name
+                : LaunchMatchQuality.None;
         if (MatchesRuleName(pname, session.RuleKey)) return LaunchMatchQuality.Name;
         if (!string.IsNullOrEmpty(ppath) && !string.IsNullOrEmpty(session.ExpectedExePath)
             && string.Equals(ppath, session.ExpectedExePath, StringComparison.OrdinalIgnoreCase))
@@ -1979,7 +2031,7 @@ public sealed class ProcessService : IProcessService
     }
 
     /// <summary>Sesión activa que corresponde a un proceso (null si ninguna).</summary>
-    private LaunchSession? FindLaunchSessionForProcess(string pname, string? ppath, out LaunchMatchQuality quality)
+    private LaunchSession? FindLaunchSessionForProcess(int pid, string pname, string? ppath, out LaunchMatchQuality quality)
     {
         quality = LaunchMatchQuality.None;
         List<LaunchSession> sessions;
@@ -1990,7 +2042,7 @@ public sealed class ProcessService : IProcessService
         LaunchSession? best = null;
         foreach (var session in sessions)
         {
-            var q = MatchLaunchSession(session, pname, ppath);
+            var q = MatchLaunchSession(session, pid, pname, ppath);
             if (q > quality)
             {
                 quality = q;
@@ -2248,7 +2300,7 @@ public sealed class ProcessService : IProcessService
                 if (adef != null && !adef.ChildProcessesInheritRule) return null;
 
                 foreach (var key in keys)
-                    if (MatchesRuleKey(pname, ppath, key)) return key;
+                    if (MatchesRuleKey(p.Id, pname, ppath, key)) return key;
 
                 // Si el ancestro tiene ruta legible y está fuera de una carpeta de
                 // juego conocida, no es parte de la cadena del juego: cortar.
@@ -2579,6 +2631,8 @@ public sealed class ProcessService : IProcessService
 
     private void RemoveBirthPriority(string exe)
     {
+        // App empaquetada: no tiene exe propio en IFEO; sus reglas se aplican en vivo.
+        if (PackagedApps.IsEntry(exe)) return;
         // Mismos targets que ApplyBirthPriority: el exe de la regla y todos los exe
         // de su carpeta de instalación (el proceso real suele tener otro nombre).
         // El registro de lo escrito manda: así se limpia también un juego que ya se
@@ -2791,6 +2845,8 @@ public sealed class ProcessService : IProcessService
     /// </summary>
     private void SyncBirthPriority(string exe, ProcessRule? rule)
     {
+        // App empaquetada: no tiene exe propio en IFEO; sus reglas se aplican en vivo.
+        if (PackagedApps.IsEntry(exe)) return;
         int? cpu = rule?.CpuPriority;
         int? io = rule?.IoPriority;
         bool any = (cpu is int c && PerfOptionsCpuValue(c) != null)
@@ -2825,6 +2881,9 @@ public sealed class ProcessService : IProcessService
 
             foreach (var (exe, rule) in rules)
             {
+                // App empaquetada: no usa prioridad de nacimiento (no hay exe propio
+                // en IFEO); sus reglas se aplican en vivo por familia.
+                if (PackagedApps.IsEntry(exe)) continue;
                 // 2) La regla sigue, pero el juego ya no: la carpeta anotada desapareció y
                 //    no hay una nueva conocida (si la hay, el juego se movió y se reescribe
                 //    abajo). Se retira lo escrito; la regla se conserva.
@@ -2895,7 +2954,7 @@ public sealed class ProcessService : IProcessService
                 {
                     if (p.HasExited) continue;
                     TryGetProcessPath(p, out var ppath);
-                    if (!MatchesRuleKey(p.ProcessName + ".exe", ppath, exe)) continue;
+                    if (!MatchesRuleKey(p.Id, p.ProcessName + ".exe", ppath, exe)) continue;
                     double wsMB = p.WorkingSet64 / (1024.0 * 1024.0);
                     return new ProcessAppInfo(p.Id, p.ProcessName, p.ProcessName + ".exe", null, 0, wsMB);
                 }
@@ -2930,7 +2989,7 @@ public sealed class ProcessService : IProcessService
                 {
                     if (p.HasExited) continue;
                     TryGetProcessPath(p, out var ppath);
-                    if (!MatchesRuleKey(p.ProcessName + ".exe", ppath, ruleExe)) continue;
+                    if (!MatchesRuleKey(p.Id, p.ProcessName + ".exe", ppath, ruleExe)) continue;
                     double wsMB = p.WorkingSet64 / (1024.0 * 1024.0);
                     result.Add(new ProcessAppInfo(p.Id, p.ProcessName, p.ProcessName + ".exe", null, 0, wsMB));
                 }
@@ -2953,7 +3012,7 @@ public sealed class ProcessService : IProcessService
                 {
                     if (p.HasExited) return false;
                     TryGetProcessPath(p, out var ppath);
-                    return MatchesRuleKey(p.ProcessName + ".exe", ppath, exe);
+                    return MatchesRuleKey(p.Id, p.ProcessName + ".exe", ppath, exe);
                 }
                 catch { return false; }
             });
@@ -3048,7 +3107,7 @@ public sealed class ProcessService : IProcessService
                     {
                         foreach (var key in keys)
                         {
-                            if (MatchesRuleKey(pname, ppath, key)) { ruleKey = key; break; }
+                            if (MatchesRuleKey(p.Id, pname, ppath, key)) { ruleKey = key; break; }
                         }
                         // Un launcher intermedio que solo coincide por carpeta no
                         // hereda la regla del juego. Si coincide por nombre, sí: la
@@ -3185,7 +3244,7 @@ public sealed class ProcessService : IProcessService
         // La sesión se busca antes del conteo rápido: con una regla de sesión y cero
         // guardadas, la sesión abierta es lo único que hay que atender.
         LaunchMatchQuality preQuality = LaunchMatchQuality.None;
-        var preSession = noise ? null : FindLaunchSessionForProcess(pname, ppath, out preQuality);
+        var preSession = noise ? null : FindLaunchSessionForProcess(pid, pname, ppath, out preQuality);
         if (!isKnown && rules.Count == 0 && preSession == null
             && !(HasActiveLaunchSessions() && IsChildOfEmulatorProcess(pid)))
             return;
@@ -3195,7 +3254,7 @@ public sealed class ProcessService : IProcessService
         {
             foreach (var key in EffectiveKeys(rules, session))
             {
-                if (MatchesRuleKey(pname, ppath, key)) { ruleKey = key; break; }
+                if (MatchesRuleKey(pid, pname, ppath, key)) { ruleKey = key; break; }
             }
             // Igual que en el sembrado: un launcher intermedio no recibe la regla
             // cuando la coincidencia fue solo por carpeta.

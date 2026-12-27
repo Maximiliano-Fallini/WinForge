@@ -139,6 +139,11 @@ internal static class BenchmarkAssetPacks
             if (!NeedsRefresh(set)) return AssetPackResult.Ready(existing);
             if (pack == null) return AssetPackResult.Ready(existing);
             var refreshed = await DownloadPackAsync(set, pack, progress, ct).ConfigureAwait(false);
+            if (!refreshed.Success)
+            {
+                AppBridge.LogWarning(
+                    $"Benchmark: no se pudo actualizar el set de assets '{set}' (v{pack.Version}); se usa el que ya está en disco: {refreshed.Detail}");
+            }
             return refreshed.Success ? refreshed : AssetPackResult.Ready(existing);
         }
 
@@ -191,6 +196,7 @@ internal static class BenchmarkAssetPacks
             }
 
             progress?.Report(1.0);
+            AppBridge.LogInfo($"Benchmark: set de assets '{set}' v{pack.Version} descargado y verificado.");
             return AssetPackResult.Ready(target);
         }
         catch (OperationCanceledException)

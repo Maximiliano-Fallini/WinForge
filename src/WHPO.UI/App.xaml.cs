@@ -45,6 +45,10 @@ public partial class App : Application
     /// <summary>La espera del 100 % ya arrancó (no repetirla).</summary>
     private bool _openAsyncStarted;
 
+    /// <summary>La ventana principal ya se cerró (por ejemplo, la actualización automática
+    /// del arranque lanzó el instalador y cerró la app): no hay que activarla ni ocultarla.</summary>
+    private bool _mainWindowClosed;
+
     /// <summary>
     /// Initializes the singleton application object. This is the first line of authored code
     /// executed, and as such is the logical equivalent of main or WinMain.
@@ -120,7 +124,6 @@ public partial class App : Application
         // mandan las instancias nuevas antes de salir.
         StartShowWindowListener();
 
-        var logPath = Path.Combine(settingsDirectory, "errors.log");
         var logService = Services.GetRequiredService<ILoggingService>();
 
         // Re-traducir la UI al cambiar de idioma toca toda la ventana viva: si un suscriptor
@@ -155,7 +158,6 @@ public partial class App : Application
             try
             {
                 logService.LogError($"Excepción no controlada UI: {e.Exception}");
-                File.AppendAllText(logPath, $"[{DateTime.Now:O}] UI Unhandled: {e.Exception}{Environment.NewLine}");
             }
             catch { }
             e.Handled = true; // Marcar como manejada para evitar cierre de la app
@@ -168,7 +170,6 @@ public partial class App : Application
             {
                 var ex = e.ExceptionObject as Exception ?? new Exception(e.ExceptionObject?.ToString());
                 logService.LogError($"Excepción crítica AppDomain: {ex}");
-                File.AppendAllText(logPath, $"[{DateTime.Now:O}] AppDomain Unhandled: {ex}{Environment.NewLine}");
             }
             catch { }
         };
@@ -179,7 +180,6 @@ public partial class App : Application
             try
             {
                 logService.LogError($"Excepción en task no observada: {e.Exception}");
-                File.AppendAllText(logPath, $"[{DateTime.Now:O}] Task Unobserved: {e.Exception}{Environment.NewLine}");
             }
             catch { }
             e.SetObserved();
@@ -357,9 +357,11 @@ public partial class App : Application
         var sysInfo = Services.GetRequiredService<ISystemInfoService>();
         _ = Task.Run(() => { try { sysInfo.GetCpuTemperature(); } catch { } });
 
-        // Vigilante de atajos de macros: LAZY (no se arranca acá). Lo pide la página
-        // de macros al navegar, solo si el switch está prendido y hay macros con
-        // atajo: sin eso no hay hilo ni polling en segundo plano.
+        // Funciones en segundo plano de componentes descargados (atajos globales de
+        // Macros y Autoclicker): las arranca la carga de componentes de abajo, llamando
+        // a IWinForgeBackgroundComponent.StartBackground, sin esperar a que el usuario
+        // abra la página. Cada componente decide si corresponde (switch de macros
+        // prendido, hotkey del autoclicker ya activada).
 
         if (splash != null)
             await splash.ReportAsync(42, I18n.T("Cargando componentes…"));
@@ -382,7 +384,10 @@ public partial class App : Application
             var componentRegistry = Services.GetRequiredService<WHPO_UI.Components.ComponentRegistry>();
             componentCatalog.CleanupPendingUninstalls();
             foreach (var component in componentCatalog.LoadInstalledComponents())
+            {
                 componentRegistry.Register(component);
+                StartComponentBackground(component);
+            }
 
             // Fallback de integrados: si un componente de fábrica tenía copia
             // descargada del repo (Workshop) y esa copia NO cargó (arranque sin
@@ -556,6 +561,9 @@ public partial class App : Application
                 // externo): abrir igual, como siempre se hacía sin splash.
             }
 
+            // La actualización automática del arranque pudo cerrar la ventana mientras
+            // se esperaba el splash: no activar una ventana ya cerrada.
+            if (_mainWindowClosed) return;
             windowToOpen?.Activate();
 
             // Arranque en la bandeja (minimizado configurado o X del splash): la
@@ -627,6 +635,31 @@ public partial class App : Application
         catch { /* la marca es best-effort: si falla, el toggle sigue funcionando */ }
     }
 
+    /// <summary>
+    /// Arranca las funciones en segundo plano de un componente descargado (atajos
+    /// globales, vigilantes) sin esperar a que el usuario abra su página. Solo hace
+    /// algo con los componentes que implementan IWinForgeBackgroundComponent.
+    /// </summary>
+    private static void StartComponentBackground(WHPO.Core.Components.IWinForgeComponent component)
+    {
+        if (component is not WHPO.Core.Components.IWinForgeBackgroundComponent background) return;
+        try
+        {
+            background.StartBackground(Services);
+            Services.GetRequiredService<ILoggingService>()
+                .LogDebug($"Componente '{component.Id}': funciones en segundo plano iniciadas.");
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                Services.GetRequiredService<ILoggingService>()
+                    .LogWarning($"Componente '{component.Id}': no se pudieron iniciar sus funciones en segundo plano: {ex.Message}");
+            }
+            catch { }
+        }
+    }
+
     // ===== Chequeo de administrador al arrancar =====
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -687,6 +720,7 @@ public partial class App : Application
 
     private void OnWindowClosed(object sender, Microsoft.UI.Xaml.WindowEventArgs args)
     {
+        _mainWindowClosed = true;
         // Marca en el log el arranque del apagado: sin esto un cierre no deja rastro
         // y es indistinguible de una muerte del proceso (útil al depurar cuelgues).
         try { Services.GetService<ILoggingService>()?.LogInfo("Ventana principal cerrada: apagando la app"); } catch { }

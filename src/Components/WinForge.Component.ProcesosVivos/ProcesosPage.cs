@@ -3538,6 +3538,7 @@ internal sealed partial class ProcesosPage : Page
             // WM_CLOSE a la ventana principal: cierre ordenado (guarda datos).
             if (p.CloseMainWindow())
             {
+                _loggingService.LogInfo($"ProcesosPage: orden de cierre enviada a {exe} (PID {pid}).");
                 ShowStatus("Se envió la orden de cerrar a {0}.", Feedback.MutedBrush, exe);
                 return;
             }
@@ -3546,6 +3547,7 @@ internal sealed partial class ProcesosPage : Page
             try
             {
                 p.Kill();
+                _loggingService.LogInfo($"ProcesosPage: {exe} terminado tras cerrar sin ventana (PID {pid}).");
                 ShowStatus("Se terminó {0}.", Feedback.SuccessBrush, exe);
             }
             catch (Exception ex2)
@@ -3572,6 +3574,7 @@ internal sealed partial class ProcesosPage : Page
                 return;
             }
             p.Kill();
+            _loggingService.LogInfo($"ProcesosPage: {exe} terminado a la fuerza (PID {pid}).");
             ShowStatus("Se terminó {0}.", Feedback.SuccessBrush, exe);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 5)

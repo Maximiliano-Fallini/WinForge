@@ -126,7 +126,7 @@ public interface IUsbOverclockService
     /// todas las variantes. Lo usa el cambio a NoPatch cuando una instalación vieja solo
     /// dejó el hidusbf.sys base en el caché.
     /// </param>
-    Task<string?> DownloadComponentAsync(bool forceDownload = false);
+    Task<string?> DownloadComponentAsync(bool forceDownload = false, IProgress<DriverDownloadProgress>? progress = null);
 
     /// <summary>
     /// Motivo del último fallo de <see cref="DownloadComponentAsync"/> cuando devolvió

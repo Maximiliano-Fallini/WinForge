@@ -26,7 +26,7 @@ namespace WHPO_UI.Views.Pages;
 /// Hub de optimizaciones: el punto de entrada ÚNICO de todo lo que se puede
 /// tocar en Windows.
 ///
-/// Arriba están las cards de cada categoría del catálogo (418 ajustes
+/// Arriba están las cards de cada categoría del catálogo (424 ajustes
 /// repartidos en 10 categorías) y de las herramientas del sistema, y al abrir
 /// una card el drill-down con sus grupos y sus ajustes.
 ///
@@ -100,7 +100,7 @@ public sealed partial class OptimizacionesPage : Page
     /// <summary>
     /// Último estado REAL leído por categoría, compartido entre instancias de la
     /// página. El Frame crea una página nueva cada vez que se vuelve a la
-    /// pestaña, así que sin esto se releen los 418 ajustes desde cero y las
+    /// pestaña, así que sin esto se releen los 424 ajustes desde cero y las
     /// cards se quedan en «Calculando estado…». Con la caché, al volver se
     /// muestran los últimos valores leídos y se refrescan en segundo plano.
     /// </summary>

@@ -28,7 +28,7 @@ public interface IPawnIoService
     /// oficial en silencio. Con <paramref name="force"/> también corre si ya está
     /// instalado, para actualizar o reparar la instalación.
     /// </summary>
-    Task<PawnIOInstallResult> InstallAsync(bool force = false);
+    Task<PawnIOInstallResult> InstallAsync(bool force = false, IProgress<DriverDownloadProgress>? progress = null);
 
     /// <summary>Ejecuta el desinstalador oficial de PawnIO en silencio.</summary>
     Task<PawnIOInstallResult> UninstallAsync();

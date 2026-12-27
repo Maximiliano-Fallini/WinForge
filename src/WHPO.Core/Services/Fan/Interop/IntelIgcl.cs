@@ -48,6 +48,14 @@ internal static class IntelIgcl
     /// </summary>
     public const uint FanModeFixedBit = 1u << (int)CtlFanSpeedMode.Fixed;
 
+    /// <summary>
+    /// supportedUnits es un bitfield de ctl_fan_speed_units_t: Percent es el valor 1
+    /// del enum, o sea el bit 1 (valor 2). El handle escribe en %, así que si el
+    /// driver no lista esa unidad no se habilita el control (mejor solo lectura que
+    /// mandar un porcentaje a un ventilador que solo acepta RPM).
+    /// </summary>
+    public const uint FanUnitPercentBit = 1u << (int)CtlFanSpeedUnits.Percent;
+
     /// <summary>True si ControlLib.dll está y exporta las funciones que necesitamos.</summary>
     public static bool IsAvailable { get; }
 

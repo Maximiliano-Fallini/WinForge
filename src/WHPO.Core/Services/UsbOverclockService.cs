@@ -1025,7 +1025,7 @@ public class UsbOverclockService : IUsbOverclockService
     /// <inheritdoc/>
     public string? LastComponentDownloadError => _lastComponentDownloadError;
 
-    public async Task<string?> DownloadComponentAsync(bool forceDownload = false)
+    public async Task<string?> DownloadComponentAsync(bool forceDownload = false, IProgress<DriverDownloadProgress>? progress = null)
     {
         return await Task.Run(async () =>
         {
@@ -1071,7 +1071,23 @@ public class UsbOverclockService : IUsbOverclockService
                     resp.EnsureSuccessStatusCode();
                     using var remote = await resp.Content.ReadAsStreamAsync();
                     using var file = File.Create(zipPath);
-                    await remote.CopyToAsync(file);
+                    long total = resp.Content.Headers.ContentLength ?? 0;
+                    var buffer = new byte[64 * 1024];
+                    long read = 0;
+                    int lastReported = -1;
+                    int n;
+                    while ((n = await remote.ReadAsync(buffer)) > 0)
+                    {
+                        await file.WriteAsync(buffer.AsMemory(0, n));
+                        read += n;
+                        int pct = total > 0 ? (int)Math.Min(100, read * 100 / total) : 0;
+                        if (pct != lastReported)
+                        {
+                            lastReported = pct;
+                            progress?.Report(new DriverDownloadProgress(read, total));
+                        }
+                    }
+                    progress?.Report(new DriverDownloadProgress(read, total > 0 ? total : read));
                 }
 
                 ZipFile.ExtractToDirectory(zipPath, extractDir);
@@ -1091,6 +1107,7 @@ public class UsbOverclockService : IUsbOverclockService
                 try { File.Delete(zipPath); } catch (Exception ex) { _logging.LogDebug($"OverclockUSB: no se pudo borrar el zip descargado: {ex.Message}"); }
                 try { if (Directory.Exists(extractDir)) Directory.Delete(extractDir, recursive: true); } catch (Exception ex) { _logging.LogDebug($"OverclockUSB: no se pudo borrar la carpeta de extracción temporal: {ex.Message}"); }
 
+                progress?.Report(new DriverDownloadProgress(0, 0, Completed: true));
                 _logging.LogInfo($"OverclockUSB: componente descargado y verificado ({cachedSys}); variantes cosechadas: {harvested}.");
                 return cachedSys;
             }

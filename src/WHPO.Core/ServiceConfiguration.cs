@@ -40,6 +40,9 @@ public static class ServiceConfiguration
         services.AddSingleton<ISystemInfoService, SystemInfoService>();
         services.AddSingleton<ISensorService, SensorService>();
         services.AddSingleton<ICpuPowerService, CpuPowerService>();
+        // Automatización de planes de energía por batería e inactividad (switch en
+        // Optimizaciones → Energía). Depende de ICpuPowerService y del Modo juego.
+        services.AddSingleton<IPowerPlanAutomationService, PowerPlanAutomationService>();
         services.AddSingleton<ITurboCeilingService, TurboCeilingService>();
         services.AddSingleton<INetworkService, NetworkService>();
         services.AddSingleton<IMemoryService, MemoryService>();

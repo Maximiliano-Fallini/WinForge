@@ -18,6 +18,12 @@ internal sealed class MacroHotkeys
     private readonly ILoggingService _loggingService;
     private readonly object _lock = new();
 
+    // Instancia única por proceso del componente: la comparten el arranque de la app
+    // (MacrosComponent.StartBackground) y la página, así no quedan dos vigilantes de
+    // atajos ni dos hilos de activación/desactivación.
+    private static readonly object InstanceLock = new();
+    private static MacroHotkeys? _instance;
+
     private CancellationTokenSource? _playCts;
     private string? _playingName;
     private bool _started;
@@ -48,6 +54,15 @@ internal sealed class MacroHotkeys
         _macroService = macroService;
         _settingsService = settingsService;
         _loggingService = loggingService;
+    }
+
+    /// <summary>Devuelve la instancia única del componente, creándola si hace falta.</summary>
+    public static MacroHotkeys GetOrCreate(IMacroService macroService, ISettingsService settingsService, ILoggingService loggingService)
+    {
+        lock (InstanceLock)
+        {
+            return _instance ??= new MacroHotkeys(macroService, settingsService, loggingService);
+        }
     }
 
     public bool Enabled
@@ -230,6 +245,7 @@ internal sealed class MacroHotkeys
             if (_playCts != null && _playingName == macro.Name)
             {
                 _playCts.Cancel();
+                _loggingService.LogInfo($"Macros: reproducción de «{macro.Name}» cancelada por el atajo.");
                 return;
             }
             if (_playCts != null) _playCts.Cancel();
@@ -237,6 +253,7 @@ internal sealed class MacroHotkeys
             var cts = new CancellationTokenSource();
             _playCts = cts;
             _playingName = macro.Name;
+            _loggingService.LogInfo($"Macros: reproduciendo «{macro.Name}» ({macro.Steps.Count} pasos) por atajo.");
             _ = PlayAsyncLoop(macro, cts);
         }
     }

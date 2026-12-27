@@ -49,7 +49,7 @@ public sealed class PawnIoService : IPawnIoService
     public bool IsRequiredBy(string componentId)
         => !string.IsNullOrWhiteSpace(componentId) && RequiredBy.Contains(componentId);
 
-    public async Task<PawnIOInstallResult> InstallAsync(bool force = false)
+    public async Task<PawnIOInstallResult> InstallAsync(bool force = false, IProgress<DriverDownloadProgress>? progress = null)
     {
         try
         {
@@ -71,7 +71,7 @@ public sealed class PawnIoService : IPawnIoService
                 }
                 else
                 {
-                    await DownloadInstallerAsync(cached);
+                    await DownloadInstallerAsync(cached, progress);
                 }
             }
 
@@ -86,6 +86,7 @@ public sealed class PawnIoService : IPawnIoService
 
             _loggingService.LogInfo(
                 $"{LogTag} instalador verificado ({new FileInfo(cached).Length / 1024} KB), ejecutando silencioso");
+            progress?.Report(new DriverDownloadProgress(0, 0, Completed: true));
 
             var psi = new ProcessStartInfo
             {
@@ -198,12 +199,29 @@ public sealed class PawnIoService : IPawnIoService
         }
     }
 
-    private static async Task DownloadInstallerAsync(string destPath)
+    private static async Task DownloadInstallerAsync(string destPath, IProgress<DriverDownloadProgress>? progress)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        using var response = await http.GetAsync(SetupUrl, HttpCompletionOption.ResponseHeadersRead);
+        using var response = await http.GetAsync(SetupUrl, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
+        await using var remote = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
         await using var fs = File.Create(destPath);
-        await response.Content.CopyToAsync(fs);
+        long total = response.Content.Headers.ContentLength ?? 0;
+        var buffer = new byte[64 * 1024];
+        long read = 0;
+        int lastReported = -1;
+        int n;
+        while ((n = await remote.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        {
+            await fs.WriteAsync(buffer.AsMemory(0, n)).ConfigureAwait(false);
+            read += n;
+            int pct = total > 0 ? (int)Math.Min(100, read * 100 / total) : 0;
+            if (pct != lastReported)
+            {
+                lastReported = pct;
+                progress?.Report(new DriverDownloadProgress(read, total));
+            }
+        }
+        progress?.Report(new DriverDownloadProgress(read, total > 0 ? total : read));
     }
 }

@@ -1300,8 +1300,10 @@ public sealed class BenchmarkPage : Page
             SetStatus(AppBridge.T("Elegí una API gráfica disponible."), warning: true);
             return;
         }
-        if (!BackendRegistry.Probe(api).Available)
+        var apiAvailability = BackendRegistry.Probe(api);
+        if (!apiAvailability.Available)
         {
+            AppBridge.LogWarning($"Benchmark: {BackendRegistry.NameOf(api)} no está disponible: {apiAvailability.Reason}");
             SetStatus(AppBridge.T("Esa API no está disponible en este equipo."), warning: true);
             return;
         }
@@ -1348,6 +1350,10 @@ public sealed class BenchmarkPage : Page
             Fingerprint = fingerprint
         };
 
+        AppBridge.LogInfo(
+            $"Benchmark: iniciando corrida — escena={request.Scene.Id}, API={BackendRegistry.NameOf(request.Api)}, " +
+            $"duración={request.DurationSeconds} s, presentación={request.Presentation}, ventana={request.WindowWidth}x{request.WindowHeight}.");
+
         try
         {
             // Assets de la escena (README cinematográfico §7): si el set no está en disco —o quedó
@@ -1362,6 +1368,9 @@ public sealed class BenchmarkPage : Page
                     .ConfigureAwait(true);
                 if (!pack.Success)
                 {
+                    AppBridge.LogWarning(
+                        $"Benchmark: no se pudieron preparar los assets de '{request.Scene.AssetSet}': " +
+                        (pack.Offline ? "sin conexión a internet." : pack.Detail));
                     // Sin red no se muestra el detalle técnico de la excepción: el usuario necesita
                     // saber qué hacer, no el nombre del socket. Cualquier otro fallo sí lo conserva
                     // (hash que no coincide, pack no publicado, tamaño cambiado).
@@ -1383,6 +1392,10 @@ public sealed class BenchmarkPage : Page
 
             var result = await Task.Run(() => SceneHost.Run(request, null, token), token).ConfigureAwait(true);
             _lastReport = result;
+            AppBridge.LogInfo(
+                $"Benchmark: corrida {(result.Completed ? "completada" : "cortada")} — escena={result.SceneId}, API={result.Backend}, " +
+                $"FPS promedio={result.Stats.AverageFps:F1}, 1% low={result.Stats.Low1Fps:F1}" +
+                (result.Completed ? "" : $", motivo={result.AbortReason}") + ".");
             // Autoguardado: el informe va al disco apenas termina la corrida (también si se cortó),
             // sin esperar a que el usuario toque nada.
             EnsureReportSaved(result);
@@ -1395,10 +1408,12 @@ public sealed class BenchmarkPage : Page
         }
         catch (OperationCanceledException)
         {
+            AppBridge.LogInfo("Benchmark: corrida cancelada por el usuario.");
             SetStatus(AppBridge.T("Corrida cancelada."), warning: true);
         }
         catch (Exception ex)
         {
+            AppBridge.LogError($"Benchmark: falló la corrida — escena={_scene.Id}, API={BackendRegistry.NameOf(api)}.", ex);
             // Sin acumular: acá se cuenta qué falló exactamente, no un "error inesperado".
             SetStatus(AppBridge.T("No se pudo correr la escena: {0}", ex.Message), warning: true);
         }
@@ -1639,7 +1654,11 @@ public sealed class BenchmarkPage : Page
             report.Save();
             BenchmarkStore.Trim();
         }
-        catch { /* si no se pudo guardar, el informe igual está en pantalla */ }
+        catch (Exception ex)
+        {
+            // Si no se pudo guardar, el informe igual está en pantalla, pero queda anotado.
+            AppBridge.LogWarning($"Benchmark: no se pudo guardar el informe: {ex.Message}");
+        }
     }
 
     /// <summary>Texto de core parking para el resultado y la comparación.</summary>
@@ -1670,6 +1689,7 @@ public sealed class BenchmarkPage : Page
         }
         catch (Exception ex)
         {
+            AppBridge.LogWarning($"Benchmark: no se pudo copiar el informe al portapapeles: {ex.Message}");
             SetStatus(AppBridge.T("No se pudo copiar el informe: {0}", ex.Message), warning: true);
         }
     }
@@ -1681,7 +1701,10 @@ public sealed class BenchmarkPage : Page
             System.IO.Directory.CreateDirectory(BenchmarkStore.Folder);
             Process.Start(new ProcessStartInfo("explorer.exe", $"\"{BenchmarkStore.Folder}\"") { UseShellExecute = true });
         }
-        catch { }
+        catch (Exception ex)
+        {
+            AppBridge.LogWarning($"Benchmark: no se pudo abrir la carpeta de informes: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -1704,6 +1727,8 @@ public sealed class BenchmarkPage : Page
             }
         }
         catch (Exception ex) { failure = ex.Message; }
+        if (failure != null)
+            AppBridge.LogWarning($"Benchmark: no se pudo borrar el informe: {failure}");
 
         ClearReport();
         RefreshHistory();
@@ -1745,12 +1770,14 @@ public sealed class BenchmarkPage : Page
         try { result = await dialog.ShowAsync(); }
         catch (Exception ex)
         {
+            AppBridge.LogWarning($"Benchmark: no se pudo abrir la confirmación de borrado: {ex.Message}");
             SetStatus(AppBridge.T("No se pudo abrir la confirmación: {0}", ex.Message), warning: true);
             return;
         }
         if (result != ContentDialogResult.Primary) return;
 
         int deleted = BenchmarkStore.DeleteAll();
+        AppBridge.LogInfo($"Benchmark: {deleted} informes guardados eliminados por el usuario.");
         ClearReport();
         RefreshHistory();
         SetStatus(AppBridge.T("Se borraron {0} informes guardados.", deleted), warning: false);
@@ -1870,6 +1897,7 @@ public sealed class BenchmarkPage : Page
         var report = BenchmarkStore.Load(path);
         if (report == null)
         {
+            AppBridge.LogWarning($"Benchmark: no se pudo leer el informe guardado '{System.IO.Path.GetFileName(path)}'.");
             SetStatus(AppBridge.T("No se pudo leer el informe guardado."), warning: true);
             return;
         }
@@ -1889,6 +1917,8 @@ public sealed class BenchmarkPage : Page
             if (_lastReport != null && string.Equals(_lastReport.FileName, System.IO.Path.GetFileName(path), StringComparison.OrdinalIgnoreCase))
                 ClearReport();
         }
+        if (!ok)
+            AppBridge.LogWarning($"Benchmark: no se pudo borrar el informe guardado '{System.IO.Path.GetFileName(path)}'.");
         RefreshHistory();
         SetStatus(ok ? AppBridge.T("Informe borrado.") : AppBridge.T("No se pudo borrar el informe."), warning: !ok);
     }

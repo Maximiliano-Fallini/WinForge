@@ -11,7 +11,7 @@ public sealed class SensoresComponent : IWinForgeComponent
     public string Description => "Sensores del equipo en vivo: temperaturas, voltajes y frecuencias.";
     public string IconGlyph => "\uE957";
     public ComponentCategory Category => ComponentCategory.Monitoreo;
-    public string Version => "1.0.0";
+    public string Version => "1.0.1";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

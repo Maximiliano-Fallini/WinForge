@@ -12,7 +12,7 @@ public sealed class TecladoComponent : IWinForgeComponent
     public string Description => "Repetición del teclado en milisegundos y filtro de pulsaciones (FilterKeys).";
     public string IconGlyph => "\uE765";
     public ComponentCategory Category => ComponentCategory.Latencia;
-    public string Version => "1.0.0";
+    public string Version => "1.0.1";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

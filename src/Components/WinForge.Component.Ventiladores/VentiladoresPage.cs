@@ -405,9 +405,8 @@ internal sealed partial class VentiladoresPage : Page
         {
             // El acceso al hardware (Update de registros SuperIO) es I/O lenta:
             // corre fuera del hilo de UI y solo los toques de UI se encolan.
-            _loggingService.LogDebug($"FanControlPage: refresco inicio (firstLoad={firstLoad})");
+            // Sin logs por tick: este refresco corre cada 2 s y llenaría el archivo.
             var status = await Task.Run(() => _fanService.GetStatus());
-            _loggingService.LogDebug($"FanControlPage: status ok (fanCount={status.FanCount})");
 
             _dispatcherQueue.TryEnqueue(() =>
             {
@@ -418,9 +417,7 @@ internal sealed partial class VentiladoresPage : Page
             if (!status.PawnIOInstalled && firstLoad)
                 return; // sin driver no hay nada que listar
 
-            _loggingService.LogDebug("FanControlPage: leyendo fans...");
             var fans = await Task.Run(() => _fanService.GetFans());
-            _loggingService.LogDebug($"FanControlPage: fans leídos ({fans.Count})");
 
             // GetFans ya actualizó el hardware, así que esto solo enumera los
             // sensores: no vuelve a tocar el bus ISA. Si falla, se conserva la
@@ -436,9 +433,7 @@ internal sealed partial class VentiladoresPage : Page
                     _temperatureSources = sources;
                     _sensorSignature = string.Join("|", sources.Select(s => s.Id));
                 }
-                _loggingService.LogDebug($"FanControlPage: rebuild de cards ({fans.Count} ventiladores)");
                 RebuildFanCards(fans);
-                _loggingService.LogDebug("FanControlPage: rebuild listo");
             });
         }
         catch (Exception ex)

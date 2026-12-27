@@ -50,6 +50,7 @@ internal sealed class MemoriaPage : Page
 
     private DispatcherQueueTimer? _statsTimer;
     private bool _dataLoaded;
+    private bool _loadingData;
     private bool _autoCleanupActive;
     private bool _suppressPresetApply;
     private DateTime? _lastCleanupTime;
@@ -191,7 +192,16 @@ internal sealed class MemoriaPage : Page
 
         Loaded += async (s, e) =>
         {
-            if (_dataLoaded) return;
+            if (_dataLoaded)
+            {
+                // La página vive en la caché del host: al volver se reanuda el refresco
+                // (Unloaded lo detuvo) y se actualizan los datos en el acto.
+                _statsTimer?.Start();
+                await RefreshMemoryStatsAsync();
+                return;
+            }
+            if (_loadingData) return;
+            _loadingData = true;
             try
             {
                 await LoadDataAsync();
@@ -200,6 +210,10 @@ internal sealed class MemoriaPage : Page
             catch (Exception ex)
             {
                 _loggingService?.LogError($"Memoria: error cargando datos: {ex}", ex);
+            }
+            finally
+            {
+                _loadingData = false;
             }
         };
         Unloaded += (s, e) => _statsTimer?.Stop();
