@@ -1787,7 +1787,7 @@
                                                 "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
                                                 "sizeBytes":  55149,
                                                 "minAppVersion":  "",
-                                                "stable":  false
+                                                "stable":  true
                                             },
                                             {
                                                 "version":  "1.0.1",
