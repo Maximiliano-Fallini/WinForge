@@ -12,7 +12,7 @@ public sealed class MacrosComponent : IWinForgeComponent, IWinForgeBackgroundCom
     public string Description => "Grabá secuencias de teclas y clics y reproducilas con un atajo global.";
     public string IconGlyph => "\uE70F";
     public ComponentCategory Category => ComponentCategory.Juego;
-    public string Version => "1.0.5";
+    public string Version => "1.0.6";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

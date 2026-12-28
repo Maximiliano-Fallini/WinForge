@@ -521,12 +521,12 @@ internal sealed class MacrosPage : Page
         var name = _nameBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
-            ShowStatus(_saveStatus, "Error", "Ingresá un nombre para la macro.");
+            ShowStatus(_saveStatus, "Error", Bridge.T("Ingresá un nombre para la macro."));
             return;
         }
         if (_recordedSteps == null || _recordedSteps.Count == 0)
         {
-            ShowStatus(_saveStatus, "Error", "Primero grabá una macro (al menos un paso).");
+            ShowStatus(_saveStatus, "Error", Bridge.T("Primero grabá una macro (al menos un paso)."));
             return;
         }
 
@@ -587,7 +587,7 @@ internal sealed class MacrosPage : Page
             ShowStatus(_listStatus, "Error", Bridge.T("No se pudo guardar: {0}", ex.Message));
         }
         RebuildMacroList();
-        ShowStatus(_listStatus, "Success", "Macro eliminada.");
+        ShowStatus(_listStatus, "Success", Bridge.T("Macro eliminada."));
     }
 
     // ===== Grabación =====

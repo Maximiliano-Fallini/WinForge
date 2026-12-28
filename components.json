@@ -125,86 +125,6 @@
                                         ]
                        },
                        {
-                           "id":  "macros",
-                           "icon":  "",
-                           "category":  "Juego",
-                           "version":  "1.0.5",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.5.zip",
-                           "sha256":  "bf6fd422c18b085af671bf1cc109fea608cf6f08e86f4df09f5614fdfddc8e88",
-                           "sizeBytes":  60615,
-                           "name":  "Macros",
-                           "description":  "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
-                           "i18n":  {
-                                        "en-US":  {
-                                                      "strings":  {
-                                                                      "1 macro guardada":  "1 macro saved",
-                                                                      "{0} macros guardadas":  "{0} macros saved"
-                                                                  }
-                                                  },
-                                        "pt-BR":  {
-                                                      "strings":  {
-                                                                      "1 macro guardada":  "1 macro salva",
-                                                                      "{0} macros guardadas":  "{0} macros salvas"
-                                                                  }
-                                                  },
-                                        "de-DE":  {
-                                                      "strings":  {
-                                                                      "1 macro guardada":  "1 Makro gespeichert",
-                                                                      "{0} macros guardadas":  "{0} Makros gespeichert"
-                                                                  }
-                                                  },
-                                        "fr-FR":  {
-                                                      "strings":  {
-                                                                      "1 macro guardada":  "1 macro enregistrée",
-                                                                      "{0} macros guardadas":  "{0} macros enregistrées"
-                                                                  }
-                                                  }
-                                    },
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.5",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.5.zip",
-                                                "sha256":  "bf6fd422c18b085af671bf1cc109fea608cf6f08e86f4df09f5614fdfddc8e88",
-                                                "sizeBytes":  60615,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.4",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.4.zip",
-                                                "sha256":  "b19abcfe229fa8e389ed1d1464748a25dee8dc2656cc7c49f5e1032f8e8129cb",
-                                                "sizeBytes":  60047,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.3",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.3.zip",
-                                                "sha256":  "723c98973fec10a7d2f12e7e1e7f31c6a0db213b713239c4476c8a2b9cf0c134",
-                                                "sizeBytes":  60033,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.2",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.2.zip",
-                                                "sha256":  "d9a74902dbda9faba9e0f01eb665228e5e8cce97789fd55a182714570df685c1",
-                                                "sizeBytes":  60124,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.1.zip",
-                                                "sha256":  "8edd9082db67e4a1974e2c7bcb93d88bf121b36ed2fa9fc77a22c0065c5ed2e4",
-                                                "sizeBytes":  59826,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
                            "id":  "procesosvivos",
                            "icon":  "",
                            "category":  "Monitoreo",
@@ -1876,6 +1796,86 @@
                                                 "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.37.zip",
                                                 "sha256":  "abe4bf605b24830cca1f868b552dc8eb29b755e71614a2777da6854d8975a53f",
                                                 "sizeBytes":  1790816,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "macros",
+                           "icon":  "",
+                           "category":  "Juego",
+                           "version":  "1.0.6",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.6.zip",
+                           "sha256":  "e46ad6442d6ccb49ec49707e7e139a714f73bbdd95123337d6c6b86d0be4a44e",
+                           "sizeBytes":  60612,
+                           "name":  "Macros",
+                           "description":  "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
+                           "i18n":  {
+                                        "en-US":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro saved",
+                                                                      "{0} macros guardadas":  "{0} macros saved"
+                                                                  }
+                                                  },
+                                        "pt-BR":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro salva",
+                                                                      "{0} macros guardadas":  "{0} macros salvas"
+                                                                  }
+                                                  },
+                                        "de-DE":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 Makro gespeichert",
+                                                                      "{0} macros guardadas":  "{0} Makros gespeichert"
+                                                                  }
+                                                  },
+                                        "fr-FR":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro enregistrée",
+                                                                      "{0} macros guardadas":  "{0} macros enregistrées"
+                                                                  }
+                                                  }
+                                    },
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.6",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.6.zip",
+                                                "sha256":  "e46ad6442d6ccb49ec49707e7e139a714f73bbdd95123337d6c6b86d0be4a44e",
+                                                "sizeBytes":  60612,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.5",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.5.zip",
+                                                "sha256":  "bf6fd422c18b085af671bf1cc109fea608cf6f08e86f4df09f5614fdfddc8e88",
+                                                "sizeBytes":  60615,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.4",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.4.zip",
+                                                "sha256":  "b19abcfe229fa8e389ed1d1464748a25dee8dc2656cc7c49f5e1032f8e8129cb",
+                                                "sizeBytes":  60047,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.3",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.3.zip",
+                                                "sha256":  "723c98973fec10a7d2f12e7e1e7f31c6a0db213b713239c4476c8a2b9cf0c134",
+                                                "sizeBytes":  60033,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.2.zip",
+                                                "sha256":  "d9a74902dbda9faba9e0f01eb665228e5e8cce97789fd55a182714570df685c1",
+                                                "sizeBytes":  60124,
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }
