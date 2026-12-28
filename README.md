@@ -163,6 +163,7 @@ from the best known to the least known:
 | **[WinUtil](https://github.com/ChrisTitusTech/winutil)** | Debloat and Windows tweaks in one place |
 | **[Winhance](https://github.com/memstechtips/Winhance)** | Windows settings hub with a recommended profile and ready-made presets |
 | **[TCP Optimizer](https://www.speedguide.net/downloads.php)** | Network and adapter property tweaks |
+| **[packetlosstest.com](https://packetlosstest.com/)** | Packet loss test against multiple servers |
 | **[ISLC](https://www.wagnardsoft.com/intelligent-standby-list-cleaner-islc)** | Standby memory list cleanup |
 | **[MacroGamer](https://www.macrogamer.com/)** | Keyboard and mouse macros with a global hotkey |
 | **[FilterKeys Setter](https://github.com/HQJaTu/Filterkeys-setter)** | Keyboard repeat delay in milliseconds, beyond the Control Panel |
