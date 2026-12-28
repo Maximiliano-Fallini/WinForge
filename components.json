@@ -82,7 +82,17 @@
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }
-                                        ]
+                                        ],
+                           "i18n":  {
+                                        "en-US":  {
+                                                      "name":  "USB overclocking",
+                                                      "description":  "Increases the polling rate of USB devices to reduce input lag.",
+                                                      "strings":  {
+                                                                      "Elegí un dispositivo":  "Choose a device",
+                                                                      "Test de latencia de entrada":  "Input latency test"
+                                                                  }
+                                                  }
+                                    }
                        },
                        {
                            "id":  "autoclicker",
@@ -1639,7 +1649,18 @@
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }
-                                        ]
+                                        ],
+                           "i18n":  {
+                                        "en-US":  {
+                                                      "name":  "Process management",
+                                                      "description":  "System process manager: also shows metrics such as resources, priorities and states.",
+                                                      "strings":  {
+                                                                      "abrir":  "open",
+                                                                      "cerrar":  "close",
+                                                                      "Envía la orden de cerrar la ventana principal; si no tiene, termina el proceso.":  "Sends the command to close the main window; If it does not have it, the process ends."
+                                                                  }
+                                                  }
+                                    }
                        },
                        {
                            "id":  "sensores",
