@@ -127,6 +127,7 @@ public sealed partial class ConfiguracionPage : Page
         // (ver LibraryStyleTile), así que el cambio llega por Checked.
         AttachPickerTileHover(LibraryStyle2DTile);
         AttachPickerTileHover(LibraryStyle3DTile);
+        HookTabPressedStateReset();
     }
 
     /// <summary>
@@ -2044,6 +2045,24 @@ public sealed partial class ConfiguracionPage : Page
             }
         }
         catch { }
+    }
+
+    /// <summary>
+    /// Evita que una pestaña quede «apagada» (texto gris): bug de WinUI
+    /// (microsoft-ui-xaml #11067) donde un SelectorBarItem se queda en el estado
+    /// visual Pressed si se presiona, el puntero sale del ítem y se suelta afuera.
+    /// Al salir el puntero se devuelve el ítem a su estado normal según la selección.
+    /// </summary>
+    private void HookTabPressedStateReset()
+    {
+        foreach (var tab in ConfigTabs.Items.OfType<SelectorBarItem>())
+        {
+            tab.PointerExited += (s, _) =>
+            {
+                if (s is SelectorBarItem item)
+                    VisualStateManager.GoToState(item, item.IsSelected ? "SelectedNormal" : "UnselectedNormal", false);
+            };
+        }
     }
 
     // ===================== Navbar interno (pestañas) =====================

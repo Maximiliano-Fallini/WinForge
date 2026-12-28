@@ -78,6 +78,13 @@
                     <SolidColorBrush x:Key="AccentTintBrush" Color="#228AB4F8"/>
                     <SolidColorBrush x:Key="MutedBrush" Color="#FF9A9A9C"/>
 
+<!-- Aviso de versiones estables del Workshop (card acoplada abajo a la derecha). -->
+                    <LinearGradientBrush x:Key="StableNoticeBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#FF132419"/>
+                        <GradientStop Offset="0.58" Color="#FF101214"/>
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="StableNoticeAccentTextBrush" Color="#FF8FD694"/>
+
 <!-- Asistente de primera configuración: fondo con gradiente oscuro. -->
                     <LinearGradientBrush x:Key="OnboardingBackdropBrush" StartPoint="0,0" EndPoint="1,1">
                         <LinearGradientBrush.GradientStops>
@@ -192,6 +199,13 @@
                     <SolidColorBrush x:Key="AccentTintBrush" Color="#223D7EDB"/>
                     <SolidColorBrush x:Key="MutedBrush" Color="#FF6E7683"/>
 
+<!-- Aviso de versiones estables del Workshop: variante clara del verde suave. -->
+                    <LinearGradientBrush x:Key="StableNoticeBackgroundBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Offset="0" Color="#FFEAF6EC"/>
+                        <GradientStop Offset="0.58" Color="#FFFFFFFF"/>
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="StableNoticeAccentTextBrush" Color="#FF2E7D32"/>
+
 <!-- Asistente de primera configuración: fondo con gradiente claro. -->
                     <LinearGradientBrush x:Key="OnboardingBackdropBrush" StartPoint="0,0" EndPoint="1,1">
                         <LinearGradientBrush.GradientStops>
@@ -251,6 +265,13 @@
                  los diccionarios de tema, porque el verde de "disponible" no cambia entre claro y
                  oscuro — igual que el del propio SuccessBrush. -->
             <SolidColorBrush x:Key="SuccessTintBrush" Color="#284CAF50"/>
+<!-- Filete verde superior y barrido de brillo del aviso de versiones estables del Workshop. -->
+            <SolidColorBrush x:Key="StableNoticeBorderBrush" Color="#614CAF50"/>
+            <LinearGradientBrush x:Key="StableNoticeSheenBrush" StartPoint="0,0.5" EndPoint="1,0.5">
+                <GradientStop Offset="0" Color="#00A0FFB4"/>
+                <GradientStop Offset="0.5" Color="#2EA0FFB4"/>
+                <GradientStop Offset="1" Color="#00A0FFB4"/>
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="WarningBrush" Color="#FFFFC107"/>
 <!-- Fondo de una tarjeta de advertencia (mismo ámbar, con alfa): acompaña a WarningBrush
                  y vive igual de fijo en los dos temas, como el verde de SuccessTintBrush. -->

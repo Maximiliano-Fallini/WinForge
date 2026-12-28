@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.ApplicationModel.DataTransfer;
 using WHPO.Core;
 using WHPO.Core.Optimizations;
@@ -74,6 +75,13 @@ public sealed partial class OptimizacionesPage : Page
     // Cards del hub, para refrescar los contadores sin reconstruirlas.
     private readonly Dictionary<string, TextBlock> _cardCounters = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CardPills> _cardPills = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CardLoading> _cardLoadings = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Esqueleto de las pastillas de estado mientras se leen los ajustes.</summary>
+    private sealed record CardLoading(StackPanel Host, Storyboard Board)
+    {
+        public bool Started { get; set; }
+    }
 
     /// <summary>Las tres pastillas de estado de una card (con su texto actualizable).</summary>
     private sealed record CardPills(
@@ -126,6 +134,12 @@ public sealed partial class OptimizacionesPage : Page
     private bool _dataLoaded;
     private bool _busy;
 
+    // Carga inicial del hub: todas las cards muestran el skeleton hasta que termina
+    // la última lectura, incluso las que ya tenían estado en caché.
+    private bool _hubLoading;
+    private int _hubLoadsPending;
+    private readonly HashSet<string> _cardLoadErrors = new(StringComparer.OrdinalIgnoreCase);
+
     // ====== PINCELES (siguen al tema claro/oscuro) ======
     private static Brush CardBrush => ThemeBrushes.GetSurface("CardBackgroundBrush");
     private static SolidColorBrush CardHoverBrush => ThemeBrushes.Get("CardHoverBrush");
@@ -133,6 +147,7 @@ public sealed partial class OptimizacionesPage : Page
     private static SolidColorBrush SuccessBrush => (SolidColorBrush)App.Current.Resources["SuccessBrush"];
     private static SolidColorBrush WarningBrush => (SolidColorBrush)App.Current.Resources["WarningBrush"];
     private static SolidColorBrush MutedBrush => ThemeBrushes.Get("MutedBrush");
+    private static Brush GhostPillBrush => ThemeBrushes.Get("ControlFillColorSecondaryBrush");
     private static SolidColorBrush ErrorBrush = new(Windows.UI.Color.FromArgb(255, 0xF0, 0x61, 0x6D));
     private static SolidColorBrush TransparentBrush = new(Windows.UI.Color.FromArgb(0, 0, 0, 0));
 
@@ -230,16 +245,22 @@ public sealed partial class OptimizacionesPage : Page
 
         try
         {
+            // Se muestran todas las cards con skeleton y recién se revelan cuando
+            // termina la última lectura: la grilla se ve simétrica mientras carga.
+            _hubLoading = true;
+            _hubLoadsPending = _catalog.Features.Count;
             BuildHub();
             ShowHeaderForHub();
 
-            // Los estados se leen en segundo plano: el hub se muestra al toque
-            // y los contadores se van completando categoría por categoría.
+            // Los estados se leen en segundo plano.
             foreach (var feature in _catalog.Features.OrderBy(f => f.Order))
-                _ = LoadFeatureStatesAsync(feature);
+                _ = TrackInitialFeatureLoadAsync(feature);
+            if (_hubLoadsPending == 0)
+                CompleteHubLoading();
         }
         catch (Exception ex)
         {
+            _hubLoading = false;
             DebugText.Text = $"Error: {ex.Message}";
             try { _loggingService.LogError($"Error en OnLoaded OptimizacionesPage: {ex}", ex); } catch { }
         }
@@ -317,8 +338,11 @@ public sealed partial class OptimizacionesPage : Page
         if (HubGrid == null) return;
 
         // Las cards viejas se van con el panel: sus referencias también.
+        foreach (var loading in _cardLoadings.Values)
+            HideCardLoading(loading);
         _cardCounters.Clear();
         _cardPills.Clear();
+        _cardLoadings.Clear();
 
         HubGrid.Children.Clear();
         HubGrid.RowDefinitions.Clear();
@@ -406,14 +430,17 @@ public sealed partial class OptimizacionesPage : Page
             TextTrimming = TextTrimming.CharacterEllipsis
         });
 
-        // Mientras se lee el sistema: un solo aviso tenue, sin pastillas vacías.
+        // La línea reserva su altura aunque esté invisible: el aviso de carga vive en
+        // las pastillas fantasma de la derecha. Si falla la lectura, se muestra acá.
         var counters = new TextBlock
         {
             Text = I18n.T("Calculando estado\u2026"),
             FontSize = 11,
             Foreground = MutedBrush,
             MaxLines = 1,
-            TextTrimming = TextTrimming.CharacterEllipsis
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Opacity = 0,
+            IsHitTestVisible = false
         };
         _cardCounters[feature.Id] = counters;
         text.Children.Add(counters);
@@ -427,6 +454,7 @@ public sealed partial class OptimizacionesPage : Page
             Orientation = Orientation.Horizontal,
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right,
             Visibility = Visibility.Collapsed
         };
         var rec = BuildStatePill("\uE735", SuccessBrush, Windows.UI.Color.FromArgb(38, 0x4C, 0xAF, 0x50), isTextSymbol: false);
@@ -436,8 +464,21 @@ public sealed partial class OptimizacionesPage : Page
         pills.Children.Add(def.Host);
         pills.Children.Add(cus.Host);
         _cardPills[feature.Id] = new CardPills(pills, rec.Host, rec.Text, def.Host, def.Text, cus.Host, cus.Text);
-        Grid.SetColumn(pills, 2);
-        root.Children.Add(pills);
+
+        // El mismo espacio para el esqueleto y las pastillas reales: así el título no
+        // cambia de ancho cuando termina la lectura de estados.
+        var loading = BuildCardLoading();
+        _cardLoadings[feature.Id] = loading;
+        var badgesHost = new Grid
+        {
+            MinWidth = 396,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        badgesHost.Children.Add(loading.Host);
+        badgesHost.Children.Add(pills);
+        Grid.SetColumn(badgesHost, 2);
+        root.Children.Add(badgesHost);
 
         var chevron = new FontIcon
         {
@@ -460,6 +501,95 @@ public sealed partial class OptimizacionesPage : Page
         card.Tapped += (s, e) => OpenCategory(feature.Id);
 
         return card;
+    }
+
+    /// <summary>
+    /// Tres pastillas fantasma con un brillo que las recorre, en el mismo lugar y con el
+    /// mismo ancho que las badges reales. La animación es un Storyboard sobre
+    /// TranslateTransform.X: no toca layout y corre en el compositor.
+    /// </summary>
+    private static CardLoading BuildCardLoading()
+    {
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        var board = new Storyboard();
+        int[] widths = { 138, 116, 130 };
+
+        foreach (int width in widths)
+        {
+            double sweepWidth = Math.Round(width * 0.72);
+            var translate = new TranslateTransform { X = -sweepWidth };
+            var sweep = new Border
+            {
+                Width = sweepWidth,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                IsHitTestVisible = false,
+                RenderTransform = translate,
+                Background = new LinearGradientBrush
+                {
+                    StartPoint = new Windows.Foundation.Point(0, 0.5),
+                    EndPoint = new Windows.Foundation.Point(1, 0.5),
+                    GradientStops =
+                    {
+                        new GradientStop { Color = Windows.UI.Color.FromArgb(0, 255, 255, 255), Offset = 0 },
+                        new GradientStop { Color = Windows.UI.Color.FromArgb(18, 255, 255, 255), Offset = 0.42 },
+                        new GradientStop { Color = Windows.UI.Color.FromArgb(51, 255, 255, 255), Offset = 0.5 },
+                        new GradientStop { Color = Windows.UI.Color.FromArgb(18, 255, 255, 255), Offset = 0.58 },
+                        new GradientStop { Color = Windows.UI.Color.FromArgb(0, 255, 255, 255), Offset = 1 }
+                    }
+                }
+            };
+
+            var pill = new Border
+            {
+                Width = width,
+                Height = 22,
+                CornerRadius = new CornerRadius(11),
+                Background = GhostPillBrush,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = sweep
+            };
+            row.Children.Add(pill);
+
+            var animation = new DoubleAnimation
+            {
+                From = -sweepWidth,
+                To = width + 8,
+                Duration = new Duration(TimeSpan.FromSeconds(1.65)),
+                RepeatBehavior = RepeatBehavior.Forever,
+                EnableDependentAnimation = true
+            };
+            Storyboard.SetTarget(animation, translate);
+            Storyboard.SetTargetProperty(animation, nameof(TranslateTransform.X));
+            board.Children.Add(animation);
+        }
+
+        var loading = new CardLoading(row, board);
+        row.Loaded += (_, _) =>
+        {
+            if (loading.Started || row.Visibility != Visibility.Visible) return;
+            try
+            {
+                board.Begin();
+                loading.Started = true;
+            }
+            catch { }
+        };
+        return loading;
+    }
+
+    private static void HideCardLoading(CardLoading loading)
+    {
+        loading.Host.Visibility = Visibility.Collapsed;
+        if (!loading.Started) return;
+        try { loading.Board.Stop(); } catch { }
     }
 
     /// <summary>
@@ -2209,8 +2339,17 @@ public sealed partial class OptimizacionesPage : Page
             try { _loggingService.LogError($"Error leyendo el estado de {feature.Id}", ex); } catch { }
             // La card no puede quedarse pegada en "Calculando estado…": se avisa
             // que no se pudo leer y se sigue.
+            if (_hubLoading)
+            {
+                _cardLoadErrors.Add(feature.Id);
+                return;
+            }
+            if (_cardLoadings.TryGetValue(feature.Id, out var failedLoading))
+                HideCardLoading(failedLoading);
             if (_cardCounters.TryGetValue(feature.Id, out var failedCounter))
             {
+                failedCounter.Opacity = 1;
+                failedCounter.IsHitTestVisible = true;
                 failedCounter.Text = I18n.T("No se pudo leer el estado");
                 failedCounter.Foreground = ErrorBrush;
             }
@@ -2235,13 +2374,72 @@ public sealed partial class OptimizacionesPage : Page
         }
     }
 
+    /// <summary>
+    /// Espera a que termine cada lectura inicial y, cuando ya están todas, revela las
+    /// badges de todas las cards a la vez.
+    /// </summary>
+    private async Task TrackInitialFeatureLoadAsync(OptimizationFeature feature)
+    {
+        try
+        {
+            await LoadFeatureStatesAsync(feature);
+        }
+        catch (Exception ex)
+        {
+            _cardLoadErrors.Add(feature.Id);
+            try { _loggingService.LogError($"Error leyendo el estado de {feature.Id}", ex); } catch { }
+        }
+        finally
+        {
+            if (--_hubLoadsPending <= 0)
+                CompleteHubLoading();
+        }
+    }
+
+    private void CompleteHubLoading()
+    {
+        if (!_hubLoading) return;
+        _hubLoading = false;
+
+        foreach (var feature in _catalog.Features.OrderBy(f => f.Order))
+        {
+            if (_summaries.ContainsKey(feature.Id))
+            {
+                UpdateCategoryCard(feature);
+                continue;
+            }
+
+            if (_cardLoadings.TryGetValue(feature.Id, out var loading))
+                HideCardLoading(loading);
+            if (_cardLoadErrors.Contains(feature.Id) && _cardCounters.TryGetValue(feature.Id, out var counter))
+            {
+                counter.Text = I18n.T("No se pudo leer el estado");
+                counter.Foreground = ErrorBrush;
+                counter.Opacity = 1;
+                counter.IsHitTestVisible = true;
+            }
+        }
+        _cardLoadErrors.Clear();
+    }
+
     private void UpdateCategoryCard(OptimizationFeature feature)
     {
         if (!_summaries.TryGetValue(feature.Id, out var summary)) return;
 
-        // Con el resumen listo, el aviso de carga se va y entran las pastillas.
+        // Durante la carga inicial todas las cards esperan al mismo momento para
+        // revelar sus badges juntas.
+        if (_hubLoading) return;
+
+        // Con el resumen listo se va el esqueleto de las pastillas y entran las
+        // reales. La línea de texto reservada sigue ocupando su alto (Opacity 0) y
+        // la card mantiene el mismo tamaño mientras llegan los estados.
         if (_cardCounters.TryGetValue(feature.Id, out var counters))
-            counters.Visibility = Visibility.Collapsed;
+        {
+            counters.Opacity = 0;
+            counters.IsHitTestVisible = false;
+        }
+        if (_cardLoadings.TryGetValue(feature.Id, out var loading))
+            HideCardLoading(loading);
 
         if (_cardPills.TryGetValue(feature.Id, out var pills))
         {

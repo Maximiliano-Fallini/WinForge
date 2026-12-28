@@ -3618,11 +3618,11 @@ public sealed partial class MainWindow : Window
         LanguageNameText.Text = I18n.Current;
     }
 
-    private async void LanguageButton_Click(object sender, RoutedEventArgs e)
+    private void LanguageButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            await ShowLanguageMenuAsync();
+            ShowLanguageMenu();
         }
         catch (Exception ex)
         {
@@ -3632,20 +3632,15 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Menú de idiomas del navbar: los disponibles (embebidos + packs instalados) para
-    /// elegir, los descargables del catálogo (se bajan y se activan al elegirlos) y la
-    /// opción de quitar los packs instalados.
+    /// elegir, los descargables (se bajan y se activan al elegirlos) y la opción de quitar
+    /// los packs instalados.
     ///
-    /// Se arma en cada apertura: los descargables salen del catálogo (la primera vez va
-    /// a la red y después queda en memoria; si no hay red, usa la copia local). Antes
-    /// esto solo recorría I18n.Languages —los embebidos y los packs YA instalados—, así
-    /// que los idiomas descargables no existían como opción en ningún lado.
+    /// La lista de idiomas ya está definida en la app (LanguagePacks), así que el menú se
+    /// arma al instante y no consulta el repo para mostrarse; los datos del pack se piden
+    /// recién al instalar uno.
     /// </summary>
-    private async Task ShowLanguageMenuAsync()
+    private void ShowLanguageMenu()
     {
-        // Siempre: con la copia en memoria vencida vuelve a pedir el catálogo, así un
-        // idioma recién publicado aparece sin reiniciar la app.
-        await LanguagePacks.GetCatalogAsync(_loggingService);
-
         // TODOS los idiomas con la misma fila: bandera + nombre, y a la derecha la acción que
         // corresponda (✓ activo · X quitar · descarga con spinner). Los descargables ya no son
         // ítems distintos: antes perdían la bandera, llevaban el peso en el texto y el "botón"
@@ -3766,8 +3761,8 @@ public sealed partial class MainWindow : Window
                 // se quedaba en el idioma anterior hasta cerrar y volver a abrir el menú. Va en
                 // el próximo turno del dispatcher porque acá se está procesando el clic de una
                 // fila del propio desplegable que se reemplaza.
-                if (!DispatcherQueue.TryEnqueue(() => _ = ShowLanguageMenuAsync()))
-                    _ = ShowLanguageMenuAsync();
+                if (!DispatcherQueue.TryEnqueue(ShowLanguageMenu))
+                    ShowLanguageMenu();
             };
         Grid.SetColumn(nameButton, 1);
         grid.Children.Add(nameButton);
@@ -3857,7 +3852,7 @@ public sealed partial class MainWindow : Window
             if (!LanguagePacks.Remove(code, _settingsService)) return;
             ApplyLanguageButton();
             _loggingService.LogInfo($"Idiomas: pack {code} desinstalado.");
-            _ = ShowLanguageMenuAsync();
+            ShowLanguageMenu();
         };
         return remove;
     }
@@ -3891,8 +3886,8 @@ public sealed partial class MainWindow : Window
             {
                 I18n.SetLanguage(entry.Code, _settingsService);
                 ApplyLanguageButton();
-                _loggingService.LogInfo($"Idiomas: pack {entry.Code} v{entry.Version} instalado y activado.");
-                await ShowLanguageMenuAsync();
+                _loggingService.LogInfo($"Idiomas: pack {entry.Code} v{outcome.Record?.Version} instalado y activado.");
+                ShowLanguageMenu();
                 return;
             }
             // El motivo lo devuelve el servicio en español fuente: pasa por I18n.T para

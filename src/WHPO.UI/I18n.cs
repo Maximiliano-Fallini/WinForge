@@ -179,14 +179,18 @@ public static class I18n
         if (string.IsNullOrEmpty(es) || Current == "es-AR")
             return es;
 
+        string result;
         if (Translations.TryTranslate(Current, es, out var t))
-            return t;
-
+            result = t;
         // Fallback: en-US (si el idioma actual no es en-US).
-        if (Current != "en-US" && Translations.TryTranslate("en-US", es, out var en))
-            return en;
+        else if (Current != "en-US" && Translations.TryTranslate("en-US", es, out var en))
+            result = en;
+        else
+            return es;
 
-        return es;
+        if (!string.Equals(result, es, StringComparison.Ordinal))
+            RememberRendered(result, es, null);
+        return result;
     }
 
     /// <summary>
@@ -199,16 +203,130 @@ public static class I18n
         var translated = T(template);
         if (args == null || args.Length == 0)
             return translated;
+        string rendered;
         try
         {
-            return string.Format(translated, args);
+            rendered = string.Format(translated, args);
         }
         catch (FormatException)
         {
             // Plantilla con llaves no balanceadas: devolver sin formatear.
             return translated;
         }
+
+        // Un texto formateado no existe en el mapa inverso (los argumentos cambian
+        // el resultado). Se recuerda qué plantilla y argumentos lo produjeron para
+        // que el recorrido pueda re-traducirlo al cambiar de idioma aunque no haya
+        // pasado por el registro de un elemento.
+        if (!string.Equals(rendered, template, StringComparison.Ordinal)
+            && (Current == "es-AR" || Translations.TryTranslate("en-US", template, out _)))
+        {
+            RememberRendered(rendered, template, args);
+        }
+        return rendered;
     }
+
+    // ===== Memoria de textos producidos por T =====
+
+    /// <summary>
+    /// Entrada de la memoria de textos renderizados: qué clave (y argumentos) produjo
+    /// un texto concreto. Es la señal que distingue "este texto salió de T(template,
+    /// args)" de un texto dinámico cualquiera cuando el elemento todavía no tiene
+    /// OriginalText propio (contenido creado en código después de la primera pasada).
+    /// </summary>
+    private sealed class RenderedText
+    {
+        public required string Source;
+        public object?[]? Args;
+    }
+
+    private static readonly object RenderedLock = new();
+    private static readonly Dictionary<string, List<RenderedText>> Rendered = new(StringComparer.Ordinal);
+    private static readonly Queue<string> RenderedOrder = new();
+    private const int RenderedMax = 6000;
+
+    private static void RememberRendered(string rendered, string source, object?[]? args)
+    {
+        if (string.IsNullOrEmpty(rendered) || string.Equals(rendered, source, StringComparison.Ordinal)) return;
+        var copy = args is { Length: > 0 } ? (object?[])args.Clone() : null;
+        lock (RenderedLock)
+        {
+            if (!Rendered.TryGetValue(rendered, out var list))
+            {
+                list = new List<RenderedText>(1);
+                Rendered[rendered] = list;
+                RenderedOrder.Enqueue(rendered);
+                while (Rendered.Count > RenderedMax && RenderedOrder.Count > 0)
+                    Rendered.Remove(RenderedOrder.Dequeue());
+            }
+            foreach (var e in list)
+                if (string.Equals(e.Source, source, StringComparison.Ordinal) && SameArgs(e.Args, copy)) return;
+            if (list.Count < 4)
+                list.Add(new RenderedText { Source = source, Args = copy });
+        }
+    }
+
+    private static bool SameArgs(object?[]? a, object?[]? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+            if (!Equals(a[i], b[i])) return false;
+        return true;
+    }
+
+    private static bool TryLookupRendered(string text, out string source, out object?[]? args)
+    {
+        source = string.Empty;
+        args = null;
+        if (!Rendered.TryGetValue(text, out var list) || list.Count == 0) return false;
+        var first = list[0];
+        foreach (var e in list)
+        {
+            if (string.Equals(e.Source, first.Source, StringComparison.Ordinal) && SameArgs(e.Args, first.Args))
+                continue;
+            // El mismo texto puede salir de dos claves simples ("Borrar" y "Eliminar"
+            // dan "删除" en chino): el texto visible no dice cuál lo produjo, pero
+            // cualquiera es una fuente válida para volver a traducirlo al cambiar de
+            // idioma. Solo se pierde la atribución si hay una plantilla con argumentos.
+            if (first.Args != null || e.Args != null)
+                return false;
+        }
+        source = first.Source;
+        args = first.Args;
+        return true;
+    }
+
+    private static readonly char[] DecorationChars =
+        [' ', '\t', '\r', '\n', '✓', '✔', '✗', '✘', '⚠', 'ℹ', '●', '•', '·', '▶', '▷', '–', '—', '-', '!', '¡', '*'];
+
+    /// <summary>Busca en la memoria de T, tolerando el adorno que el código pone delante
+    /// ("✓ ", "✗ ", "⚠ "...). El texto sin adorno es el que salió de T.</summary>
+    private static bool TryGetRendered(string current, out string source, out object?[]? args)
+    {
+        lock (RenderedLock)
+        {
+            if (TryLookupRendered(current, out source, out args)) return true;
+            var trimmed = current.TrimStart(DecorationChars);
+            if (trimmed.Length > 0 && trimmed.Length != current.Length
+                && TryLookupRendered(trimmed, out source, out args)) return true;
+        }
+        source = string.Empty;
+        args = null;
+        return false;
+    }
+
+    private static bool TryResolveSource(string current, out string source, out object?[]? args)
+    {
+        if (TryGetRendered(current, out source, out args)) return true;
+        args = null;
+        if (Translations.TryGetSource(current, Current, out source!)) return true;
+        source = string.Empty;
+        return false;
+    }
+
+    private static string RenderOriginal(OriginalText original)
+        => original.Args is { Length: > 0 } ? T(original.Es, original.Args) : T(original.Es);
 
     public static void SetLanguage(string code, ISettingsService settings)
     {
@@ -273,6 +391,8 @@ public static class I18n
     {
         public required string Es;
         public required string LastApplied;
+        /// <summary>Argumentos si el texto salió de una plantilla con marcadores.</summary>
+        public object?[]? Args;
     }
 
     /// <summary>
@@ -537,11 +657,13 @@ public static class I18n
         // ToolTipService.ToolTip es una propiedad ADJUNTA y el texto del tooltip no es hijo
         // visual del elemento, así que el recorrido no lo veía: un tooltip escrito en XAML
         // quedaba en español en todos los idiomas. Los que se arman en código ya pasan por
-        // I18n.T; este es el camino de los de XAML.
+        // I18n.T; este es el camino de los de XAML y de los ToolTip armados en código.
         if (node is FrameworkElement owner)
         {
             if (ToolTipService.GetToolTip(owner) is string tip)
                 ApplyText(node, ToolTipService.ToolTipProperty, tip, ref pass);
+            else if (ToolTipService.GetToolTip(owner) is ToolTip tipObject)
+                Walk(tipObject, visited, ref pass);
 
             // Flyouts declarados en XAML (menú contextual del navbar, menús de botón):
             // sus items existen como objetos pero no están en el árbol visual hasta que
@@ -613,6 +735,9 @@ public static class I18n
                 ApplyText(bar, InfoBar.TitleProperty, bar.Title, ref pass);
                 ApplyText(bar, InfoBar.MessageProperty, bar.Message, ref pass);
                 break;
+            case ToolTip tipControl:
+                ApplyObject(tipControl, ContentControl.ContentProperty, tipControl.Content, ref pass);
+                break;
         }
     }
 
@@ -655,10 +780,10 @@ public static class I18n
             // clavado en chino hasta reiniciar la app. Con el registro de lo último
             // aplicado, el nodo vuelve a su fuente aunque el pack ya no exista.
             if (string.Equals(current, original.Es, StringComparison.Ordinal)
-                || Translations.IsTranslationOf(current, original.Es)
+                || MatchesOriginal(original, current)
                 || string.Equals(current, original.LastApplied, StringComparison.Ordinal))
             {
-                var t = T(original.Es);
+                var t = RenderOriginal(original);
                 // Sincronizar SIEMPRE el registro de lo último aplicado, también cuando
                 // el texto no cambia: si el nodo volvió a la fuente (o a otra
                 // traducción), ESE pasa a ser el texto del que el motor es dueño.
@@ -678,24 +803,53 @@ public static class I18n
                         ? $"    → SIN TRADUCCIÓN para el idioma activo ({Current}): clave = \"{original.Es}\""
                         : $"    → ya estaba traducido");
                 }
+                return;
             }
-            else if (TraceEnabled && TraceLines.Count < TraceMaxLines)
+
+            // El código cambió el texto a otra clave conocida (un botón que pasa de
+            // "Iniciar" a "Detener", un estado que cambia de clave): si se sabe de qué
+            // clave salió (memoria de T o mapa inverso), se re-atribuye. Si no, es un
+            // texto dinámico y se respeta.
+            if (TryResolveSource(current, out var newSource, out var newArgs))
+            {
+                original.Es = newSource;
+                original.Args = newArgs;
+                var t = RenderOriginal(original);
+                original.LastApplied = t;
+                if (!string.Equals(t, current, StringComparison.Ordinal))
+                {
+                    el.SetValue(dp, t);
+                    pass.Translated++;
+                    if (TraceEnabled && TraceLines.Count < TraceMaxLines)
+                        TraceLines.Add($"    → cambio a \"{t}\"");
+                }
+                else if (TraceEnabled && TraceLines.Count < TraceMaxLines)
+                {
+                    TraceLines.Add(string.Equals(t, newSource, StringComparison.Ordinal)
+                        ? $"    → SIN TRADUCCIÓN para el idioma activo ({Current}): clave = \"{newSource}\""
+                        : $"    → ya estaba traducido (clave = \"{newSource}\")");
+                }
+                return;
+            }
+
+            if (TraceEnabled && TraceLines.Count < TraceMaxLines)
             {
                 TraceLines.Add($"    → texto dinámico (no es clave; se respeta)");
             }
             return;
         }
 
-        // Texto no registrado: si es una clave (español) o una traducción NO ambigua
+        // Texto no registrado: si es una clave (español), una traducción NO ambigua
         // de alguna clave (elemento creado en código mientras la app estaba en otro
-        // idioma), registrarlo y traducirlo. Un texto ambiguo (dos o más claves pueden
-        // haberlo producido) o dinámico se deja igual: no se adivina la clave.
-        if (Translations.TryGetSource(current, Current, out var source))
+        // idioma) o un texto que salió de T (incluidas plantillas con argumentos),
+        // registrarlo y traducirlo. Un texto ambiguo (dos o más claves pueden haberlo
+        // producido) o dinámico se deja igual: no se adivina la clave.
+        if (TryResolveSource(current, out var source, out var args))
         {
-            var entry = new OriginalText { Es = source, LastApplied = current };
+            var entry = new OriginalText { Es = source, LastApplied = current, Args = args };
             byProperty[dp] = entry;
             pass.Registered++;
-            var t = T(source);
+            var t = RenderOriginal(entry);
             if (!string.Equals(t, current, StringComparison.Ordinal))
             {
                 el.SetValue(dp, t);
@@ -716,4 +870,10 @@ public static class I18n
             TraceLines.Add($"    → texto sin clave (dinámico o texto sin traducir)");
         }
     }
+
+    /// <summary>El texto actual sigue siendo una traducción conocida de la fuente registrada.
+    /// Las plantillas con argumentos solo se reconocen por LastApplied: su texto formateado
+    /// no es una traducción literal de la plantilla.</summary>
+    private static bool MatchesOriginal(OriginalText original, string current)
+        => original.Args is null && Translations.IsTranslationOf(current, original.Es);
 }

@@ -36,7 +36,7 @@
         <SolidColorBrush x:Key="CategoryGlyphBrush" Color="#FFFFFFFF"/>
     </Page.Resources>
 
-    <Grid Background="{ThemeResource AppBackgroundBrush}" RowDefinitions="Auto,*">
+    <Grid x:Name="WorkshopRoot" Background="{ThemeResource AppBackgroundBrush}" RowDefinitions="Auto,*">
 
 <!-- ====== CABECERA ====== -->
         <!-- El título, el buscador y los badges de categoría viven en una MISMA card:
@@ -65,10 +65,31 @@
                 CornerRadius="0"
                 Background="{ThemeResource NavigationViewDefaultPaneBackground}">
             <StackPanel Spacing="12">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE719;" FontSize="18" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center"/>
-                    <TextBlock Text="Workshop" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                </StackPanel>
+                <Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <FontIcon Glyph="&#xE719;" FontSize="18" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Workshop" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <!-- Revalidación en segundo plano con la copia local ya visible: evita que la
+                         ausencia de "Actualizar" se lea como un estado final mientras se consulta. -->
+                    <StackPanel x:Name="CheckingUpdatesPanel"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                        <ProgressRing x:Name="CheckingUpdatesRing"
+                                      Width="14"
+                                      Height="14"
+                                      IsActive="False"
+                                      Foreground="{ThemeResource AccentBrush}"
+                                      VerticalAlignment="Center"/>
+                        <TextBlock Text="Comprobando actualizaciones..."
+                                   FontSize="11"
+                                   Foreground="{ThemeResource SecondaryTextBrush}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
                 <!-- Buscador centrado, mismo estilo que el de la Biblioteca de juegos:
                      lupa adentro, esquinas redondeadas y 480px de ancho. -->
                 <Grid x:Name="SearchHost" Width="480" HorizontalAlignment="Center">
@@ -104,5 +125,95 @@
                 <StackPanel x:Name="SectionsHost" Spacing="18"/>
             </StackPanel>
         </ScrollViewer>
+
+        <!-- ====== AVISO DE VERSIONES ESTABLES ====== -->
+        <!-- Card acoplada a la esquina inferior derecha del contenido (estilo 12 del preview):
+             escudo verde, etiqueta «CONSEJO», texto recomendando versiones estables y cierre.
+             Entra deslizándose desde la derecha con fundido y un barrido de brillo verde
+             (animación 06). Se oculta con la × y el cierre se recuerda en settings. -->
+        <Border x:Name="StableNotice"
+                Grid.Row="1"
+                Canvas.ZIndex="10"
+                Width="400"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Background="{ThemeResource StableNoticeBackgroundBrush}"
+                BorderBrush="{ThemeResource CardBorderBrush}"
+                BorderThickness="1,1,0,0"
+                CornerRadius="14,0,0,0"
+                Visibility="Collapsed"
+                Opacity="0">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="StableNoticeTransform"/>
+            </Border.RenderTransform>
+            <Grid x:Name="StableNoticeClip">
+                <Grid Padding="14,12,34,14" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Escudo de verificado en círculo verde (el de la opción 01). -->
+                    <Border Width="30" Height="30"
+                            CornerRadius="15"
+                            Background="{ThemeResource SuccessTintBrush}"
+                            BorderBrush="{ThemeResource StableNoticeBorderBrush}"
+                            BorderThickness="1"
+                            VerticalAlignment="Top">
+                        <FontIcon Glyph="&#xEA18;"
+                                  FontSize="15"
+                                  Foreground="{ThemeResource SuccessBrush}"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"/>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Top">
+                        <TextBlock x:Name="StableNoticeEyebrow"
+                                   FontSize="9.5"
+                                   FontWeight="SemiBold"
+                                   CharacterSpacing="80"
+                                   Foreground="{ThemeResource StableNoticeAccentTextBrush}"/>
+                        <TextBlock x:Name="StableNoticeText"
+                                   FontSize="12.5"
+                                   LineHeight="18"
+                                   TextWrapping="Wrap"
+                                   Foreground="{ThemeResource PrimaryTextBrush}"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Filete verde solo arriba: el borde izquierdo conserva CardBorderBrush. -->
+                <Border BorderBrush="{ThemeResource StableNoticeBorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="14,0,0,0"
+                        IsHitTestVisible="False"/>
+
+                <!-- Barrido de brillo diagonal (se anima de izquierda a derecha). Va dentro de un
+                     Canvas para que su alto no infle el del banner: el aviso mide solo su contenido. -->
+                <Canvas IsHitTestVisible="False">
+                    <Border x:Name="StableNoticeSheen"
+                            Canvas.Left="0" Canvas.Top="-53"
+                            Width="140" Height="180"
+                            Background="{ThemeResource StableNoticeSheenBrush}">
+                        <Border.RenderTransform>
+                            <CompositeTransform x:Name="StableNoticeSheenTransform"
+                                                Rotation="-15"
+                                                CenterX="70" CenterY="90"
+                                                TranslateX="-260"/>
+                        </Border.RenderTransform>
+                    </Border>
+                </Canvas>
+
+                <Button x:Name="StableNoticeCloseButton"
+                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Margin="0,7,7,0"
+                        Width="26" Height="26" MinWidth="0" MinHeight="0"
+                        Padding="0"
+                        Background="Transparent" BorderThickness="0" CornerRadius="6"
+                        Foreground="{ThemeResource SecondaryTextBrush}"
+                        Click="StableNoticeClose_Click">
+                    <FontIcon Glyph="&#xE711;" FontSize="10"/>
+                </Button>
+            </Grid>
+        </Border>
     </Grid>
 </Page>

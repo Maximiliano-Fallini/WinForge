@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using WHPO.Core.Components;
@@ -46,10 +47,15 @@ public sealed partial class WorkshopPage : Page
     private readonly ComponentRegistry _registry;
     private readonly ComponentCatalogService _catalogService;
     private readonly WHPO.Core.Services.Interfaces.ILoggingService _logging;
+    private readonly WHPO.Core.Services.Interfaces.ISettingsService _settings;
+
+    // Aviso de versiones estables: se muestra una vez por sesión y el cierre se recuerda.
+    private const string StableNoticeDismissedKey = "workshop.stableNoticeDismissed";
+    private bool _stableNoticeIntroPlayed;
+    private Storyboard? _stableNoticeIntro;
 
     private ComponentCatalog? _catalog;
-    private bool _catalogFromCache;
-    private DateTime? _catalogCachedAt;
+    private string? _catalogFingerprint;
     private bool _loaded;
     // El catálogo no se pudo traer por falta de internet: la página muestra el
     // placeholder de "sin conexión" en vez de las cards (ver BuildOfflinePlaceholder).
@@ -57,9 +63,14 @@ public sealed partial class WorkshopPage : Page
     private bool _fetching;
     // Catálogo en camino: la página muestra el esqueleto de carga en vez de la grilla.
     private bool _loading;
-    // El esqueleto se queda un mínimo en pantalla: con el catálogo en caché la carga
-    // termina en milisegundos y el barrido de luz no llegaba a verse.
-    private const int MinSkeletonVisibleMs = 950;
+    // Revalidación en segundo plano con la copia local ya visible: la cabecera muestra
+    // "Comprobando actualizaciones..." hasta que llega el resultado, para que la ausencia
+    // de "Actualizar" no se lea como un estado final mientras se consulta.
+    private bool _checkingUpdates;
+    // El esqueleto se queda un mínimo en pantalla solo cuando no hay copia local (primer
+    // arranque o reintento sin conexión). Con caché no se muestra: las cards salen al
+    // instante y el catálogo se refresca en segundo plano.
+    private const int MinSkeletonVisibleMs = 450;
     private long _loadingShownAtMs;
     // Barrido de brillo del esqueleto (se detiene al reconstruir la página).
     private readonly List<WHPO_UI.Controls.SkeletonShimmer.Handle> _loadingShimmers = new();
@@ -81,6 +92,15 @@ public sealed partial class WorkshopPage : Page
         _registry = App.Services.GetRequiredService<ComponentRegistry>();
         _catalogService = App.Services.GetRequiredService<ComponentCatalogService>();
         _logging = App.Services.GetRequiredService<WHPO.Core.Services.Interfaces.ILoggingService>();
+        _settings = App.Services.GetRequiredService<WHPO.Core.Services.Interfaces.ISettingsService>();
+
+        UpdateStableNoticeText();
+        StableNoticeClip.SizeChanged += (_, e) =>
+            StableNoticeClip.Clip = new RectangleGeometry
+            {
+                Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height)
+            };
+        WorkshopRoot.SizeChanged += (_, e) => UpdateStableNoticeWidth(e.NewSize.Width);
 
         // La banda de la cabecera (título + buscador + badges) se pinta a mano, IGUAL que el
         // navbar interno de Configuración (ver RepaintHeaderCard): WinUI cachea el
@@ -95,8 +115,13 @@ public sealed partial class WorkshopPage : Page
             WHPO_UI.PanelAppearance.Applied -= RepaintHeaderCard;
             WHPO_UI.PanelAppearance.Applied += RepaintHeaderCard;
             RepaintHeaderCard();
+            ShowStableNotice();
         };
-        Unloaded += (_, _) => WHPO_UI.PanelAppearance.Applied -= RepaintHeaderCard;
+        Unloaded += (_, _) =>
+        {
+            WHPO_UI.PanelAppearance.Applied -= RepaintHeaderCard;
+            StopStableNoticeAnimations();
+        };
     }
 
     /// <summary>
@@ -132,18 +157,55 @@ public sealed partial class WorkshopPage : Page
         // viejas hasta salir y volver a entrar al Workshop.
         _registry.Changed -= OnRegistryChanged;
         _registry.Changed += OnRegistryChanged;
-        // Se reintenta al volver a la página si la última carga quedó sin conexión.
-        bool fetch = !_loaded || _offline;
-        if (fetch)
+        RefreshInstalledRecords();
+
+        if (!_loaded)
         {
             _loaded = true;
+
+            // Primero la copia local: si existe, las cards salen al instante y el catálogo
+            // se refresca desde GitHub en segundo plano (sin esqueleto ni espera de red).
+            var cached = _catalogService.ReadCachedCatalog();
+            if (cached != null)
+            {
+                _catalog = cached;
+                _catalogFingerprint = CatalogFingerprint(cached);
+                _offline = false;
+                _loading = false;
+                _checkingUpdates = true;
+                SetStatus(null, false);
+                Translations.SetComponentStrings(cached.Components.SelectMany(c => c.Translations()));
+                RebuildSections();
+                _ = FetchCatalogAsync(background: true);
+                return;
+            }
+
+            // Sin copia local (primer arranque): esqueleto mientras baja el catálogo.
+            _checkingUpdates = false;
             _loading = true;
             _loadingShownAtMs = Environment.TickCount64;
+            RebuildSections();
+            _ = FetchCatalogAsync();
+            return;
         }
-        RefreshInstalledRecords();
+
+        // Se reintenta al volver a la página si la última carga quedó sin conexión.
+        if (_offline)
+        {
+            _checkingUpdates = false;
+            _loading = true;
+            _loadingShownAtMs = Environment.TickCount64;
+            RebuildSections();
+            _ = FetchCatalogAsync();
+            return;
+        }
+
         RebuildSections();
-        if (fetch) _ = FetchCatalogAsync();
     }
+
+    /// <summary>Huella estable del catálogo para evitar reconstruir las cards si no cambió.</summary>
+    private static string CatalogFingerprint(ComponentCatalog catalog)
+        => System.Text.Json.JsonSerializer.Serialize(catalog);
 
     protected override void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
@@ -154,6 +216,7 @@ public sealed partial class WorkshopPage : Page
 
     private void OnLanguageChanged()
     {
+        UpdateStableNoticeText();
         RebuildSections();
     }
 
@@ -188,11 +251,26 @@ public sealed partial class WorkshopPage : Page
     // Catálogo
     // =====================================================================
 
-    private async Task FetchCatalogAsync()
+    /// <param name="background">
+    /// True cuando ya se muestran las cards de la copia local: no se activa el esqueleto y,
+    /// si el catálogo remoto es igual, no se re-traduce la UI; la grilla se reconstruye una
+    /// vez para quitar el estado "Comprobando..." de las cards.
+    /// </param>
+    private async Task FetchCatalogAsync(bool background = false)
     {
         if (_fetching) return;
         _fetching = true;
-        if (!_loading)
+        if (background && _catalog != null)
+        {
+            _checkingUpdates = true;
+            UpdateCheckingIndicator();
+        }
+        else if (!background)
+        {
+            _checkingUpdates = false;
+            UpdateCheckingIndicator();
+        }
+        if (!background && !_loading)
         {
             _loading = true;
             _loadingShownAtMs = Environment.TickCount64;
@@ -201,63 +279,120 @@ public sealed partial class WorkshopPage : Page
         try
         {
             var result = await _catalogService.FetchCatalogAsync();
-            _catalog = result.Catalog;
-            _catalogFromCache = result.FromCache;
-            _catalogCachedAt = result.CachedAt;
+            bool catalogChanged = false;
 
-            // Los textos que trae el propio catálogo (bloque "i18n" de cada componente) se
-            // registran ANTES de armar las cards: así el nombre y la descripción salen en el
-            // idioma activo sin que el componente tenga que ser una clave de la tabla de la
-            // app. Ver reglas_de_desarollo_.
-            if (result.Catalog != null)
-                Translations.SetComponentStrings(result.Catalog.Components.SelectMany(c => c.Translations()));
-
-            // Sin internet no se muestran componentes (tampoco los de la copia guardada):
-            // la página muestra el placeholder de "sin conexión" con un botón Reintentar.
-            _offline = result.NoConnection;
-
-            if (_offline)
+            if (result.Catalog != null && !result.FromCache)
             {
-                // El placeholder ya explica el motivo; el aviso de la cabecera sobra.
+                string fingerprint = CatalogFingerprint(result.Catalog);
+                catalogChanged = _catalog == null
+                    || !string.Equals(fingerprint, _catalogFingerprint, StringComparison.Ordinal);
+                _catalog = result.Catalog;
+                _catalogFingerprint = fingerprint;
+                _offline = false;
                 SetStatus(null, false);
+                if (catalogChanged)
+                {
+                    // Los textos que trae el propio catálogo (bloque "i18n" de cada componente) se
+                    // registran ANTES de armar las cards: así el nombre y la descripción salen en el
+                    // idioma activo sin que el componente tenga que ser una clave de la tabla de la
+                    // app. Ver reglas_de_desarollo_.
+                    Translations.SetComponentStrings(result.Catalog.Components.SelectMany(c => c.Translations()));
+                }
             }
-            else if (result.Catalog == null)
+            else if (result.Catalog != null)
             {
-                // Dos motivos distintos, dos mensajes: el 404 es un catálogo que todavía
-                // no se publicó y el resto es un fallo del servidor o del archivo.
-                if (result.Error?.Contains("404") == true)
-                    SetStatus(I18n.T("El catálogo de componentes todavía no fue publicado en el repo. Se muestran los componentes instalados."), true);
-                else
-                    SetStatus(I18n.T("No se pudo cargar el catálogo de componentes. Se muestran los componentes instalados."), true);
+                // Sin red, pero hay copia guardada: se muestran (o se mantienen) sus cards y
+                // se avisa en la cabecera que no se pudo actualizar. Antes se tapaba todo con
+                // el placeholder de "sin conexión" aunque hubiera datos locales.
+                bool hadCatalog = _catalog != null;
+                _offline = false;
+                if (!hadCatalog)
+                {
+                    _catalog = result.Catalog;
+                    _catalogFingerprint = CatalogFingerprint(result.Catalog);
+                    Translations.SetComponentStrings(result.Catalog.Components.SelectMany(c => c.Translations()));
+                    catalogChanged = true;
+                }
+                SetStatus(I18n.T("No se pudo actualizar el catálogo: se muestra la copia guardada."), true);
             }
-            else if (result.FromCache)
+            else if (_catalog != null)
             {
+                // Ya hay cards visibles: un fallo del refresco no las tapa.
+                _offline = false;
                 SetStatus(I18n.T("No se pudo actualizar el catálogo: se muestra la copia guardada."), true);
             }
             else
-                SetStatus(null, false);
+            {
+                // Sin catálogo ni copia local (primer arranque): placeholder de sin conexión
+                // o aviso de error, según el motivo.
+                _offline = result.NoConnection;
+                if (_offline)
+                {
+                    // El placeholder ya explica el motivo; el aviso de la cabecera sobra.
+                    SetStatus(null, false);
+                }
+                else if (result.Error?.Contains("404") == true)
+                {
+                    SetStatus(I18n.T("El catálogo de componentes todavía no fue publicado en el repo. Se muestran los componentes instalados."), true);
+                }
+                else
+                {
+                    SetStatus(I18n.T("No se pudo cargar el catálogo de componentes. Se muestran los componentes instalados."), true);
+                }
+            }
 
             // El esqueleto no se va antes de MinSkeletonVisibleMs: si no, con el catálogo en
-            // caché desaparece en milisegundos y el barrido de luz no llega a verse.
-            long skeletonShownMs = Environment.TickCount64 - _loadingShownAtMs;
-            if (skeletonShownMs < MinSkeletonVisibleMs)
-                await Task.Delay((int)(MinSkeletonVisibleMs - skeletonShownMs));
+            // caché desaparece en milisegundos y el barrido de luz no llegaría a verse.
+            if (!background && _loading)
+            {
+                long skeletonShownMs = Environment.TickCount64 - _loadingShownAtMs;
+                if (skeletonShownMs < MinSkeletonVisibleMs)
+                    await Task.Delay((int)(MinSkeletonVisibleMs - skeletonShownMs));
+            }
 
             _loading = false;
-            RebuildSections();
+            _checkingUpdates = false;
 
-            // El navbar se armó al arrancar, cuando el catálogo todavía no existía: con los
-            // textos ya registrados, una re-aplicación lo traduce sin reiniciar la app.
-            if (result.Catalog != null) I18n.Reapply();
+            if (catalogChanged)
+            {
+                // Reapply traduce el navbar y avisa a la página activa (OnLanguageChanged →
+                // RebuildSections): las cards se arman una sola vez con el catálogo nuevo y
+                // los textos ya registrados.
+                I18n.Reapply();
+            }
+            else if (!background)
+            {
+                // Primer arranque sin catálogo o reintento: hay que salir del esqueleto y
+                // mostrar el placeholder o el aviso de error.
+                RebuildSections();
+            }
+            else
+            {
+                // El catálogo remoto es igual al de la copia local: hay que reconstruir la
+                // grilla para cambiar "Comprobando..." por las acciones finales de cada card.
+                RebuildSections();
+            }
         }
         finally
         {
             // Si algo falló antes del Rebuild normal, el esqueleto no puede quedar pegado.
             bool stuckLoading = _loading;
             _loading = false;
+            _checkingUpdates = false;
             _fetching = false;
+            UpdateCheckingIndicator();
             if (stuckLoading) RebuildSections();
         }
+    }
+
+    /// <summary>
+    /// Muestra u oculta el aviso "Comprobando actualizaciones..." de la cabecera mientras
+    /// se revalida el catálogo en segundo plano.
+    /// </summary>
+    private void UpdateCheckingIndicator()
+    {
+        CheckingUpdatesPanel.Visibility = _checkingUpdates ? Visibility.Visible : Visibility.Collapsed;
+        CheckingUpdatesRing.IsActive = _checkingUpdates;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RebuildSections();
@@ -280,6 +415,7 @@ public sealed partial class WorkshopPage : Page
 
     private void RebuildSections()
     {
+        UpdateCheckingIndicator();
         DetachLoadingShimmers();
         SectionsHost.Children.Clear();
         _cardRoots.Clear();
@@ -924,7 +1060,14 @@ public sealed partial class WorkshopPage : Page
                 model.IsNew = _catalog.Components.Any(e =>
                     string.Equals(e.Id, model.Id, StringComparison.OrdinalIgnoreCase) && e.IsNew);
 
-        return models.Values.ToList();
+        // Orden estable por nombre visible: instalar, actualizar o desinstalar un
+        // componente no cambia su posición en la grilla. Antes el orden dependía de
+        // si la card venía del registro (instalada) o del catálogo (disponible), así
+        // que al instalarla saltaba de lugar.
+        return models.Values
+            .OrderBy(m => I18n.T(m.Name), StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <summary>
@@ -1234,31 +1377,40 @@ public sealed partial class WorkshopPage : Page
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            // Si el catálogo publica una versión más nueva que la instalada, la acción
-            // principal es "Actualizar": baja e instala la última. Desinstalar sigue al
-            // lado. El desplegable de versiones es parte del botón Instalar (split), no un
-            // botón suelto en las cards instaladas.
-            if (HasUpdate(card) && card.Entry != null)
+            if (_checkingUpdates)
             {
-                var updateBtn = CreateActionButton(I18n.T("Actualizar"));
-                if (!ComponentCatalogService.IsVersionCompatible(card.Entry.MinAppVersion))
-                {
-                    // La última publicada pide una app más nueva: se muestra igual, pero
-                    // deshabilitada, para que el motivo no quede oculto.
-                    updateBtn.IsEnabled = false;
-                    ToolTipService.SetToolTip(updateBtn, I18n.T("Requiere WinForge {0} o superior", card.Entry.MinAppVersion));
-                }
-                else
-                {
-                    ToolTipService.SetToolTip(updateBtn, I18n.T("Actualizar a {0}", $"v{card.Entry.Version}"));
-                    updateBtn.Click += async (s, e) => await InstallAsync(card, updateBtn);
-                }
-                right.Children.Add(updateBtn);
+                // Mientras se consulta el catálogo, la card muestra la comprobación en el
+                // lugar de las acciones: no parece "al día" sin haberlo confirmado.
+                right.Children.Add(BuildCheckingAction());
             }
-            var uninstallBtn = CreateActionButton(I18n.T("Desinstalar"));
-            uninstallBtn.Foreground = Feedback.ErrorBrush; // acción destructiva: en rojo
-            uninstallBtn.Click += async (s, e) => await UninstallAsync(card, uninstallBtn);
-            right.Children.Add(uninstallBtn);
+            else
+            {
+                // Si el catálogo publica una versión más nueva que la instalada, la acción
+                // principal es "Actualizar": baja e instala la última. Desinstalar sigue al
+                // lado. El desplegable de versiones es parte del botón Instalar (split), no un
+                // botón suelto en las cards instaladas.
+                if (HasUpdate(card) && card.Entry != null)
+                {
+                    var updateBtn = CreateActionButton(I18n.T("Actualizar"));
+                    if (!ComponentCatalogService.IsVersionCompatible(card.Entry.MinAppVersion))
+                    {
+                        // La última publicada pide una app más nueva: se muestra igual, pero
+                        // deshabilitada, para que el motivo no quede oculto.
+                        updateBtn.IsEnabled = false;
+                        ToolTipService.SetToolTip(updateBtn, I18n.T("Requiere WinForge {0} o superior", card.Entry.MinAppVersion));
+                    }
+                    else
+                    {
+                        ToolTipService.SetToolTip(updateBtn, I18n.T("Actualizar a {0}", $"v{card.Entry.Version}"));
+                        updateBtn.Click += async (s, e) => await InstallAsync(card, updateBtn);
+                    }
+                    right.Children.Add(updateBtn);
+                }
+                var uninstallBtn = CreateActionButton(I18n.T("Desinstalar"));
+                uninstallBtn.Foreground = Feedback.ErrorBrush; // acción destructiva: en rojo
+                uninstallBtn.Click += async (s, e) => await UninstallAsync(card, uninstallBtn);
+                right.Children.Add(uninstallBtn);
+            }
         }
         // 3) Integrado (de fábrica, no core): desinstalable (la pestaña sale del
         // navbar hasta reinstalarlo desde acá) y, mientras está instalado, switch de
@@ -1329,35 +1481,44 @@ public sealed partial class WorkshopPage : Page
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            // El peso del paquete va al lado del botón Instalar.
-            AddWeight(right, card);
-            var installBtn = CreateActionButton(I18n.T("Instalar"));
-            var installSlot = BuildInstallActionWithVersions(card, installBtn);
-            if (!ComponentCatalogService.IsVersionCompatible(card.Entry.MinAppVersion))
+            if (_checkingUpdates)
             {
-                installBtn.IsEnabled = false;
-                right.Children.Add(new TextBlock
-                {
-                    Text = I18n.T("Requiere WinForge {0} o superior", card.Entry.MinAppVersion),
-                    FontSize = FooterFontSize,
-                    Foreground = Feedback.WarningBrush,
-                    TextWrapping = TextWrapping.Wrap,
-                    MaxWidth = 170,
-                    VerticalAlignment = VerticalAlignment.Center
-                });
-            }
-            // Componente "en desarrollo": solo instalable desde una build adelantada
-            // a la release (modo desarrollo). En estable el botón queda deshabilitado,
-            // sin texto explicativo.
-            else if (IsInDevelopment(card) && !IsDevBuild())
-            {
-                installBtn.IsEnabled = false;
+                // La versión publicada todavía se está comprobando: no se ofrece instalar
+                // una versión de la copia local hasta confirmar cuál es la última.
+                right.Children.Add(BuildCheckingAction());
             }
             else
             {
-                installBtn.Click += async (s, e) => await InstallAsync(card, installSlot);
+                // El peso del paquete va al lado del botón Instalar.
+                AddWeight(right, card);
+                var installBtn = CreateActionButton(I18n.T("Instalar"));
+                var installSlot = BuildInstallActionWithVersions(card, installBtn);
+                if (!ComponentCatalogService.IsVersionCompatible(card.Entry.MinAppVersion))
+                {
+                    installBtn.IsEnabled = false;
+                    right.Children.Add(new TextBlock
+                    {
+                        Text = I18n.T("Requiere WinForge {0} o superior", card.Entry.MinAppVersion),
+                        FontSize = FooterFontSize,
+                        Foreground = Feedback.WarningBrush,
+                        TextWrapping = TextWrapping.Wrap,
+                        MaxWidth = 170,
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+                }
+                // Componente "en desarrollo": solo instalable desde una build adelantada
+                // a la release (modo desarrollo). En estable el botón queda deshabilitado,
+                // sin texto explicativo.
+                else if (IsInDevelopment(card) && !IsDevBuild())
+                {
+                    installBtn.IsEnabled = false;
+                }
+                else
+                {
+                    installBtn.Click += async (s, e) => await InstallAsync(card, installSlot);
+                }
+                right.Children.Add(installSlot);
             }
-            right.Children.Add(installSlot);
         }
 
         Grid.SetColumn(left, 0);
@@ -1365,6 +1526,37 @@ public sealed partial class WorkshopPage : Page
         Grid.SetColumn(right, 1);
         footer.Children.Add(right);
         return footer;
+    }
+
+    /// <summary>
+    /// Indicador de la card mientras se consulta el catálogo en segundo plano: spinner +
+    /// "Comprobando..." en el lugar donde después van las acciones (Actualizar/Instalar).
+    /// </summary>
+    private static FrameworkElement BuildCheckingAction()
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 6,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        panel.Children.Add(new ProgressRing
+        {
+            Width = 14,
+            Height = 14,
+            IsActive = true,
+            Foreground = ThemeBrushes.Get("AccentBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = I18n.T("Comprobando..."),
+            FontSize = FooterFontSize,
+            Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        ToolTipService.SetToolTip(panel, I18n.T("Comprobando actualizaciones..."));
+        return panel;
     }
 
     /// <summary>
@@ -1452,8 +1644,8 @@ public sealed partial class WorkshopPage : Page
 
     /// <summary>
     /// Desplegable de versiones con el estilo visual de la opción 05: panel oscuro de
-    /// 232 px con título, versión a la izquierda y meta (Última / peso) a la derecha. La
-    /// versión marcada como estable lleva la badge verde "Estable".
+    /// 232 px con título, versión a la izquierda y su peso a la derecha. La versión
+    /// marcada como estable lleva la badge verde "Estable".
     /// </summary>
     private Flyout BuildVersionsFlyout(CardModel card, FrameworkElement anchor)
     {
@@ -1477,7 +1669,6 @@ public sealed partial class WorkshopPage : Page
         {
             foreach (var v in entry.AllVersions())
             {
-                bool isLatest = string.Equals(v.Version, entry.Version, StringComparison.OrdinalIgnoreCase);
                 bool compatible = ComponentCatalogService.IsVersionCompatible(v.MinAppVersion);
 
                 var left = new StackPanel
@@ -1495,9 +1686,9 @@ public sealed partial class WorkshopPage : Page
                 });
                 if (v.Stable) left.Children.Add(BuildStableBadge());
 
-                string metaText = isLatest
-                    ? I18n.T("Última")
-                    : v.SizeBytes > 0 ? I18n.T("{0} KB", Math.Max(1, (int)Math.Round(v.SizeBytes / 1024.0))) : "";
+                string metaText = v.SizeBytes > 0
+                    ? I18n.T("{0} KB", Math.Max(1, (int)Math.Round(v.SizeBytes / 1024.0)))
+                    : "";
                 if (!compatible) metaText = I18n.T("Requiere WinForge {0} o superior", v.MinAppVersion);
 
                 var right = new TextBlock
@@ -1750,6 +1941,160 @@ public sealed partial class WorkshopPage : Page
         settings.Set("builtin.removed." + id, removed);
         settings.Save();
         App.MainWindowInstance?.ApplyNavigationVisibility();
+    }
+
+    // =====================================================================
+    // Aviso de versiones estables (card acoplada, abajo a la derecha)
+    // =====================================================================
+
+    /// <summary>Traduce y arma el texto del aviso, con «estables» resaltado en verde.</summary>
+    private void UpdateStableNoticeText()
+    {
+        StableNoticeEyebrow.Text = I18n.T("Consejo").ToUpperInvariant();
+
+        const string key = "Recomendamos instalar versiones {0} ya que fueron testeadas para el uso cotidiano.";
+        string template = I18n.T(key);
+        string highlight = I18n.T("«estables»");
+
+        StableNoticeText.Inlines.Clear();
+        int marker = template.IndexOf("{0}", StringComparison.Ordinal);
+        if (marker >= 0)
+        {
+            StableNoticeText.Inlines.Add(new Run { Text = template.Substring(0, marker) });
+            StableNoticeText.Inlines.Add(new Run
+            {
+                Text = highlight,
+                Foreground = ThemeBrushes.Get("StableNoticeAccentTextBrush"),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+            StableNoticeText.Inlines.Add(new Run { Text = template.Substring(marker + 3) });
+        }
+        else
+        {
+            StableNoticeText.Inlines.Add(new Run { Text = template });
+        }
+
+        string closeLabel = I18n.T("Cerrar aviso");
+        ToolTipService.SetToolTip(StableNoticeCloseButton, closeLabel);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StableNoticeCloseButton, closeLabel);
+    }
+
+    /// <summary>
+    /// El aviso mide 400 px como máximo y se angosta con la página: en ventanas angostas
+    /// el texto baja de línea y el banner sigue entrando completo, pegado a la derecha.
+    /// </summary>
+    private void UpdateStableNoticeWidth(double availableWidth)
+    {
+        if (availableWidth <= 0) return;
+        StableNotice.Width = Math.Min(400, availableWidth);
+    }
+
+    /// <summary>Muestra el aviso si el usuario no lo cerró; la animación corre una vez por sesión.</summary>
+    private void ShowStableNotice()
+    {
+        if (_settings.Get(StableNoticeDismissedKey, false))
+        {
+            StopStableNoticeAnimations();
+            StableNotice.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        UpdateStableNoticeWidth(WorkshopRoot.ActualWidth);
+        StableNotice.Visibility = Visibility.Visible;
+        if (_stableNoticeIntroPlayed)
+        {
+            StopStableNoticeAnimations();
+            StableNotice.Opacity = 1;
+            StableNoticeTransform.X = 0;
+            StableNoticeSheenTransform.TranslateX = -260;
+            return;
+        }
+
+        _stableNoticeIntroPlayed = true;
+        PlayStableNoticeIntro();
+    }
+
+    /// <summary>
+    /// Animación 06 del preview: el banner entra deslizándose desde la derecha con fundido
+    /// (360 ms) y, a los 180 ms, un brillo verde lo cruza de izquierda a derecha (900 ms).
+    /// </summary>
+    private void PlayStableNoticeIntro()
+    {
+        StopStableNoticeAnimations();
+        double slideFrom = StableNotice.Width > 0 ? StableNotice.Width * 0.85 : 340;
+        StableNotice.Opacity = 0;
+        StableNoticeTransform.X = slideFrom; // 85 % del ancho de la card
+        StableNoticeSheenTransform.TranslateX = -260;
+
+        var intro = new Storyboard();
+
+        var slide = new DoubleAnimation
+        {
+            From = slideFrom,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(360),
+            EasingFunction = new ExponentialEase { Exponent = 4.5, EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(slide, StableNoticeTransform);
+        Storyboard.SetTargetProperty(slide, nameof(TranslateTransform.X));
+        intro.Children.Add(slide);
+
+        var fade = new DoubleAnimation
+        {
+            From = 0,
+            To = 1,
+            Duration = TimeSpan.FromMilliseconds(300),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(fade, StableNotice);
+        Storyboard.SetTargetProperty(fade, nameof(UIElement.Opacity));
+        intro.Children.Add(fade);
+
+        var sheen = new DoubleAnimation
+        {
+            From = -260,
+            To = 460,
+            BeginTime = TimeSpan.FromMilliseconds(180),
+            Duration = TimeSpan.FromMilliseconds(900),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(sheen, StableNoticeSheenTransform);
+        Storyboard.SetTargetProperty(sheen, nameof(CompositeTransform.TranslateX));
+        intro.Children.Add(sheen);
+
+        _stableNoticeIntro = intro;
+        try
+        {
+            intro.Begin();
+        }
+        catch (Exception ex)
+        {
+            _logging.LogWarning($"Workshop: animación del aviso de versiones estables: {ex.Message}");
+            StableNotice.Opacity = 1;
+            StableNoticeTransform.X = 0;
+            StableNoticeSheenTransform.TranslateX = -260;
+        }
+    }
+
+    private void StopStableNoticeAnimations()
+    {
+        try { _stableNoticeIntro?.Stop(); } catch { }
+        _stableNoticeIntro = null;
+    }
+
+    private void StableNoticeClose_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _settings.Set(StableNoticeDismissedKey, true);
+            _settings.Save();
+        }
+        catch (Exception ex)
+        {
+            _logging.LogWarning($"Workshop: no se pudo guardar el cierre del aviso: {ex.Message}");
+        }
+        StopStableNoticeAnimations();
+        StableNotice.Visibility = Visibility.Collapsed;
     }
 
     private async Task UninstallAsync(CardModel card, Button button)

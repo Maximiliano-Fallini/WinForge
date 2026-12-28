@@ -30,6 +30,39 @@ public static class LanguagePacks
     private static LanguagePackService? _service;
     private static LanguageCatalog? _catalog;
 
+    /// <summary>
+    /// Idiomas que la app conoce, ya definidos acá: la lista del selector (navbar y
+    /// onboarding) sale de esta tabla y se muestra al instante, sin pedir nada al repo.
+    /// Son los mismos códigos y endónimos que publica languages.json; los datos del pack
+    /// (versión, URL y SHA-256) se buscan en el catálogo recién al instalar.
+    /// </summary>
+    private static readonly LanguageCatalogEntry[] KnownLanguages =
+    [
+        new() { Code = "es-AR", Endonym = "Español (Argentina)", EnglishName = "Spanish (Argentina)", Builtin = true },
+        new() { Code = "en-US", Endonym = "English (US)", EnglishName = "English (US)", Builtin = true },
+        new() { Code = "pt-BR", Endonym = "Português (Brasil)", EnglishName = "Portuguese (Brazil)" },
+        new() { Code = "de-DE", Endonym = "Deutsch", EnglishName = "German" },
+        new() { Code = "fr-FR", Endonym = "Français", EnglishName = "French" },
+        new() { Code = "zh-CN", Endonym = "简体中文", EnglishName = "Chinese (Simplified)" },
+        new() { Code = "ru-RU", Endonym = "Русский", EnglishName = "Russian" },
+        new() { Code = "pl-PL", Endonym = "Polski", EnglishName = "Polish" },
+        new() { Code = "id-ID", Endonym = "Bahasa Indonesia", EnglishName = "Indonesian" },
+        new() { Code = "tr-TR", Endonym = "Türkçe", EnglishName = "Turkish" },
+        new() { Code = "vi-VN", Endonym = "Tiếng Việt", EnglishName = "Vietnamese" },
+        new() { Code = "it-IT", Endonym = "Italiano", EnglishName = "Italian" },
+        new() { Code = "ja-JP", Endonym = "日本語", EnglishName = "Japanese" },
+        new() { Code = "ko-KR", Endonym = "한국어", EnglishName = "Korean" },
+        new() { Code = "zh-TW", Endonym = "繁體中文", EnglishName = "Chinese (Traditional)" },
+        new() { Code = "uk-UA", Endonym = "Українська", EnglishName = "Ukrainian" },
+        new() { Code = "th-TH", Endonym = "ไทย", EnglishName = "Thai" },
+        new() { Code = "cs-CZ", Endonym = "Čeština", EnglishName = "Czech" },
+        new() { Code = "nl-NL", Endonym = "Nederlands", EnglishName = "Dutch" },
+        new() { Code = "pt-PT", Endonym = "Português (Portugal)", EnglishName = "Portuguese (Portugal)" },
+    ];
+
+    private static LanguageCatalogEntry? FindKnown(string code)
+        => KnownLanguages.FirstOrDefault(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>True si el servicio ya está inicializado (los packs ya se mergearon).</summary>
     public static bool Initialized => _service != null;
 
@@ -85,33 +118,64 @@ public static class LanguagePacks
     // =====================================================================
 
     /// <summary>
-    /// Catálogo de idiomas disponibles. Se cachea en memoria (y en disco el
-    /// servicio) para que el selector y el onboarding no pidan la red dos veces.
+    /// Catálogo publicado de packs de idioma: solo aporta los datos de cada pack
+    /// (versión, URL, SHA-256) al instalar, al refrescar packs instalados y al recuperar
+    /// el idioma guardado. La lista visible de idiomas NO sale de acá: ya está definida
+    /// en <see cref="KnownLanguages"/> y se muestra sin consultar la red.
     ///
-    /// La copia en memoria vence a los <see cref="CatalogTtl"/>: sin eso la lista
-    /// quedaba congelada mientras la app estuviera abierta, y un idioma publicado
-    /// después de abrirla no aparecía hasta reiniciar el programa. El vencimiento
-    /// es generoso a propósito: el menú se abre seguido y no queremos una petición
-    /// de red por cada apertura.
+    /// La copia en memoria vence a los <see cref="CatalogTtl"/> para que un pack
+    /// republicado se baje con sus datos vigentes sin reiniciar la app; el vencimiento es
+    /// generoso para no pedir el catálogo en cada instalación.
     /// </summary>
     private static readonly TimeSpan CatalogTtl = TimeSpan.FromMinutes(15);
     private static DateTime _catalogFetchedAt = DateTime.MinValue;
 
+    /// <summary>Pedido de catálogo en curso, compartido por todos los que lo esperan.</summary>
+    private static Task<LanguageCatalog?>? _catalogFetch;
+
     public static async Task<LanguageCatalog?> GetCatalogAsync(ILoggingService? logging = null, bool force = false, CancellationToken ct = default)
     {
-        // Con la copia vencida hay que volver a pedirla (force no hace falta: el
-        // vencimiento ya dispara el refetch).
-        if (_catalog != null && !force && DateTime.UtcNow - _catalogFetchedAt < CatalogTtl) return _catalog;
-        if (_service == null) return null;
+        Task<LanguageCatalog?> fetch;
+        lock (Sync)
+        {
+            // Con la copia vencida hay que volver a pedirla (force no hace falta: el
+            // vencimiento ya dispara el refetch).
+            if (_catalog != null && !force && DateTime.UtcNow - _catalogFetchedAt < CatalogTtl) return _catalog;
+            if (_service == null) return null;
+            // Un solo pedido a la vez: una descarga del menú o del onboarding, el refresco
+            // del arranque y la recuperación del idioma guardado pueden pedir el catálogo
+            // al mismo tiempo; todos esperan el mismo viaje en vez de disparar una
+            // descarga por cada uno.
+            if (_catalogFetch == null || _catalogFetch.IsCompleted)
+                _catalogFetch = FetchCatalogCoreAsync(_service, logging);
+            fetch = _catalogFetch;
+        }
         try
         {
-            var result = await _service.FetchCatalogAsync(ct);
+            // La cancelación del que espera no cancela el viaje compartido: si otro lo
+            // estaba esperando, igual recibe el catálogo cuando llegue.
+            return await fetch.WaitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return _catalog;
+        }
+    }
+
+    private static async Task<LanguageCatalog?> FetchCatalogCoreAsync(LanguagePackService service, ILoggingService? logging)
+    {
+        try
+        {
+            var result = await service.FetchCatalogAsync();
             if (result.Catalog != null)
             {
-                _catalog = result.Catalog;
-                // Se marca también cuando vino de la copia local: si no, sin red
-                // se reintentaría en cada apertura del menú.
-                _catalogFetchedAt = DateTime.UtcNow;
+                lock (Sync)
+                {
+                    _catalog = result.Catalog;
+                    // Se marca también cuando vino de la copia local: si no, sin red
+                    // se reintentaría en cada apertura del menú.
+                    _catalogFetchedAt = DateTime.UtcNow;
+                }
                 if (result.FromCache)
                     logging?.LogInfo($"Idiomas: catálogo desde la copia local ({result.CachedAt:g}).");
             }
@@ -123,19 +187,15 @@ public static class LanguagePacks
         return _catalog;
     }
 
-    /// <summary>True si el catálogo ya se trajo (para no volver a pedirlo).</summary>
-    public static bool CatalogLoaded => _catalog != null;
-
-    /// <summary>True si no hay catálogo o la copia en memoria ya venció.</summary>
-    public static bool CatalogStale => _catalog == null || DateTime.UtcNow - _catalogFetchedAt >= CatalogTtl;
-
     /// <summary>
-    /// Nombre para mostrar de un idioma: el endónimo del catálogo (Deutsch,
-    /// Português (Brasil)…), el que se guardó al instalar el pack, o el código si
-    /// todavía no se conoce el catálogo.
+    /// Nombre para mostrar de un idioma: el endónimo de la tabla local (Deutsch,
+    /// Português (Brasil)…), si el código no está en ella el del catálogo, si no el que
+    /// se guardó al instalar el pack, y por último el código.
     /// </summary>
     public static string DisplayName(string code)
     {
+        var known = FindKnown(code);
+        if (known != null && !string.IsNullOrWhiteSpace(known.DisplayName)) return known.DisplayName;
         var entry = _catalog?.Languages
             .FirstOrDefault(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase));
         if (entry != null && !string.IsNullOrWhiteSpace(entry.DisplayName)) return entry.DisplayName;
@@ -145,23 +205,26 @@ public static class LanguagePacks
     }
 
     /// <summary>
-    /// Idiomas que la app NO trae y que todavía no están instalados (los que se
-    /// ofrecen para descargar, atenuados en el selector).
+    /// Idiomas que la app NO trae y que todavía no están instalados (los que se ofrecen
+    /// para descargar, atenuados en el selector).
     ///
-    /// La app solo trae es-AR (fuente) y en-US, así que acá cae todo el resto:
-    /// pt-BR, de-DE, fr-FR y cualquier idioma nuevo que se publique como pack.
-    /// Es un solo idioma por fila: apenas se descarga, IsSupported pasa a true, el
-    /// ítem sale de esta lista y se suma a los disponibles (cambia de estancia).
+    /// Salen de la tabla local <see cref="KnownLanguages"/>, no del catálogo remoto: la
+    /// lista está completa desde el arranque y se muestra sin hacer ninguna solicitud. La
+    /// app solo trae es-AR (fuente) y en-US, así que acá cae todo el resto. Es un solo
+    /// idioma por fila: apenas se descarga, IsSupported pasa a true, el ítem sale de esta
+    /// lista y se suma a los disponibles (cambia de estancia).
     /// </summary>
     public static List<LanguageCatalogEntry> Downloadable()
-    {
-        var catalog = _catalog;
-        if (catalog == null) return new List<LanguageCatalogEntry>();
-
-        return catalog.Languages
+        => KnownLanguages
             .Where(l => !l.Builtin && !I18n.IsSupported(l.Code))
+            .Select(l => new LanguageCatalogEntry
+            {
+                Code = l.Code,
+                Endonym = l.Endonym,
+                EnglishName = l.EnglishName,
+                Builtin = false
+            })
             .ToList();
-    }
 
     // =====================================================================
     // Descarga / activación / desinstalación
@@ -176,7 +239,23 @@ public static class LanguagePacks
         if (_service == null)
             return new LanguagePackOutcome { Success = false, Error = "El servicio de idiomas no está inicializado." };
 
-        var outcome = await _service.InstallAsync(entry, progress, ct);
+        // La entrada del selector sale de la tabla local (código y endónimo, sin versión ni
+        // URL): los datos del pack publicado se buscan en el catálogo recién acá, al
+        // instalar. Así la lista no depende de la red y un pack republicado se baja con su
+        // versión y hash vigentes. Las llamadas internas (refresco del arranque, idioma
+        // guardado) ya traen la entrada completa del catálogo y no piden nada.
+        var fullEntry = entry;
+        if (string.IsNullOrWhiteSpace(entry.Version) || string.IsNullOrWhiteSpace(entry.Url))
+        {
+            var catalog = await GetCatalogAsync(ct: ct);
+            var published = catalog?.Languages.FirstOrDefault(l => !l.Builtin
+                && string.Equals(l.Code, entry.Code, StringComparison.OrdinalIgnoreCase));
+            if (published == null)
+                return new LanguagePackOutcome { Success = false, Error = NetworkError.ConnectionHint };
+            fullEntry = published;
+        }
+
+        var outcome = await _service.InstallAsync(fullEntry, progress, ct);
         if (outcome.Success && outcome.Record != null)
         {
             var pack = _service.ReadPack(outcome.Record.Path);

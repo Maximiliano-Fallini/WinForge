@@ -174,9 +174,16 @@ public sealed partial class NucleosPage : Page, IBackgroundPausable
                 UpdateCoreBars(_lastUsages, _lastCoreTemps, _lastParked);
             }
         };
-        // La página no se cachea: desuscribirse al desmontar para no filtrar memoria
-        // (el evento de idioma es estático y vive toda la app).
-        I18n.LanguageChanged += OnLanguageChanged;
+        // La página queda en la caché de navegación: el constructor corre una sola vez,
+        // así que la suscripción al idioma se ata a Loaded/Unloaded. Si no, al volver a
+        // la página después de cambiar de idioma no se enteraba y los nombres de las
+        // cards de núcleos (armados en código con I18n.T) quedaban en el idioma anterior.
+        Loaded += (s, e) =>
+        {
+            I18n.LanguageChanged -= OnLanguageChanged;
+            I18n.LanguageChanged += OnLanguageChanged;
+            RefreshCoreBarsLanguage();
+        };
 
         Unloaded += (s, e) =>
         {
@@ -258,13 +265,19 @@ public sealed partial class NucleosPage : Page, IBackgroundPausable
 
     private void OnLanguageChanged()
     {
-        if (_coreBars.Count > 0)
-        {
-            RebuildCoreBars(_coreBars.Count);
-            UpdateCoreBars(_lastUsages, _lastCoreTemps, _lastParked);
-        }
-
+        RefreshCoreBarsLanguage();
         ApplyLanguageAfterLayout();
+    }
+
+    /// <summary>
+    /// Rearma las cards de núcleos con el idioma vigente: el nombre «Núcleo N» se arma
+    /// en código con I18n.T, así que el recorrido del árbol no lo re-traduce.
+    /// </summary>
+    private void RefreshCoreBarsLanguage()
+    {
+        if (_coreBars.Count == 0) return;
+        RebuildCoreBars(_coreBars.Count);
+        UpdateCoreBars(_lastUsages, _lastCoreTemps, _lastParked);
     }
 
     private void ApplyLanguageAfterLayout()

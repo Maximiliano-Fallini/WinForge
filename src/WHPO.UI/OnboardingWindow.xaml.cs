@@ -410,19 +410,11 @@ public partial class OnboardingWindow : Window
         NextButton.Visibility = Visibility.Visible;
         NextButton.Content = _phase == PhaseCount - 1 ? I18n.T("Terminar") : I18n.T("Continuar");
 
-        // Al entrar a la fase de idioma se arman las filas (locales al toque) y, si el
-        // catálogo remoto todavía no llegó, se pide en segundo plano: cuando llegue, la
-        // lista se re-arma con los descargables. Si la red falla, se reintenta cada vez
-        // que se vuelve a entrar a la fase.
+        // Al entrar a la fase de idioma se arman las filas: la lista ya está definida en
+        // la app (embebidos, packs instalados y descargables), así que se muestra completa
+        // al toque y sin pedir nada al repo.
         if (_phase == LanguagePhase)
-        {
-            if (LanguagePacks.CatalogStale && !_languageCatalogRequested)
-            {
-                _languageCatalogRequested = true;
-                _ = LoadLanguageCatalogAsync();
-            }
             BuildLanguagePhase();
-        }
 
         // Salud del antivirus: la verificación periódica vive SOLO en esta fase. Al salir
         // se detiene (no tiene sentido leer el registro cada 500 ms mientras el usuario
@@ -683,7 +675,6 @@ public partial class OnboardingWindow : Window
     // ----- Idiomas (fase 1) -----
 
     private bool _languageListBuilt;
-    private bool _languageCatalogRequested;
     private bool _buildingLanguageList;
 
     /// <summary>Firma de la lista armada: qué idiomas hay y cuáles se pueden descargar.</summary>
@@ -697,28 +688,6 @@ public partial class OnboardingWindow : Window
 
     /// <summary>Ítem del desplegable: el idioma y, si todavía no está instalado, el pack a bajar.</summary>
     private sealed record LanguageChoice(string Code, LanguageCatalogEntry? Entry);
-
-    /// <summary>
-    /// Pide el catálogo de idiomas en segundo plano y re-arma el desplegable cuando llega
-    /// (así los descargables aparecen sin bloquear la fase). Si falla la red, deja el flag
-    /// en falso para reintentar en la próxima entrada a la fase.
-    /// </summary>
-    private async Task LoadLanguageCatalogAsync()
-    {
-        try
-        {
-            await LanguagePacks.GetCatalogAsync(_loggingService);
-        }
-        catch (Exception ex)
-        {
-            _loggingService.LogWarning($"Onboarding: catálogo de idiomas: {ex.Message}");
-        }
-        if (!LanguagePacks.CatalogLoaded)
-            _languageCatalogRequested = false;
-        // Si el catálogo trajo descargables, la firma de la lista cambió y BuildLanguagePhase
-        // la rehace sola: no hace falta forzar el re-armado (que es lo que toca la colección).
-        BuildLanguagePhase();
-    }
 
     /// <summary>
     /// Desplegable de idioma: los embebidos y los packs instalados se activan al elegirlos;

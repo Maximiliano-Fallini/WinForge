@@ -36,6 +36,8 @@ public sealed partial class AdministracionInicioPage : Page
 
     /// <summary>Evita dos cargas a la vez: Loaded se repite cada vez que se vuelve a la página.</summary>
     private bool _loading;
+    private IReadOnlyList<StartupEntry> _entries = Array.Empty<StartupEntry>();
+    private bool _hasLoaded;
 
     public AdministracionInicioPage()
     {
@@ -64,6 +66,15 @@ public sealed partial class AdministracionInicioPage : Page
         // La página vive en la caché de navegación del hub: al volver se recargan
         // las entradas para no mostrar el estado viejo.
         Loaded += (_, _) => _ = LoadStartupEntriesAsync();
+
+        // La página vive en la caché del hub: al cambiar de idioma se rehacen las
+        // filas (badges y tooltips compuestos se arman con I18n.T en código).
+        I18n.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged()
+    {
+        if (_hasLoaded && !_loading) RenderStartupEntries();
     }
 
     // ---- Íconos reales de entradas de inicio: extraídos de sus .exe con IconExtractor ----
@@ -490,6 +501,8 @@ public sealed partial class AdministracionInicioPage : Page
             // las dos cosas corren en background.
             entries = await Task.Run(() => _startupMgr.GetEntries());
             _impacts = await Task.Run(() => _impact.GetImpacts(entries));
+            _entries = entries;
+            _hasLoaded = true;
         }
         finally
         {
@@ -498,9 +511,15 @@ public sealed partial class AdministracionInicioPage : Page
             StartupLoadingPanel.Visibility = Visibility.Collapsed;
         }
 
+        RenderStartupEntries();
+    }
+
+    /// <summary>Dibuja la lista con los datos ya cargados (también al cambiar de idioma).</summary>
+    private void RenderStartupEntries()
+    {
         StartupEntriesHost.Children.Clear();
 
-        if (entries.Count == 0)
+        if (_entries.Count == 0)
         {
             StartupEntriesHost.Children.Add(new TextBlock
             {
@@ -513,7 +532,7 @@ public sealed partial class AdministracionInicioPage : Page
         }
 
         _impactUi.Clear();
-        foreach (var entry in entries)
+        foreach (var entry in _entries)
         {
             if (!_impacts.TryGetValue(entry.Id, out var impact))
                 impact = entry.IsEnabled ? StartupImpact.Unknown : StartupImpact.Disabled;

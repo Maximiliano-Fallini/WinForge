@@ -86,6 +86,11 @@ public sealed class ComponentCatalogService
     private static string StorePath => Path.Combine(RootDir, "modules.json");
     private static string CachePath => Path.Combine(RootDir, "components.cache.json");
 
+    // Última copia leída del disco: el arranque ya la carga para registrar los textos de
+    // los componentes y el Workshop la reusa sin volver a leer ni deserializar el JSON.
+    private readonly object _cacheLock = new();
+    private ComponentCatalog? _memoryCache;
+
     public ComponentCatalogService(ISettingsService settings, ILoggingService logging)
     {
         _settings = settings;
@@ -190,11 +195,19 @@ public sealed class ComponentCatalogService
     /// </summary>
     public ComponentCatalog? ReadCachedCatalog()
     {
+        lock (_cacheLock)
+        {
+            if (_memoryCache != null) return _memoryCache;
+        }
         try
         {
             if (!File.Exists(CachePath)) return null;
             var catalog = JsonSerializer.Deserialize<ComponentCatalog>(File.ReadAllText(CachePath), _json);
-            if (catalog != null) DropRetiredComponents(catalog);
+            if (catalog != null)
+            {
+                DropRetiredComponents(catalog);
+                lock (_cacheLock) { _memoryCache = catalog; }
+            }
             return catalog;
         }
         catch (Exception ex)
@@ -211,10 +224,13 @@ public sealed class ComponentCatalogService
         {
             // ConfigureAwait(false): el parseo del JSON y la escritura de la copia local corren
             // en un hilo de trabajo; la UI solo recibe el resultado final.
-            var json = await GetStringAsync(CatalogUrl, ct).ConfigureAwait(false);
+            // no-cache: raw.githubusercontent cachea el JSON ~5 min en el CDN; sin esto una
+            // versión recién publicada tarda en aparecer aunque la copia local ya sea vieja.
+            var json = await GetStringAsync(CatalogUrl, ct, bypassCache: true).ConfigureAwait(false);
             var catalog = JsonSerializer.Deserialize<ComponentCatalog>(json, _json);
             if (catalog == null) throw new InvalidDataException("components.json vacío o inválido.");
             DropRetiredComponents(catalog);
+            lock (_cacheLock) { _memoryCache = catalog; }
             try
             {
                 Directory.CreateDirectory(RootDir);
@@ -226,26 +242,21 @@ public sealed class ComponentCatalogService
         catch (Exception ex)
         {
             _logging.LogWarning($"Workshop: no se pudo bajar el catálogo: {ex.Message}");
-            // Fallback: última copia buena guardada en disco (modo offline).
+            // Fallback: última copia buena guardada en disco (modo offline). Suele estar ya
+            // en memoria (la leyó el arranque o el propio Workshop), así que no se relee.
             try
             {
-                if (File.Exists(CachePath))
+                var cached = ReadCachedCatalog();
+                if (cached != null)
                 {
-                    var cached = JsonSerializer.Deserialize<ComponentCatalog>(await File.ReadAllTextAsync(CachePath, ct).ConfigureAwait(false), _json);
-                    var cachedAt = File.GetLastWriteTime(CachePath);
-                    if (cached != null)
+                    DateTime? cachedAt = File.Exists(CachePath) ? File.GetLastWriteTime(CachePath) : null;
+                    return new CatalogFetchResult
                     {
-                        // La copia local también se filtra: si el usuario está offline, el
-                        // componente retirado no puede reaparecer por estar en el cache.
-                        DropRetiredComponents(cached);
-                        return new CatalogFetchResult
-                        {
-                            Catalog = cached,
-                            FromCache = true,
-                            CachedAt = cachedAt,
-                            NoConnection = NetworkError.IsConnectionFailure(ex)
-                        };
-                    }
+                        Catalog = cached,
+                        FromCache = true,
+                        CachedAt = cachedAt,
+                        NoConnection = NetworkError.IsConnectionFailure(ex)
+                    };
                 }
             }
             catch (Exception ex2) { _logging.LogWarning($"Workshop: la copia cacheada tampoco se pudo leer: {ex2.Message}"); }
@@ -670,9 +681,12 @@ public sealed class ComponentCatalogService
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
-    private async Task<string> GetStringAsync(string url, CancellationToken ct)
+    private async Task<string> GetStringAsync(string url, CancellationToken ct, bool bypassCache = false)
     {
-        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (bypassCache)
+            request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
+        using var resp = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
         return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
     }

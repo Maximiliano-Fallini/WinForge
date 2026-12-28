@@ -12,6 +12,7 @@ public sealed partial class ActualizacionesPage : Page
 {
     private readonly IWindowsUpdateService _windowsUpdateService;
     private WindowsUpdateMode? _selectedMode;
+    private WindowsUpdatePolicyResult? _lastResult;
 
     // Fondos desde los recursos de tema: siguen la paleta activa (oscuro/claro).
     // Se resuelven con el tema EFECTIVO de la app (ThemeBrushes), no con el del sistema.
@@ -34,6 +35,15 @@ public sealed partial class ActualizacionesPage : Page
         {
             if (_selectedMode is { } mode) SelectMode(mode);
         };
+
+        // La página vive en la caché de navegación: se suscribe una sola vez.
+        I18n.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged()
+    {
+        RefreshCurrentPolicy();
+        if (_lastResult is { } result && ResultBar.IsOpen) ApplyResultBar(result);
     }
 
     private void ActualizacionesPage_Loaded(object sender, RoutedEventArgs e)
@@ -99,22 +109,13 @@ public sealed partial class ActualizacionesPage : Page
         try
         {
             var result = await _windowsUpdateService.ApplyPolicyAsync(mode);
-            ResultBar.Title = result.Success ? I18n.T("Configuración aplicada") : I18n.T("No se pudo aplicar la configuración");
-            ResultBar.Message = result.Success
-                ? I18n.T(result.Message) + (result.RestartRecommended ? " " + I18n.T("Reinicia el equipo para completar todos los cambios.") : string.Empty)
-                : I18n.T(result.Message);
-            ResultBar.Severity = result.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error;
-            ResultBar.IsOpen = true;
-
-            if (!string.IsNullOrWhiteSpace(result.Details))
-            {
-                ResultBar.Message += " " + I18n.T("Algunos componentes informaron advertencias; consulta el registro de WHPO para más detalles.");
-            }
-
+            _lastResult = result;
+            ApplyResultBar(result);
             RefreshCurrentPolicy();
         }
         catch (Exception ex)
         {
+            _lastResult = null;
             ResultBar.Title = I18n.T("Error inesperado");
             ResultBar.Message = ex.Message;
             ResultBar.Severity = InfoBarSeverity.Error;
@@ -124,6 +125,21 @@ public sealed partial class ActualizacionesPage : Page
         {
             SetControlsEnabled(true);
         }
+    }
+
+    private void ApplyResultBar(WindowsUpdatePolicyResult result)
+    {
+        ResultBar.Title = result.Success ? I18n.T("Configuración aplicada") : I18n.T("No se pudo aplicar la configuración");
+        var message = result.Success
+            ? I18n.T(result.Message) + (result.RestartRecommended ? " " + I18n.T("Reinicia el equipo para completar todos los cambios.") : string.Empty)
+            : I18n.T(result.Message);
+        if (!string.IsNullOrWhiteSpace(result.Details))
+        {
+            message += " " + I18n.T("Algunos componentes informaron advertencias; consulta el registro de WHPO para más detalles.");
+        }
+        ResultBar.Message = message;
+        ResultBar.Severity = result.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error;
+        ResultBar.IsOpen = true;
     }
 
     private async System.Threading.Tasks.Task<bool> ConfirmDisableAsync()

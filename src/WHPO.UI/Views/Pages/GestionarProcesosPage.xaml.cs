@@ -1918,7 +1918,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             right.Visibility = processesVisible;
             servicesTabCard.Visibility = services ? Visibility.Visible : Visibility.Collapsed;
             tasksTabCard.Visibility = tasks ? Visibility.Visible : Visibility.Collapsed;
-            if (services) _ = LoadAllServicesAsync(servicesTabCard);
+            if (services)
+            {
+                // Con la optimización automática activa, entrar a Servicios muestra
+                // directamente qué servicios toca el boost.
+                if (ServicesAutoOptimizationOn && _servicesScopeCombo is { SelectedIndex: not 1 } combo)
+                    combo.SelectedIndex = 1;
+                _ = LoadAllServicesAsync(servicesTabCard);
+            }
             RefreshTargetRows();
             RefreshPicker(); // las badges dependen del modo: re-listar al cambiar de pestaña
         }
@@ -2007,8 +2014,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     // Ítems del desplegable de alcance de la pestaña Servicios (los arma BuildServicesPanel):
     // el Tag guarda la clave fuente para re-traducirlos al cambiar de idioma. El popup no
     // está en el árbol visual, así que el recorrido de I18n no los alcanza.
-    private ComboBoxItem[]? _servicesScopeItems;
- // Referencias directas a la lista y el contador de la pestaña de servicios
+        private ComboBoxItem[]? _servicesScopeItems;
+    private ComboBox? _servicesScopeCombo;
+    // Referencias directas a la lista y el contador de la pestaña de servicios
  // (evita buscar descendientes en el árbol visual, que podía agarrar el
  // TextBlock interno del TextBox de búsqueda).
     private ListView? _servicesListView;
@@ -2087,7 +2095,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         scopeCombo.Items.Add(optimizedItem);
         scopeCombo.Items.Add(allServicesItem);
         _servicesScopeItems = new[] { recommendedItem, optimizedItem, allServicesItem };
-        scopeCombo.SelectedIndex = 0;
+        _servicesScopeCombo = scopeCombo;
         scopeCombo.SelectionChanged += (_, _) =>
         {
             _servicesScope = (scopeCombo.SelectedItem as ComboBoxItem)?.Tag switch
@@ -2098,6 +2106,8 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             };
             RefillServicesList(servicesList);
         };
+        // Si la optimización automática ya está activa, arrancar en Optimizados.
+        scopeCombo.SelectedIndex = autoOptEnabled ? 1 : 0;
 
  // Botón "Actualizar": vuelve a consultar Windows (invalida el snapshot cacheado
  // de WMI) y rellena la lista con los estados reales del momento. Sirve para
@@ -2210,10 +2220,22 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             // apagarla se oculta y, si estaba elegido, se vuelve a Recomendados.
             optimizedItem.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             optimizedItem.IsEnabled = on;
-            if (!on && _servicesScope == ServicesScope.Optimized)
+            if (on)
+            {
+                // Al activar la optimización automática, mostrar el alcance Optimizados.
+                if (scopeCombo.SelectedIndex != 1)
+                    scopeCombo.SelectedIndex = 1;
+                else
+                    RefillServicesList(servicesList);
+            }
+            else if (_servicesScope == ServicesScope.Optimized)
+            {
                 scopeCombo.SelectedIndex = 0;
+            }
             else
+            {
                 RefillServicesList(servicesList);
+            }
         };
 
  // Filtrado local (en memoria, instantáneo): por nombre técnico o nombre para
