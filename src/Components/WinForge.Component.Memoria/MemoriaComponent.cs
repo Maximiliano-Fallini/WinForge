@@ -11,7 +11,7 @@ public sealed class MemoriaComponent : IWinForgeComponent
     public string Description => "Limpieza inteligente y automática de la caché en la memoria RAM.";
     public string IconGlyph => "\uEEA0";
     public ComponentCategory Category => ComponentCategory.Rendimiento;
-    public string Version => "1.0.2";
+    public string Version => "1.0.3";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

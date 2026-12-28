@@ -24,29 +24,6 @@
                                         ]
                        },
                        {
-                           "id":  "overlay",
-                           "name":  "Overlay de métricas",
-                           "description":  "Métricas en superposición: FPS, CPU, GPU, RAM, 1% low, etc.",
-                           "icon":  "",
-                           "category":  "Monitoreo",
-                           "version":  "1.0.0",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.0.zip",
-                           "sha256":  "3add61b171a84a3f7962e247d05a6df11e13f82e713e7ee2d7b80cc4cee82954",
-                           "sizeBytes":  97546,
-                           "inDevelopment":  true,
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.0.zip",
-                                                "sha256":  "3add61b171a84a3f7962e247d05a6df11e13f82e713e7ee2d7b80cc4cee82954",
-                                                "sizeBytes":  97546,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            }
-                                        ]
-                       },
-                       {
                            "id":  "overclockusb",
                            "name":  "Overclock USB",
                            "description":  "Aumenta la frecuencia de sondeo (polling rate) de los dispositivos USB para reducir la latencia de entrada (input lag).",
@@ -250,36 +227,6 @@
                                         ]
                        },
                        {
-                           "id":  "temporizador",
-                           "icon":  "",
-                           "category":  "Latencia",
-                           "version":  "1.0.1",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.1.zip",
-                           "sha256":  "0ea87e4b6ae8bb8092eb03111611e83b45d7ce2bb39deeaa0dffb8517b5065e2",
-                           "sizeBytes":  52915,
-                           "name":  "Resolución del Temporizador",
-                           "description":  "Ajuste de latencia: habilita la regla de Windows GlobalTimerResolutionRequest para reducir la latencia de entrada (input lag).",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.1.zip",
-                                                "sha256":  "0ea87e4b6ae8bb8092eb03111611e83b45d7ce2bb39deeaa0dffb8517b5065e2",
-                                                "sizeBytes":  52915,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.0.zip",
-                                                "sha256":  "13c55bd6d083cea81d3c26ba37201c3f23e365f6cafa536c08fa0940d888a12b",
-                                                "sizeBytes":  52829,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
                            "id":  "ventiladores",
                            "icon":  "",
                            "category":  "Monitoreo",
@@ -312,44 +259,6 @@
                                                 "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
                                                 "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
                                                 "sizeBytes":  78669,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
-                           "id":  "memoria",
-                           "icon":  "",
-                           "category":  "Rendimiento",
-                           "version":  "1.0.2",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
-                           "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
-                           "sizeBytes":  55149,
-                           "name":  "Memoria",
-                           "description":  "Limpieza inteligente y automática de la caché en la memoria RAM.",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.2",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
-                                                "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
-                                                "sizeBytes":  55149,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.1.zip",
-                                                "sha256":  "e6da0b2aec7cd096ff3a2af071565f2764c50db2aca6710525b5691114b1f9c9",
-                                                "sizeBytes":  55035,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
-                                                "sha256":  "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
-                                                "sizeBytes":  54955,
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }
@@ -1876,6 +1785,121 @@
                                                 "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.2.zip",
                                                 "sha256":  "d9a74902dbda9faba9e0f01eb665228e5e8cce97789fd55a182714570df685c1",
                                                 "sizeBytes":  60124,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "memoria",
+                           "icon":  "",
+                           "category":  "Rendimiento",
+                           "version":  "1.0.3",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.3.zip",
+                           "sha256":  "11c174d06514972ecf25beb4123d9e1d06490d418e9931eb4de0b9e0452b8cf6",
+                           "sizeBytes":  55064,
+                           "name":  "Memoria",
+                           "description":  "Limpieza inteligente y automática de la caché en la memoria RAM.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.3",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.3.zip",
+                                                "sha256":  "11c174d06514972ecf25beb4123d9e1d06490d418e9931eb4de0b9e0452b8cf6",
+                                                "sizeBytes":  55064,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
+                                                "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
+                                                "sizeBytes":  55149,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.1.zip",
+                                                "sha256":  "e6da0b2aec7cd096ff3a2af071565f2764c50db2aca6710525b5691114b1f9c9",
+                                                "sizeBytes":  55035,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
+                                                "sha256":  "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
+                                                "sizeBytes":  54955,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "overlay",
+                           "icon":  "",
+                           "category":  "Monitoreo",
+                           "version":  "1.0.1",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.1.zip",
+                           "sha256":  "f92074349fdff4fbc2bf96a495d784082d99eecf421ddf0ba8f1ce3466ef9ad1",
+                           "sizeBytes":  97542,
+                           "name":  "Overlay de métricas",
+                           "description":  "Métricas en superposición: FPS, CPU, GPU, RAM, 1% low, etc.",
+                           "inDevelopment":  true,
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.1.zip",
+                                                "sha256":  "f92074349fdff4fbc2bf96a495d784082d99eecf421ddf0ba8f1ce3466ef9ad1",
+                                                "sizeBytes":  97542,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/overlay-1.0.0.zip",
+                                                "sha256":  "3add61b171a84a3f7962e247d05a6df11e13f82e713e7ee2d7b80cc4cee82954",
+                                                "sizeBytes":  97546,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "temporizador",
+                           "icon":  "",
+                           "category":  "Latencia",
+                           "version":  "1.0.2",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.2.zip",
+                           "sha256":  "da08f052c2764ddb7d70cccd4c8f96e2c4409d8099213218a5c8c14d01c9aaa2",
+                           "sizeBytes":  52918,
+                           "name":  "Resolución del Temporizador",
+                           "description":  "Ajuste de latencia: habilita la regla de Windows GlobalTimerResolutionRequest para reducir la latencia de entrada (input lag).",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.2.zip",
+                                                "sha256":  "da08f052c2764ddb7d70cccd4c8f96e2c4409d8099213218a5c8c14d01c9aaa2",
+                                                "sizeBytes":  52918,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.1.zip",
+                                                "sha256":  "0ea87e4b6ae8bb8092eb03111611e83b45d7ce2bb39deeaa0dffb8517b5065e2",
+                                                "sizeBytes":  52915,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.0.zip",
+                                                "sha256":  "13c55bd6d083cea81d3c26ba37201c3f23e365f6cafa536c08fa0940d888a12b",
+                                                "sizeBytes":  52829,
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }

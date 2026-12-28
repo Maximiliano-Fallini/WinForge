@@ -12,7 +12,7 @@ public sealed class TemporizadorComponent : IWinForgeComponent
     public string Description => "Ajuste de latencia: habilita la regla de Windows GlobalTimerResolutionRequest para reducir la latencia de entrada (input lag).";
     public string IconGlyph => "\uE823";
     public ComponentCategory Category => ComponentCategory.Latencia;
-    public string Version => "1.0.1";
+    public string Version => "1.0.2";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

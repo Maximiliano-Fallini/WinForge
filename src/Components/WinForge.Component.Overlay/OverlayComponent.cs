@@ -11,7 +11,7 @@ public sealed class OverlayComponent : IWinForgeComponent
     public string Description => "Métricas en superposición: FPS, CPU, GPU, RAM, 1% low, etc.";
     public string IconGlyph => "\uE95A";
     public ComponentCategory Category => ComponentCategory.Monitoreo;
-    public string Version => "1.0.0";
+    public string Version => "1.0.1";
     public string MinAppVersion => "";
     public bool IsCore => false;
 

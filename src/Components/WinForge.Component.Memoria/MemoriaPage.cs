@@ -362,7 +362,7 @@ internal sealed class MemoriaPage : Page
                 bool cacheOk = stats.StandbyMB >= minStandby;
                 bool freeOk = stats.FreeMB <= maxFree;
                 ShowStatus(_autoStatusText,
-                    $"Activo · caché {stats.StandbyMB:F0} MB (≥ {minStandby:F0} {(cacheOk ? "✓" : "✗")}) · libre {stats.FreeMB:F0} MB (≤ {maxFree:F0} {(freeOk ? "✓" : "✗")})",
+                    Bridge.T("Activo (standby ≥ {0} MB y libre ≤ {1} MB)", $"{minStandby:F0}", $"{maxFree:F0}"),
                     cacheOk && freeOk ? _success : _muted,
                     true);
             }
@@ -419,7 +419,7 @@ internal sealed class MemoriaPage : Page
             _cleanButton.IsEnabled = false;
             _cleaning = true;
             _statsRefreshVersion++;
-            ShowStatus(_cleanResultText, "Liberando memoria disponible...", _secondary);
+            ShowStatus(_cleanResultText, Bridge.T("Liberando memoria disponible..."), _secondary);
             _cleanupProgress.Value = 0;
             _cleanupProgress.Visibility = Visibility.Visible;
 
@@ -504,7 +504,7 @@ internal sealed class MemoriaPage : Page
 
     private void SetAutoCleanupButtonState(bool running)
     {
-        _autoButton.Content = running ? "Detener" : "Iniciar";
+        _autoButton.Content = running ? Bridge.T("Detener") : Bridge.T("Iniciar");
         if (running)
         {
             _autoButton.Background = Bridge.Solid("ErrorBrush");
@@ -526,7 +526,7 @@ internal sealed class MemoriaPage : Page
                 _memoryService.StopAutoCleanup();
                 _autoCleanupActive = false;
                 SetAutoCleanupButtonState(false);
-                ShowStatus(_autoStatusText, "Detenido", _muted, true);
+                ShowStatus(_autoStatusText, Bridge.T("Detenido"), _muted, true);
                 UpdateInputsEnabled();
                 _settingsService.Set("memory.autoStart", false);
                 _settingsService.Save();

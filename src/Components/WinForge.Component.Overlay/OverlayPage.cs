@@ -171,11 +171,9 @@ internal sealed partial class OverlayPage : Page
             // Modo de detección: automático o juego elegido manualmente.
             string targetExe = (_settings.Get("overlay.targetExe", "") ?? "").Trim();
             string modeText = string.Equals(_settings.Get("overlay.targetMode", "automatic"), "manual", StringComparison.OrdinalIgnoreCase) && targetExe.Length > 0
-                ? string.Format(I18n.T("Esperando el juego seleccionado: {0}"), targetExe)
+                ? I18n.T("Esperando el juego seleccionado: {0}", targetExe)
                 : I18n.T("Selección automática: se buscará el juego activo.");
-            OverlayStatusText.Text = string.Format(
-                I18n.T("Activo. {0} muestra/oculta · {1} bloquea/desbloquea. {2}"),
-                show, lockH, modeText);
+            OverlayStatusText.Text = I18n.T("Activo. {0} muestra/oculta · {1} bloquea/desbloquea. {2}", show, lockH, modeText);
         }
         else
         {

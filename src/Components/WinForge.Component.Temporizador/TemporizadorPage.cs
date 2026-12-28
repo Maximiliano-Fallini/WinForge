@@ -235,7 +235,7 @@ internal sealed class TemporizadorPage : Page
     private void SyncRunningState(bool running)
     {
         _running = running;
-        _startButton.Content = running ? "Detener" : "Iniciar";
+        _startButton.Content = running ? Bridge.T("Detener") : Bridge.T("Iniciar");
         if (running)
         {
             _startButton.Background = Bridge.Solid("ErrorBrush");
