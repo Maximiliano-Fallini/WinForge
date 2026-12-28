@@ -78,11 +78,21 @@ public sealed class BenchmarkPage : Page
     private readonly ComboBox _presentationCombo = new() { MinWidth = 240 };
     private readonly ComboBox _durationCombo = new() { MinWidth = 240 };
     private readonly ComboBox _qualityCombo = new() { MinWidth = 300 };
+    private readonly ComboBox _renderScaleCombo = new() { MinWidth = 240 };
+    private readonly ComboBox _msaaCombo = new() { MinWidth = 240 };
+    private readonly ComboBox _anisotropicCombo = new() { MinWidth = 240 };
+    private readonly ComboBox _shadowFilterCombo = new() { MinWidth = 240 };
+    private readonly ComboBox _textureQualityCombo = new() { MinWidth = 240 };
     private readonly ComboBox _shadowsCombo = new() { MinWidth = 240 };
     private readonly ComboBox _environmentCombo = new() { MinWidth = 240 };
     private readonly ComboBox _ambientOcclusionCombo = new() { MinWidth = 240 };
     private readonly ComboBox _resolutionCombo = new() { MinWidth = 240 };
     private readonly TextBlock _qualityText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _renderScaleText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _msaaText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _anisotropicText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _shadowFilterText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _textureQualityText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _shadowsText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _environmentText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _ambientOcclusionText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -438,6 +448,31 @@ public sealed class BenchmarkPage : Page
         _qualityText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         panel.Children.Add(Indented(_qualityText));
 
+        panel.Children.Add(Row("Escala de renderizado", _renderScaleCombo, "Escala de renderizado",
+            "Se dibuja la escena a un porcentaje de la resolución de la ventana y después se escala a pantalla completa. Menos escala reduce el trabajo por píxel y ablanda la imagen; 100 % es la resolución nativa de siempre."));
+        _renderScaleText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        panel.Children.Add(Indented(_renderScaleText));
+
+        panel.Children.Add(Row("MSAA", _msaaCombo, "MSAA",
+            "Muestras por píxel del antialiasing geométrico. Más muestras suavizan los bordes de la geometría y cuestan más memoria y ancho de banda; Desactivado es lo más liviano y 8x el ajuste de siempre."));
+        _msaaText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        panel.Children.Add(Indented(_msaaText));
+
+        panel.Children.Add(Row("Filtrado anisotrópico", _anisotropicCombo, "Filtrado anisotrópico",
+            "Mejora la nitidez de las texturas vistas en ángulo rasante, como el piso y las calles. Cada nivel cuesta más muestreo de textura; Desactivado es el ajuste de siempre."));
+        _anisotropicText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        panel.Children.Add(Indented(_anisotropicText));
+
+        panel.Children.Add(Row("Filtro de sombras", _shadowFilterCombo, "Filtro de sombras",
+            "Cantidad de muestras del filtro PCF que ablanda el borde de la sombra proyectada: Básico usa 1 muestra, Medio 3×3 y Alto 5×5. Más muestras dan un borde más suave y cuestan más por píxel."));
+        _shadowFilterText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        panel.Children.Add(Indented(_shadowFilterText));
+
+        panel.Children.Add(Row("Calidad de texturas", _textureQualityCombo, "Calidad de texturas",
+            "Define el detalle del atlas de materiales y las texturas de la escena: Baja reduce el detalle y sesga los mips, Media es el punto intermedio y Alta es la calidad de siempre."));
+        _textureQualityText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
+        panel.Children.Add(Indented(_textureQualityText));
+
         panel.Children.Add(Row("Sombras", _shadowsCombo, "Sombras",
             "Las sombras que proyectan los objetos. El nivel fija las dos cosas a la vez: si la pasada de sombras se dibuja y con cuánta resolución del mapa. Desactivadas la escena no cambia: se saca el costo de la pasada de profundidad y del muestreo, que es justo lo que la corrida mide."));
         _shadowsText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
@@ -458,7 +493,7 @@ public sealed class BenchmarkPage : Page
         _resolutionText.Foreground = AppBridge.Brush("TextFillColorSecondaryBrush");
         panel.Children.Add(Indented(_resolutionText));
 
-        foreach (var description in new[] { _qualityText, _shadowsText, _environmentText, _ambientOcclusionText, _resolutionText })
+        foreach (var description in new[] { _qualityText, _renderScaleText, _msaaText, _anisotropicText, _shadowFilterText, _textureQualityText, _shadowsText, _environmentText, _ambientOcclusionText, _resolutionText })
             _styled.Add((StylePart.Hint, description));
 
         var hint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -1000,6 +1035,12 @@ public sealed class BenchmarkPage : Page
         // El desplegable de sombras es UNO solo y con los nombres de cualquier menú de juego: el nivel
         // fija las dos perillas del dato de una vez (si la pasada se dibuja y el tamaño del mapa). Un
         // combo aparte para el tamaño obligaría a elegir un número que nadie elige por su nombre.
+        LoadChoiceCombo(_renderScaleCombo, SceneRenderScale.All, SceneRenderScale.Default.Value);
+        LoadChoiceCombo(_msaaCombo, SceneMsaaQuality.All, SceneMsaaQuality.Default.Value);
+        LoadChoiceCombo(_anisotropicCombo, SceneAnisotropicQuality.All, SceneAnisotropicQuality.Default.Value);
+        LoadChoiceCombo(_shadowFilterCombo, SceneShadowFilterQuality.All, SceneShadowFilterQuality.Default.Value);
+        LoadChoiceCombo(_textureQualityCombo, SceneTextureQuality.All, SceneTextureQuality.Default.Value);
+
         _shadowsCombo.Items.Clear();
         foreach (var level in SceneShadowQuality.All)
         {
@@ -1029,6 +1070,11 @@ public sealed class BenchmarkPage : Page
         // El preset aplica sobre los combos; tocar una opción suelta saca al usuario del preset.
         // Todo cambio se guarda como preferencia del usuario (ver SceneGraphicsStore).
         _qualityCombo.SelectionChanged += (_, _) => ApplyQualityPreset();
+        _renderScaleCombo.SelectionChanged += (_, _) => { RefreshRenderScaleText(); OnGraphicsChanged(); };
+        _msaaCombo.SelectionChanged += (_, _) => { RefreshMsaaText(); OnGraphicsChanged(); };
+        _anisotropicCombo.SelectionChanged += (_, _) => { RefreshAnisotropicText(); OnGraphicsChanged(); };
+        _shadowFilterCombo.SelectionChanged += (_, _) => { RefreshShadowFilterText(); OnGraphicsChanged(); };
+        _textureQualityCombo.SelectionChanged += (_, _) => { RefreshTextureQualityText(); OnGraphicsChanged(); };
         _shadowsCombo.SelectionChanged += (_, _) => { RefreshShadowsText(); OnGraphicsChanged(); };
         _environmentCombo.SelectionChanged += (_, _) => { RefreshEnvironmentText(); OnGraphicsChanged(); };
         _ambientOcclusionCombo.SelectionChanged += (_, _) => { RefreshAmbientOcclusionText(); OnGraphicsChanged(); };
@@ -1050,15 +1096,46 @@ public sealed class BenchmarkPage : Page
     private void RefreshGraphicsTexts()
     {
         RefreshQualityText();
+        RefreshRenderScaleText();
+        RefreshMsaaText();
+        RefreshAnisotropicText();
+        RefreshShadowFilterText();
+        RefreshTextureQualityText();
         RefreshShadowsText();
         RefreshEnvironmentText();
         RefreshAmbientOcclusionText();
         RefreshResolutionAvailability();
     }
 
+    /// <summary>Carga un desplegable de opciones cuyo Tag es el valor entero.</summary>
+    private static void LoadChoiceCombo(ComboBox combo, IReadOnlyList<SceneGraphicsChoice> choices, int defaultTag)
+    {
+        combo.Items.Clear();
+        foreach (var choice in choices)
+        {
+            combo.Items.Add(new ComboBoxItem { Content = AppBridge.T(choice.LabelKey), Tag = choice.Value });
+        }
+        SelectByTag(combo, defaultTag);
+    }
+
     /// <summary>Qué fija el nivel de calidad elegido (y qué es "Personalizado").</summary>
     private void RefreshQualityText() =>
         _qualityText.Text = AppBridge.T(SelectedPreset()?.DescriptionKey ?? SceneGraphicsPresets.CustomDescriptionKey);
+
+    private void RefreshRenderScaleText() =>
+        _renderScaleText.Text = AppBridge.T(SceneRenderScale.From(SelectedRenderScale()).DescriptionKey);
+
+    private void RefreshMsaaText() =>
+        _msaaText.Text = AppBridge.T(SceneMsaaQuality.From(SelectedMsaa()).DescriptionKey);
+
+    private void RefreshAnisotropicText() =>
+        _anisotropicText.Text = AppBridge.T(SceneAnisotropicQuality.From(SelectedAnisotropic()).DescriptionKey);
+
+    private void RefreshShadowFilterText() =>
+        _shadowFilterText.Text = AppBridge.T(SceneShadowFilterQuality.From(SelectedShadowFilterLevel()).DescriptionKey);
+
+    private void RefreshTextureQualityText() =>
+        _textureQualityText.Text = AppBridge.T(SceneTextureQuality.From(SelectedTextureQuality()).DescriptionKey);
 
     /// <summary>Qué hace el nivel de sombras elegido, con el costo que tiene.</summary>
     private void RefreshShadowsText() =>
@@ -1091,6 +1168,11 @@ public sealed class BenchmarkPage : Page
             // El nivel de sombras se resuelve con el tamaño NORMALIZADO: si un preset pidiera un valor
             // raro, el combo tiene que quedar mostrando el que se corre (el mismo que arma la textura).
             SelectShadowQuality(preset.Shadows, preset.ShadowMapSize);
+            SelectByTag(_renderScaleCombo, preset.RenderScalePercent);
+            SelectByTag(_msaaCombo, preset.MsaaSamples);
+            SelectByTag(_anisotropicCombo, preset.AnisotropicFiltering);
+            SelectByTag(_shadowFilterCombo, preset.ShadowFilterLevel);
+            SelectByTag(_textureQualityCombo, preset.TextureQualityLevel);
             SelectByTag(_environmentCombo, preset.Environment);
             SelectByTag(_ambientOcclusionCombo, preset.AmbientOcclusion);
             SelectByTag(_resolutionCombo, preset.Resolution);
@@ -1152,7 +1234,12 @@ public sealed class BenchmarkPage : Page
         Shadows = SelectedShadows(),
         ShadowMapSize = SelectedShadowMapSize(),
         Environment = SelectedEnvironment(),
-        AmbientOcclusion = SelectedAmbientOcclusion()
+        AmbientOcclusion = SelectedAmbientOcclusion(),
+        RenderScalePercent = SelectedRenderScale(),
+        MsaaSamples = SelectedMsaa(),
+        AnisotropicFiltering = SelectedAnisotropic(),
+        ShadowFilterLevel = SelectedShadowFilterLevel(),
+        TextureQualityLevel = SelectedTextureQuality()
     };
 
     /// <summary>
@@ -1170,7 +1257,9 @@ public sealed class BenchmarkPage : Page
         return new SceneGraphicsConfig(
             SelectedPreset()?.Id ?? SceneGraphicsPresets.CustomId,
             SelectedShadows(), SelectedShadowMapSize(), SelectedEnvironment(),
-            resolution.Width, resolution.Height, SelectedAmbientOcclusion());
+            resolution.Width, resolution.Height, SelectedAmbientOcclusion(),
+            SelectedRenderScale(), SelectedMsaa(), SelectedAnisotropic(),
+            SelectedShadowFilterLevel(), SelectedTextureQuality());
     }
 
     /// <summary>
@@ -1218,6 +1307,11 @@ public sealed class BenchmarkPage : Page
                 // Sin configuración guardada: el look de SIEMPRE, el mismo punto de partida de
                 // un primer arranque y el que hace comparables los informes que ya están en disco.
                 SelectShadowQuality(SceneGraphicsPresets.Default.Shadows, SceneGraphicsPresets.Default.ShadowMapSize);
+                SelectByTag(_renderScaleCombo, SceneGraphicsPresets.Default.RenderScalePercent);
+                SelectByTag(_msaaCombo, SceneGraphicsPresets.Default.MsaaSamples);
+                SelectByTag(_anisotropicCombo, SceneGraphicsPresets.Default.AnisotropicFiltering);
+                SelectByTag(_shadowFilterCombo, SceneGraphicsPresets.Default.ShadowFilterLevel);
+                SelectByTag(_textureQualityCombo, SceneGraphicsPresets.Default.TextureQualityLevel);
                 SelectByTag(_environmentCombo, SceneGraphicsPresets.Default.Environment);
                 SelectByTag(_ambientOcclusionCombo, SceneGraphicsPresets.Default.AmbientOcclusion);
                 SelectByTag(_resolutionCombo, SceneGraphicsPresets.Default.Resolution);
@@ -1229,6 +1323,11 @@ public sealed class BenchmarkPage : Page
                 // SelectShadowQuality: una configuración escrita por otro build —o a mano— tiene que caer
                 // en una opción que exista, y tiene que ser la MISMA que se va a crear en la placa.
                 SelectShadowQuality(config.Shadows, config.ShadowMapSize);
+                SelectByTag(_renderScaleCombo, config.RenderScalePercentValue);
+                SelectByTag(_msaaCombo, config.MsaaSamplesValue);
+                SelectByTag(_anisotropicCombo, config.AnisotropicFilteringValue);
+                SelectByTag(_shadowFilterCombo, config.ShadowFilterLevelValue);
+                SelectByTag(_textureQualityCombo, config.TextureQualityLevelValue);
                 SelectByTag(_environmentCombo, config.Environment);
                 SelectByTag(_ambientOcclusionCombo, config.AmbientOcclusionEnabled);
                 SelectByTag(_resolutionCombo, (config.Width, config.Height));
@@ -1452,6 +1551,15 @@ public sealed class BenchmarkPage : Page
     private bool SelectedAmbientOcclusion() =>
         _ambientOcclusionCombo.SelectedItem is ComboBoxItem { Tag: bool ambientOcclusion } && ambientOcclusion;
 
+    private static int SelectedInt(ComboBox combo, int fallback) =>
+        combo.SelectedItem is ComboBoxItem { Tag: int value } ? value : fallback;
+
+    private int SelectedRenderScale() => SceneRenderScale.Normalize(SelectedInt(_renderScaleCombo, 100));
+    private int SelectedMsaa() => SceneMsaaQuality.Normalize(SelectedInt(_msaaCombo, 8));
+    private int SelectedAnisotropic() => SceneAnisotropicQuality.Normalize(SelectedInt(_anisotropicCombo, 1));
+    private int SelectedShadowFilterLevel() => SceneShadowFilterQuality.Normalize(SelectedInt(_shadowFilterCombo, 1));
+    private int SelectedTextureQuality() => SceneTextureQuality.Normalize(SelectedInt(_textureQualityCombo, 2));
+
     /// <summary>
     /// Tamaño pedido para la ventana: "automática" viaja como 0 (el host elige el que entra en el
     /// monitor) y "nativa" se resuelve acá con el área útil del monitor donde está el cursor, que es
@@ -1476,6 +1584,11 @@ public sealed class BenchmarkPage : Page
         _durationCombo.IsEnabled = !running;
         _shadowsCombo.IsEnabled = !running;
         _qualityCombo.IsEnabled = !running;
+        _renderScaleCombo.IsEnabled = !running;
+        _msaaCombo.IsEnabled = !running;
+        _anisotropicCombo.IsEnabled = !running;
+        _shadowFilterCombo.IsEnabled = !running;
+        _textureQualityCombo.IsEnabled = !running;
         _environmentCombo.IsEnabled = !running;
         _ambientOcclusionCombo.IsEnabled = !running;
         RefreshGraphicsTexts();
@@ -1639,10 +1752,16 @@ public sealed class BenchmarkPage : Page
     }
 
     /// <summary>Resumen de la configuración gráfica de un informe, igual en el resultado y en la comparación.</summary>
-    private static string GraphicsText(BenchmarkReport report) => AppBridge.T("{0} · {1} · {2}{3}",
+    private static string GraphicsText(BenchmarkReport report) => AppBridge.T(
+        "{0} · {1} · {2} · escala {3} % · MSAA {4} · AF {5} · filtro de sombras {6} · texturas {7}{8}",
         report.Shadows ? AppBridge.T("sombras {0}²", report.ShadowMapSize) : AppBridge.T("sin sombras"),
         report.Environment ? AppBridge.T("entorno HDRI") : AppBridge.T("cielo procedural"),
         report.AmbientOcclusion ? AppBridge.T("oclusión ambiental") : AppBridge.T("sin oclusión ambiental"),
+        report.RenderScalePercent,
+        report.MsaaSamples <= 1 ? AppBridge.T("desactivado") : AppBridge.T("{0}x", report.MsaaSamples),
+        report.AnisotropicFiltering <= 1 ? AppBridge.T("desactivado") : AppBridge.T("{0}x", report.AnisotropicFiltering),
+        AppBridge.T(SceneShadowFilterQuality.From(report.ShadowFilterLevel).LabelKey),
+        AppBridge.T(SceneTextureQuality.From(report.TextureQualityLevel).LabelKey),
         report.VSync ? AppBridge.T(" · con sincronización vertical") : "");
 
     /// <summary>Guarda el informe una sola vez (si ya tiene archivo, no hace nada) y recorta el historial.</summary>
@@ -2220,6 +2339,11 @@ public sealed class BenchmarkPage : Page
         if (Any((a, b) => a.Shadows != b.Shadows || a.ShadowMapSize != b.ShadowMapSize)) parts.Add(AppBridge.T("las sombras"));
         if (Any((a, b) => a.Environment != b.Environment)) parts.Add(AppBridge.T("la iluminación global"));
         if (Any((a, b) => a.AmbientOcclusion != b.AmbientOcclusion)) parts.Add(AppBridge.T("la oclusión ambiental"));
+        if (Any((a, b) => a.RenderScalePercent != b.RenderScalePercent)) parts.Add(AppBridge.T("la escala de renderizado"));
+        if (Any((a, b) => a.MsaaSamples != b.MsaaSamples)) parts.Add(AppBridge.T("el MSAA"));
+        if (Any((a, b) => a.AnisotropicFiltering != b.AnisotropicFiltering)) parts.Add(AppBridge.T("el filtrado anisotrópico"));
+        if (Any((a, b) => a.ShadowFilterLevel != b.ShadowFilterLevel)) parts.Add(AppBridge.T("el filtro de sombras"));
+        if (Any((a, b) => a.TextureQualityLevel != b.TextureQualityLevel)) parts.Add(AppBridge.T("la calidad de texturas"));
         if (Any((a, b) => a.VSync != b.VSync)) parts.Add(AppBridge.T("la sincronización vertical"));
         return parts.Count == 0 ? null : string.Join(", ", parts);
     }

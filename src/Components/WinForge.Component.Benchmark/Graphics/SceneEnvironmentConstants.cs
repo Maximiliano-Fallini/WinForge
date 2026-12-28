@@ -49,7 +49,7 @@ internal struct SceneEnvironmentConstants
 
     /// <summary>
     /// x = el entorno está activo (1) o la escena se queda con su cielo procedural (0).
-    /// y/z/w = reservados.
+    /// y = radio del PCF de sombras (0 = 1 muestra, 1 = 3×3, 2 = 5×5). z/w = reservados.
     /// </summary>
     public Vector4 Params;
 
@@ -99,6 +99,7 @@ internal struct SceneEnvironmentConstants
         // Pedir los coeficientes es lo que dispara la lectura y proyección del .hdr (carga perezosa):
         // con el entorno apagado no se pide y el archivo no se lee.
         var coefficients = graphics.Environment ? scene?.Environment?.Coefficients : null;
+        float environmentActive = 0f;
         if (coefficients != null)
         {
             float intensity = scene!.Environment!.Intensity;
@@ -107,8 +108,10 @@ internal struct SceneEnvironmentConstants
             {
                 constants.Sh[i] = new Vector4(coefficients[i] * intensity, 0f);
             }
-            constants.Params = new Vector4(1f, 0f, 0f, 0f);
+            environmentActive = 1f;
         }
+        // El radio del PCF va siempre (aunque no haya entorno): es una perilla de la corrida.
+        constants.Params = new Vector4(environmentActive, graphics.ShadowFilterLevel, 0f, 0f);
 
         // ---- Sombra proyectada ----
         // El volumen sale de la GEOMETRÍA de la escena (o del ajuste a mano, si la escena lo declara),

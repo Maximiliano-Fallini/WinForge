@@ -24,18 +24,65 @@ public sealed record SceneGraphicsOptions
 {
     public static SceneGraphicsOptions Default { get; } = new();
 
+    /// <summary>Muestras del look de siempre (el valor por defecto de MSAA).</summary>
+    public const int DefaultMsaaSamples = 8;
+
+    private readonly int _renderScalePercent = 100;
+    private readonly int _msaaSamples = 8;
+    private readonly int _anisotropicFiltering = 1;
+    private readonly int _shadowFilterLevel = 1;
+    private readonly int _textureQualityLevel = 2;
+
     /// <summary>
-    /// Muestras por píxel del render target de la escena. Es un valor FIJO y compartido por las cuatro
-    /// APIs (no una perilla): un benchmark no puede comparar una corrida con MSAA y otra sin él, y
-    /// dejar que cada backend elija su conteo rompería la paridad visual. Cuatro muestras es el clásico
-    /// de la era Fire Strike/Time Spy, el que menos memoria cuesta y el que todo adaptador de escritorio
-    /// soporta para los formatos que usa la escena (RGBA8 y D24S8).
-    ///
-    /// La escena se dibuja en un target multisample y se RESUELVE al back buffer antes de presentar:
-    /// el costo es de rasterización y ancho de banda —trabajo real de la placa—, no un filtro de post
-    /// que emborrone la imagen.
+    /// Escala de renderizado en porcentaje de la resolución de la ventana (50, 67, 75 o 100).
+    /// La escena se dibuja a ese tamaño interno y se escala a la ventana; 100 % es la resolución nativa.
     /// </summary>
-    public const int MSAASamples = 8;
+    public int RenderScalePercent
+    {
+        get => _renderScalePercent;
+        init => _renderScalePercent = SceneRenderScale.Normalize(value);
+    }
+
+    /// <summary>
+    /// Muestras por píxel del render target de la escena (1, 2, 4 u 8).
+    /// La escena se dibuja en un target multisample y se RESUELVE antes de presentar. Si la placa no
+    /// soporta el conteo pedido, cada backend usa el mayor disponible y lo informa.
+    /// </summary>
+    public int MsaaSamples
+    {
+        get => _msaaSamples;
+        init => _msaaSamples = SceneMsaaQuality.Normalize(value);
+    }
+
+    /// <summary>Nivel de filtrado anisotrópico (1 = desactivado, 4, 8 o 16).</summary>
+    public int AnisotropicFiltering
+    {
+        get => _anisotropicFiltering;
+        init => _anisotropicFiltering = SceneAnisotropicQuality.Normalize(value);
+    }
+
+    /// <summary>Radio del PCF de sombras: 0 = 1 muestra, 1 = 3×3, 2 = 5×5.</summary>
+    public int ShadowFilterLevel
+    {
+        get => _shadowFilterLevel;
+        init => _shadowFilterLevel = SceneShadowFilterQuality.Normalize(value);
+    }
+
+    /// <summary>Calidad de texturas: 0 = Baja, 1 = Media, 2 = Alta.</summary>
+    public int TextureQualityLevel
+    {
+        get => _textureQualityLevel;
+        init => _textureQualityLevel = SceneTextureQuality.Normalize(value);
+    }
+
+    /// <summary>Ancho interno al que se dibuja la escena antes de escalar a la ventana.</summary>
+    public int RenderWidth(int outputWidth) => Math.Max(1, (outputWidth * _renderScalePercent + 50) / 100);
+
+    /// <summary>Alto interno al que se dibuja la escena antes de escalar a la ventana.</summary>
+    public int RenderHeight(int outputHeight) => Math.Max(1, (outputHeight * _renderScalePercent + 50) / 100);
+
+    /// <summary>Sesgo de LOD que se aplica a los materiales según la calidad de texturas.</summary>
+    public float TextureLodBias => SceneTextureQuality.LodBiasFor(_textureQualityLevel);
 
     /// <summary>
     /// Sombras proyectadas. Apagadas, los backends no corren la PASADA de profundidad (no hay nada que

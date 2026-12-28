@@ -94,6 +94,15 @@ public sealed class D3D12Backend : IGraphicsBackend
     private ID3D12PipelineState _geometryPipeline = null!;
     private ID3D12PipelineState _skyPipeline = null!;
     private ID3D12PipelineState _overlayPipeline = null!;
+    private ID3D12PipelineState? _blitPipeline;
+    private ID3D12PipelineState? _overlayDirectPipeline;
+
+    // Escala de renderizado y MSAA variable (ver SceneGraphicsOptions).
+    private ID3D12Resource? _resolvedTarget;
+    private int _effectiveMsaa = SceneGraphicsOptions.DefaultMsaaSamples;
+    private int _renderWidth;
+    private int _renderHeight;
+    private bool _needsBlit;
 
     /// <summary>
     /// Pipeline de la PASADA DE SOMBRAS (ver <c>README-SOMBRAS.md</c>): los MISMOS shaders de la
@@ -203,6 +212,8 @@ public sealed class D3D12Backend : IGraphicsBackend
     public bool HasGpuTiming => true;
     public double LastGpuFrameMs { get; private set; }
     public double LastQueueWaitMs { get; private set; }
+    public int EffectiveMsaaSamples => _effectiveMsaa;
+    public int EffectiveAnisotropicFiltering { get; private set; } = 1;
     public bool DeviceLost { get; private set; }
 
     /// <summary>La franja se dibuja dentro del frame (ver <see cref="OverlayFrame"/>): Direct3D 12
@@ -318,6 +329,12 @@ public sealed class D3D12Backend : IGraphicsBackend
         AdapterDetail = $"Feature level {DxgiShared.FeatureLevelName(_featureLevel)} · " +
                         $"{(long)(ulong)chosenDescription.DedicatedVideoMemory / (1024 * 1024)} MB de VRAM dedicada";
 
+        _effectiveMsaa = ResolveMsaaSamples(_device, _graphics.MsaaSamples);
+        EffectiveAnisotropicFiltering = _graphics.AnisotropicFiltering;
+        _renderWidth = _graphics.RenderWidth(_width);
+        _renderHeight = _graphics.RenderHeight(_height);
+        _needsBlit = _graphics.RenderScalePercent != 100 || _effectiveMsaa != SceneGraphicsOptions.DefaultMsaaSamples;
+
         _factory = DXGI.CreateDXGIFactory2<IDXGIFactory4>(false);
         _queue = _device.CreateCommandQueue(CommandListType.Direct);
         CreateSwapChain(options.WindowHandle);
@@ -345,6 +362,38 @@ public sealed class D3D12Backend : IGraphicsBackend
         // existen (los crean la franja y el detalle).
         CreateShadowResources();
         UpdateViewport();
+    }
+
+    /// <summary>Mayor conteo de muestras soportado por la placa que no supere el pedido (1 siempre existe).</summary>
+    private static int ResolveMsaaSamples(ID3D12Device device, int requested)
+    {
+        requested = SceneMsaaQuality.Normalize(requested);
+        for (int candidate = requested; candidate >= 1; candidate /= 2)
+        {
+            ID3D12Resource? color = null;
+            ID3D12Resource? depth = null;
+            try
+            {
+                var colorDescription = new ResourceDescription(
+                    ResourceDimension.Texture2D, 0, 4, 4, 1, 1, DxgiFormat.B8G8R8A8_UNorm,
+                    (uint)candidate, 0, TextureLayout.Unknown, ResourceFlags.AllowRenderTarget);
+                color = device.CreateCommittedResource(HeapType.Default, HeapFlags.None, colorDescription, ResourceStates.RenderTarget, null);
+
+                var depthDescription = new ResourceDescription(
+                    ResourceDimension.Texture2D, 0, 4, 4, 1, 1, DxgiFormat.D24_UNorm_S8_UInt,
+                    (uint)candidate, 0, TextureLayout.Unknown, ResourceFlags.AllowDepthStencil);
+                depth = device.CreateCommittedResource(HeapType.Default, HeapFlags.None, depthDescription, ResourceStates.DepthWrite,
+                    new ClearValue(DxgiFormat.D24_UNorm_S8_UInt, new DepthStencilValue(1f, 0)));
+                return candidate;
+            }
+            catch { }
+            finally
+            {
+                DxgiShared.SafeDispose(color);
+                DxgiShared.SafeDispose(depth);
+            }
+        }
+        return 1;
     }
 
     private void CreateSwapChain(nint windowHandle)
@@ -425,27 +474,39 @@ public sealed class D3D12Backend : IGraphicsBackend
     private void CreateMsaaTarget()
     {
         DxgiShared.SafeDispose(_msaaTarget);
+        DxgiShared.SafeDispose(_resolvedTarget);
+        _resolvedTarget = null;
 
+        var flags = ResourceFlags.AllowRenderTarget;
         var description = new ResourceDescription(
             ResourceDimension.Texture2D,
             0,
-            (ulong)_width,
-            (uint)_height,
+            (ulong)_renderWidth,
+            (uint)_renderHeight,
             1,
             1,
             DxgiFormat.B8G8R8A8_UNorm,
-            SceneGraphicsOptions.MSAASamples,
+            (uint)_effectiveMsaa,
             0,
             TextureLayout.Unknown,
             // Sin ALLOW_RENDER_TARGET el recurso se crea pero no se le puede hacer una RTV; el flag
             // es obligatorio para un color que la placa va a escribir.
-            ResourceFlags.AllowRenderTarget);
+            flags);
         _msaaTarget = _device.CreateCommittedResource(
             HeapType.Default,
             HeapFlags.None,
             description,
             ResourceStates.RenderTarget,
             null);
+
+        if (_needsBlit && _effectiveMsaa > 1)
+        {
+            var resolvedDescription = new ResourceDescription(
+                ResourceDimension.Texture2D, 0, (ulong)_renderWidth, (uint)_renderHeight,
+                1, 1, DxgiFormat.B8G8R8A8_UNorm, 1, 0, TextureLayout.Unknown, ResourceFlags.AllowRenderTarget);
+            _resolvedTarget = _device.CreateCommittedResource(
+                HeapType.Default, HeapFlags.None, resolvedDescription, ResourceStates.RenderTarget, null);
+        }
 
         // El handle se calcula en una COPIA local por el mismo motivo que en CreateRenderTargets:
         // pasar la referencia que devuelve Offset() directo a la llamada nativa es un puntero a una
@@ -467,12 +528,12 @@ public sealed class D3D12Backend : IGraphicsBackend
         var description = new ResourceDescription(
             ResourceDimension.Texture2D,
             0,
-            (ulong)_width,
-            (uint)_height,
+            (ulong)_renderWidth,
+            (uint)_renderHeight,
             1,
             1,
             DxgiFormat.D24_UNorm_S8_UInt,
-            SceneGraphicsOptions.MSAASamples,
+            (uint)_effectiveMsaa,
             0,
             TextureLayout.Unknown,
             ResourceFlags.AllowDepthStencil);
@@ -569,6 +630,8 @@ public sealed class D3D12Backend : IGraphicsBackend
         byte[] skyVs = Compile(common + SceneShaders.SkyVertexShader, "VSSky", SceneShaders.VertexProfile);
         byte[] overlayVs = Compile(common + SceneShaders.SkyOverlayVertexShader, "VSSkyOverlay", SceneShaders.VertexProfile);
         byte[] skyPs = Compile(common + SceneShaders.SkyVertexShader + SceneShaders.SkyPixelShader, "PSSky", SceneShaders.PixelProfile);
+        byte[] blitVs = Compile(common + SceneShaders.BlitVertexShader, "VSBlit", SceneShaders.VertexProfile);
+        byte[] blitPs = Compile(common + SceneShaders.BlitVertexShader + SceneShaders.BlitPixelShader, "PSBlit", SceneShaders.PixelProfile);
 
         var elements = new[]
         {
@@ -597,7 +660,7 @@ public sealed class D3D12Backend : IGraphicsBackend
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RenderTargetFormats = new[] { DxgiFormat.B8G8R8A8_UNorm },
             DepthStencilFormat = DxgiFormat.D24_UNorm_S8_UInt,
-            SampleDescription = new SampleDescription(SceneGraphicsOptions.MSAASamples, 0)
+            SampleDescription = new SampleDescription((uint)_effectiveMsaa, 0)
         });
 
         // PASADA DE SOMBRAS (ver README-SOMBRAS.md): los MISMOS shaders de la geometría, con CERO
@@ -638,7 +701,7 @@ public sealed class D3D12Backend : IGraphicsBackend
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RenderTargetFormats = new[] { DxgiFormat.B8G8R8A8_UNorm },
             DepthStencilFormat = DxgiFormat.D24_UNorm_S8_UInt,
-            SampleDescription = new SampleDescription(SceneGraphicsOptions.MSAASamples, 0)
+            SampleDescription = new SampleDescription((uint)_effectiveMsaa, 0)
         });
 
         // Franja de métricas: mismo pixel shader que el fondo pero con su propio vertex shader —el
@@ -657,7 +720,7 @@ public sealed class D3D12Backend : IGraphicsBackend
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RenderTargetFormats = new[] { DxgiFormat.B8G8R8A8_UNorm },
             DepthStencilFormat = DxgiFormat.D24_UNorm_S8_UInt,
-            SampleDescription = new SampleDescription(SceneGraphicsOptions.MSAASamples, 0)
+            SampleDescription = new SampleDescription((uint)_effectiveMsaa, 0)
         });
 
         // Partículas (el polen): los MISMOS shaders que la geometría pero con blend premultiplicado
@@ -680,8 +743,38 @@ public sealed class D3D12Backend : IGraphicsBackend
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RenderTargetFormats = new[] { DxgiFormat.B8G8R8A8_UNorm },
             DepthStencilFormat = DxgiFormat.D24_UNorm_S8_UInt,
-            SampleDescription = new SampleDescription(SceneGraphicsOptions.MSAASamples, 0)
+            SampleDescription = new SampleDescription((uint)_effectiveMsaa, 0)
         });
+
+        if (_needsBlit)
+        {
+            _blitPipeline = _device.CreateGraphicsPipelineState(new GraphicsPipelineStateDescription
+            {
+                RootSignature = _rootSignature,
+                VertexShader = blitVs,
+                PixelShader = blitPs,
+                BlendState = BlendDescription.Opaque,
+                RasterizerState = RasterizerDescription.CullNone,
+                DepthStencilState = DepthStencilDescription.None,
+                PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
+                RenderTargetFormats = new[] { DxgiFormat.B8G8R8A8_UNorm },
+                DepthStencilFormat = DxgiFormat.Unknown,
+                SampleDescription = new SampleDescription(1, 0)
+            });
+            _overlayDirectPipeline = _device.CreateGraphicsPipelineState(new GraphicsPipelineStateDescription
+            {
+                RootSignature = _rootSignature,
+                VertexShader = overlayVs,
+                PixelShader = skyPs,
+                BlendState = new BlendDescription(Blend.One, Blend.InverseSourceAlpha),
+                RasterizerState = RasterizerDescription.CullNone,
+                DepthStencilState = DepthStencilDescription.None,
+                PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
+                RenderTargetFormats = new[] { DxgiFormat.B8G8R8A8_UNorm },
+                DepthStencilFormat = DxgiFormat.Unknown,
+                SampleDescription = new SampleDescription(1, 0)
+            });
+        }
     }
 
     /// <summary>
@@ -712,7 +805,7 @@ public sealed class D3D12Backend : IGraphicsBackend
             _overlaySrvHeap = _device.CreateDescriptorHeap(new DescriptorHeapDescription
             {
                 Type = DescriptorHeapType.ConstantBufferViewShaderResourceViewUnorderedAccessView,
-                DescriptorCount = FramesInFlight + 4,
+                DescriptorCount = FramesInFlight + 5,
                 Flags = DescriptorHeapFlags.ShaderVisible
             });
             _srvDescriptorSize = _device.GetDescriptorHandleIncrementSize(
@@ -740,6 +833,28 @@ public sealed class D3D12Backend : IGraphicsBackend
                 }
             }, _overlaySrvHeap.GetCPUDescriptorHandleForHeapStart().Offset(i, _srvDescriptorSize));
         }
+        UpdateBlitSourceDescriptor();
+    }
+
+    /// <summary>Actualiza la SRV de la escena resuelta que muestra el blit (ranura FramesInFlight + 4).</summary>
+    private void UpdateBlitSourceDescriptor()
+    {
+        if (_overlaySrvHeap == null || !_needsBlit) return;
+        var source = _effectiveMsaa > 1 ? _resolvedTarget : _msaaTarget;
+        if (source == null) return;
+        _device.CreateShaderResourceView(source, new ShaderResourceViewDescription
+        {
+            Shader4ComponentMapping = D3D12DefaultShader4ComponentMapping,
+            Format = DxgiFormat.B8G8R8A8_UNorm,
+            ViewDimension = Vortice.Direct3D12.ShaderResourceViewDimension.Texture2D,
+            Texture2D = new Texture2DShaderResourceView
+            {
+                MostDetailedMip = 0,
+                MipLevels = 1,
+                PlaneSlice = 0,
+                ResourceMinLODClamp = 0f
+            }
+        }, _overlaySrvHeap.GetCPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 4, _srvDescriptorSize));
     }
 
     /// <summary>
@@ -751,8 +866,7 @@ public sealed class D3D12Backend : IGraphicsBackend
     private void CreateDetailTexture()
     {
         if (_device == null) return;
-        var pixels = Scenes.SceneDetailTexture.Pixels;
-        int size = Scenes.SceneDetailTexture.Size;
+        var (pixels, size) = Scenes.SceneDetailTexture.ForQuality(_graphics.TextureQualityLevel);
 
         // Destino en heap Default, naciendo en CopyDest (estado de destino de copia).
         _detailTexture = _device.CreateCommittedResource(
@@ -906,9 +1020,12 @@ public sealed class D3D12Backend : IGraphicsBackend
             }
         }, _overlaySrvHeap!.GetCPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 1, _srvDescriptorSize));
 
+        bool anisotropic = EffectiveAnisotropicFiltering > 1;
         var materialSamplerDescription = new SamplerDescription
         {
-            Filter = Filter.MinMagMipLinear,
+            Filter = anisotropic ? Filter.Anisotropic : Filter.MinMagMipLinear,
+            MaxAnisotropy = (uint)Math.Max(1, EffectiveAnisotropicFiltering),
+            MipLODBias = _graphics.TextureLodBias,
             AddressU = TextureAddressMode.Wrap,
             AddressV = TextureAddressMode.Wrap,
             AddressW = TextureAddressMode.Wrap,
@@ -1296,7 +1413,7 @@ public sealed class D3D12Backend : IGraphicsBackend
         }
     }
 
-    private void UpdateViewport() => _commandList?.RSSetViewport(new Viewport(0f, 0f, _width, _height, 0f, 1f));
+    private void UpdateViewport() => _commandList?.RSSetViewport(new Viewport(0f, 0f, _renderWidth, _renderHeight, 0f, 1f));
 
     // =====================================================================
     // Frame
@@ -1311,6 +1428,8 @@ public sealed class D3D12Backend : IGraphicsBackend
         WaitForGpuIdle();
         _width = width;
         _height = height;
+        _renderWidth = _graphics.RenderWidth(_width);
+        _renderHeight = _graphics.RenderHeight(_height);
 
         for (int i = 0; i < FramesInFlight; i++)
         {
@@ -1319,6 +1438,8 @@ public sealed class D3D12Backend : IGraphicsBackend
         }
         DxgiShared.SafeDispose(_depthTexture);
         DxgiShared.SafeDispose(_msaaTarget);
+        DxgiShared.SafeDispose(_resolvedTarget);
+        _resolvedTarget = null;
 
         // Mismos flags que la creación (AllowTearing incluido): con flags distintos ResizeBuffers
         // falla con DXGI_ERROR_INVALID_CALL.
@@ -1327,6 +1448,7 @@ public sealed class D3D12Backend : IGraphicsBackend
 
         CreateRenderTargets();
         CreateDepthBuffer();
+        UpdateBlitSourceDescriptor();
         _backBufferIndex = _swapChain.CurrentBackBufferIndex;
         UpdateViewport();
     }
@@ -1370,15 +1492,16 @@ public sealed class D3D12Backend : IGraphicsBackend
         _commandList.SetGraphicsRootSignature(_rootSignature);
 
         var renderTarget = _renderTargets[_backBufferIndex];
-        // La escena se dibuja en el target multisample; al final del frame se resuelve al back buffer.
-        var rtvHandle = _rtvHeap.GetCPUDescriptorHandleForHeapStart().Offset(FramesInFlight, _rtvDescriptorSize);
+        // La escena se dibuja en el target interno (escala de renderizado); al final se compone al back buffer.
+        var sceneRtvHandle = _rtvHeap.GetCPUDescriptorHandleForHeapStart().Offset(FramesInFlight, _rtvDescriptorSize);
+        var backBufferRtvHandle = _rtvHeap.GetCPUDescriptorHandleForHeapStart().Offset((int)_backBufferIndex, _rtvDescriptorSize);
         var dsvHandle = _dsvHeap.GetCPUDescriptorHandleForHeapStart();
 
         // El back buffer NO se toca acá: la escena se dibuja en el target multisample (que queda en
         // RenderTarget entre frames, ver el resolve del cierre) y el buffer del swapchain sigue en
         // Present hasta que se resuelve sobre él. Pasarlo a RenderTarget para después resolverlo es
         // una transición inválida: el driver descarta el dispositivo.
-        _commandList.OMSetRenderTargets(rtvHandle, dsvHandle);
+        _commandList.OMSetRenderTargets(sceneRtvHandle, dsvHandle);
 
         // Los timestamps de D3D12 se cierran con EndQuery (no hay versión "disjoint": D3D12 no
         // reporta saltos del reloj de la GPU, así que un cambio de frecuencia EN MEDIO de una
@@ -1393,15 +1516,15 @@ public sealed class D3D12Backend : IGraphicsBackend
         // target apuntando a su propio mapa de profundidad, así que la pasada principal lo vuelve a
         // atar en la línea de abajo.
         if (_shadowEnabled) RecordShadowPass(slot);
-        _commandList.OMSetRenderTargets(rtvHandle, dsvHandle);
+        _commandList.OMSetRenderTargets(sceneRtvHandle, dsvHandle);
 
-        _commandList.ClearRenderTargetView(rtvHandle, new Color4(0.02f, 0.02f, 0.03f, 1f));
+        _commandList.ClearRenderTargetView(sceneRtvHandle, new Color4(0.02f, 0.02f, 0.03f, 1f));
         _commandList.ClearDepthStencilView(dsvHandle, ClearFlags.Depth, 1f, 0);
-        _commandList.RSSetViewport(new Viewport(0f, 0f, _width, _height, 0f, 1f));
+        _commandList.RSSetViewport(new Viewport(0f, 0f, _renderWidth, _renderHeight, 0f, 1f));
         // El scissor NO tiene estado heredado entre frames: después de un Reset de la lista el
         // rect por defecto es VACÍO y la GPU recorta TODOS los píxeles. Sin esta línea la escena
         // se ve negra con la placa trabajando al 99 % (fue el bug original del backend).
-        _commandList.RSSetScissorRect(new RectI(0, 0, _width, _height));
+        _commandList.RSSetScissorRect(new RectI(0, 0, _renderWidth, _renderHeight));
         _commandList.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
 
         // Los root arguments se atan ANTES del primer dibujo: el fondo ya lee las constantes (el
@@ -1473,13 +1596,60 @@ public sealed class D3D12Backend : IGraphicsBackend
         }
 
         // ---- Franja de métricas (dentro del frame) ----
-        // Última pasada: va SOBRE la escena, con los mismos shaders del fondo, sin profundidad y
-        // con el blend premultiplicado. Los píxeles llegan por la tabla de descriptores atada arriba.
-        if (HasOverlay && _overlayBuffers[slot] != null)
+        // En el camino de siempre (100 % y 8x) va dentro del target de la escena. En el camino de
+        // escala/MSAA variable se dibuja DESPUÉS del blit, ya a resolución de ventana.
+        if (!_needsBlit && HasOverlay && _overlayBuffers[slot] != null)
         {
             _commandList.SetPipelineState(_overlayPipeline);
             // 6 vértices desde el 0: el quad lo arma VSSkyOverlay (ver SceneShaders).
             _commandList.DrawInstanced(6, 1, 0, 0);
+        }
+
+        if (_needsBlit)
+        {
+            // Resolver el target interno (si tiene MSAA) a una textura de 1 muestra y componerla
+            // al back buffer con el blit a resolución de ventana.
+            if (_effectiveMsaa > 1)
+            {
+                _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                    _msaaTarget, ResourceStates.RenderTarget, ResourceStates.ResolveSource, 0, ResourceBarrierFlags.None));
+                _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                    _resolvedTarget!, ResourceStates.RenderTarget, ResourceStates.ResolveDest, 0, ResourceBarrierFlags.None));
+                _commandList.ResolveSubresource(_resolvedTarget!, 0, _msaaTarget, 0, DxgiFormat.B8G8R8A8_UNorm);
+                _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                    _resolvedTarget!, ResourceStates.ResolveDest, ResourceStates.PixelShaderResource, 0, ResourceBarrierFlags.None));
+                _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                    _msaaTarget, ResourceStates.ResolveSource, ResourceStates.RenderTarget, 0, ResourceBarrierFlags.None));
+            }
+            else
+            {
+                _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                    _msaaTarget, ResourceStates.RenderTarget, ResourceStates.PixelShaderResource, 0, ResourceBarrierFlags.None));
+            }
+
+            _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                renderTarget, ResourceStates.Present, ResourceStates.RenderTarget, 0, ResourceBarrierFlags.None));
+            _commandList.OMSetRenderTargets(backBufferRtvHandle, null);
+            _commandList.RSSetViewport(new Viewport(0f, 0f, _width, _height, 0f, 1f));
+            _commandList.RSSetScissorRect(new RectI(0, 0, _width, _height));
+            _commandList.SetPipelineState(_blitPipeline!);
+            if (_overlaySrvHeap != null)
+            {
+                _commandList.SetGraphicsRootDescriptorTable(
+                    2, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 4, _srvDescriptorSize));
+            }
+            _commandList.DrawInstanced(3, 1, 0, 0);
+
+            if (HasOverlay && _overlayBuffers[slot] != null)
+            {
+                if (_overlaySrvHeap != null)
+                {
+                    _commandList.SetGraphicsRootDescriptorTable(
+                        2, _overlaySrvHeap.GetGPUDescriptorHandleForHeapStart().Offset(FramesInFlight + 0, _srvDescriptorSize));
+                }
+                _commandList.SetPipelineState(_overlayDirectPipeline!);
+                _commandList.DrawInstanced(6, 1, 0, 0);
+            }
         }
 
         if (_timestampFrequency > 0)
@@ -1493,18 +1663,36 @@ public sealed class D3D12Backend : IGraphicsBackend
             _timingPending[slot] = true;
         }
 
-        // Resolver el MISMO frame que se acaba de dibujar. Las dos transiciones son obligatorias:
-        // el color multisample no puede ser origen de resolve mientras está atado como render target,
-        // y el back buffer no puede ser destino mientras está en Present.
-        _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
-            _msaaTarget, ResourceStates.RenderTarget, ResourceStates.ResolveSource, 0, ResourceBarrierFlags.None));
-        _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
-            renderTarget, ResourceStates.Present, ResourceStates.ResolveDest, 0, ResourceBarrierFlags.None));
-        _commandList.ResolveSubresource(renderTarget, 0, _msaaTarget, 0, DxgiFormat.B8G8R8A8_UNorm);
-        _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
-            _msaaTarget, ResourceStates.ResolveSource, ResourceStates.RenderTarget, 0, ResourceBarrierFlags.None));
-        _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
-            renderTarget, ResourceStates.ResolveDest, ResourceStates.Present, 0, ResourceBarrierFlags.None));
+        if (_needsBlit)
+        {
+            _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                renderTarget, ResourceStates.RenderTarget, ResourceStates.Present, 0, ResourceBarrierFlags.None));
+            if (_effectiveMsaa > 1)
+            {
+                _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                    _resolvedTarget!, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget, 0, ResourceBarrierFlags.None));
+            }
+            else
+            {
+                _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                    _msaaTarget, ResourceStates.PixelShaderResource, ResourceStates.RenderTarget, 0, ResourceBarrierFlags.None));
+            }
+        }
+        else
+        {
+            // Resolver el MISMO frame que se acaba de dibujar. Las dos transiciones son obligatorias:
+            // el color multisample no puede ser origen de resolve mientras está atado como render target,
+            // y el back buffer no puede ser destino mientras está en Present.
+            _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                _msaaTarget, ResourceStates.RenderTarget, ResourceStates.ResolveSource, 0, ResourceBarrierFlags.None));
+            _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                renderTarget, ResourceStates.Present, ResourceStates.ResolveDest, 0, ResourceBarrierFlags.None));
+            _commandList.ResolveSubresource(renderTarget, 0, _msaaTarget, 0, DxgiFormat.B8G8R8A8_UNorm);
+            _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                _msaaTarget, ResourceStates.ResolveSource, ResourceStates.RenderTarget, 0, ResourceBarrierFlags.None));
+            _commandList.ResourceBarrier(ResourceBarrier.BarrierTransition(
+                renderTarget, ResourceStates.ResolveDest, ResourceStates.Present, 0, ResourceBarrierFlags.None));
+        }
 
         _commandList.Close();
         _queue.ExecuteCommandLists(new ID3D12CommandList[] { _commandList });
@@ -1600,7 +1788,7 @@ public sealed class D3D12Backend : IGraphicsBackend
         var (eye, target) = _scene.CameraAt(_sceneTime);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(
-            MathF.PI / 3f, (float)_width / Math.Max(1, _height), 0.5f, _scene.FarPlane);
+            MathF.PI / 3f, (float)_renderWidth / Math.Max(1, _renderHeight), 0.5f, _scene.FarPlane);
 
         // Franja de métricas: rectángulo en NDC (xy = esquina mínima, zw = máxima) y su tamaño en
         // píxeles. En NDC la Y crece hacia ARRIBA, así que la esquina mínima es la de ABAJO.
@@ -1754,6 +1942,8 @@ public sealed class D3D12Backend : IGraphicsBackend
         DxgiShared.SafeDispose(_skyPipeline);
         DxgiShared.SafeDispose(_geometryPipeline);
         DxgiShared.SafeDispose(_overlayPipeline);
+        DxgiShared.SafeDispose(_blitPipeline);
+        DxgiShared.SafeDispose(_overlayDirectPipeline);
         DxgiShared.SafeDispose(_blendPipeline);
         DxgiShared.SafeDispose(_shadowPipeline);
         DxgiShared.SafeDispose(_shadowTexture);
@@ -1777,6 +1967,7 @@ public sealed class D3D12Backend : IGraphicsBackend
         if (_allocators != null) foreach (var allocator in _allocators) DxgiShared.SafeDispose(allocator);
         if (_renderTargets != null) foreach (var target in _renderTargets) DxgiShared.SafeDispose(target);
         DxgiShared.SafeDispose(_msaaTarget);
+        DxgiShared.SafeDispose(_resolvedTarget);
         DxgiShared.SafeDispose(_depthTexture);
         DxgiShared.SafeDispose(_rtvHeap);
         DxgiShared.SafeDispose(_dsvHeap);

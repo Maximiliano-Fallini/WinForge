@@ -62,6 +62,21 @@ public sealed class BenchmarkReport
     /// </summary>
     public bool AmbientOcclusion { get; set; } = true;
 
+    /// <summary>Escala de renderizado en porcentaje de la ventana (50, 67, 75 o 100).</summary>
+    public int RenderScalePercent { get; set; } = 100;
+
+    /// <summary>Muestras de MSAA EFECTIVAS de la corrida (puede ser menor que lo pedido si la placa no lo soportó).</summary>
+    public int MsaaSamples { get; set; } = 8;
+
+    /// <summary>Nivel de filtrado anisotrópico EFECTIVO (1 = desactivado).</summary>
+    public int AnisotropicFiltering { get; set; } = 1;
+
+    /// <summary>Nivel del filtro de sombras: 0 = Básico (1 muestra), 1 = Medio (3×3), 2 = Alto (5×5).</summary>
+    public int ShadowFilterLevel { get; set; } = 1;
+
+    /// <summary>Nivel de calidad de texturas: 0 = Baja, 1 = Media, 2 = Alta.</summary>
+    public int TextureQualityLevel { get; set; } = 2;
+
     /// <summary>
     /// Nivel de calidad gráfica con el que se corrió, como texto fuente en español ("Bajo", "Alto",
     /// "Ultra",

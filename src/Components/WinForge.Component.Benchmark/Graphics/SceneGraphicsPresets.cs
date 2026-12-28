@@ -22,7 +22,12 @@ public sealed record SceneGraphicsPreset(
     bool Environment,
     bool AmbientOcclusion,
     int Width,
-    int Height)
+    int Height,
+    int RenderScalePercent = 100,
+    int MsaaSamples = 8,
+    int AnisotropicFiltering = 1,
+    int ShadowFilterLevel = 1,
+    int TextureQualityLevel = 2)
 {
     /// <summary>Las perillas de dibujo del preset, ya en la forma que reciben los cuatro backends.</summary>
     public SceneGraphicsOptions Options => new()
@@ -30,7 +35,12 @@ public sealed record SceneGraphicsPreset(
         Shadows = Shadows,
         ShadowMapSize = ShadowMapSize,
         Environment = Environment,
-        AmbientOcclusion = AmbientOcclusion
+        AmbientOcclusion = AmbientOcclusion,
+        RenderScalePercent = RenderScalePercent,
+        MsaaSamples = MsaaSamples,
+        AnisotropicFiltering = AnisotropicFiltering,
+        ShadowFilterLevel = ShadowFilterLevel,
+        TextureQualityLevel = TextureQualityLevel
     };
 
     /// <summary>
@@ -49,13 +59,20 @@ public sealed record SceneGraphicsPreset(
     /// El tamaño del mapa de sombras se compara ya NORMALIZADO: el que normaliza es <see cref="Match"/>,
     /// que es el único camino por el que se llega hasta acá.
     /// </summary>
-    public bool Matches(bool shadows, int shadowMapSize, bool environment, bool ambientOcclusion, int width, int height)
+    public bool Matches(bool shadows, int shadowMapSize, bool environment, bool ambientOcclusion, int width, int height,
+        int renderScalePercent = 100, int msaaSamples = 8, int anisotropicFiltering = 1,
+        int shadowFilterLevel = 1, int textureQualityLevel = 2)
         => Shadows == shadows
            && Options.ShadowMapSize == shadowMapSize
            && Environment == environment
            && AmbientOcclusion == ambientOcclusion
            && Width == width
-           && Height == height;
+           && Height == height
+           && Options.RenderScalePercent == SceneRenderScale.Normalize(renderScalePercent)
+           && Options.MsaaSamples == SceneMsaaQuality.Normalize(msaaSamples)
+           && Options.AnisotropicFiltering == SceneAnisotropicQuality.Normalize(anisotropicFiltering)
+           && Options.ShadowFilterLevel == SceneShadowFilterQuality.Normalize(shadowFilterLevel)
+           && Options.TextureQualityLevel == SceneTextureQuality.Normalize(textureQualityLevel);
 }
 
 /// <summary>
@@ -79,7 +96,7 @@ public static class SceneGraphicsPresets
     /// abajo del desplegable diga algo también cuando no hay ningún nivel elegido.
     /// </summary>
     public const string CustomDescriptionKey =
-        "Deja cada ajuste por separado: abajo se eligen las sombras, la iluminación global, la oclusión ambiental y la resolución una por una.";
+        "Deja cada ajuste por separado: abajo se eligen la escala de renderizado, el MSAA, el filtrado anisotrópico, el filtro de sombras, la calidad de texturas, las sombras, la iluminación global, la oclusión ambiental y la resolución una por una.";
 
     /// <summary>
     /// Presets disponibles, en orden de costo creciente. El rótulo es el NOMBRE del nivel —"Bajo",
@@ -90,17 +107,21 @@ public static class SceneGraphicsPresets
     public static IReadOnlyList<SceneGraphicsPreset> All { get; } = new SceneGraphicsPreset[]
     {
         new("bajo", "Bajo",
-            "Lo más liviano: sombras y oclusión ambiental desactivadas, sin iluminación global y con la ventana en 1280 × 720.",
-            Shadows: false, ShadowMapSize: 2048, Environment: false, AmbientOcclusion: false, Width: 1280, Height: 720),
+            "Lo más liviano: escala 75 %, MSAA desactivado, sin filtrado anisotrópico, filtro de sombras básico, texturas bajas, sombras y oclusión ambiental desactivadas, sin iluminación global y con la ventana en 1280 × 720.",
+            Shadows: false, ShadowMapSize: 2048, Environment: false, AmbientOcclusion: false, Width: 1280, Height: 720,
+            RenderScalePercent: 75, MsaaSamples: 1, AnisotropicFiltering: 1, ShadowFilterLevel: 0, TextureQualityLevel: 0),
         new("medio", "Medio",
-            "Sombras medias, iluminación global y oclusión ambiental, con la ventana en 1600 × 900.",
-            Shadows: true, ShadowMapSize: 1024, Environment: true, AmbientOcclusion: true, Width: 1600, Height: 900),
+            "Escala 100 %, MSAA 4x, filtrado anisotrópico 4x, filtro de sombras medio, texturas medias, sombras medias, iluminación global y oclusión ambiental, con la ventana en 1600 × 900.",
+            Shadows: true, ShadowMapSize: 1024, Environment: true, AmbientOcclusion: true, Width: 1600, Height: 900,
+            RenderScalePercent: 100, MsaaSamples: 4, AnisotropicFiltering: 4, ShadowFilterLevel: 1, TextureQualityLevel: 1),
         new("alto", "Alto",
-            "Sombras altas, iluminación global y oclusión ambiental, con la ventana en automático. Es la calidad de siempre y la recomendada.",
-            Shadows: true, ShadowMapSize: 2048, Environment: true, AmbientOcclusion: true, Width: 0, Height: 0),
+            "Escala 100 %, MSAA 8x, sin filtrado anisotrópico, filtro de sombras medio, texturas altas, sombras altas, iluminación global y oclusión ambiental, con la ventana en automático. Es la calidad de siempre y la recomendada.",
+            Shadows: true, ShadowMapSize: 2048, Environment: true, AmbientOcclusion: true, Width: 0, Height: 0,
+            RenderScalePercent: 100, MsaaSamples: 8, AnisotropicFiltering: 1, ShadowFilterLevel: 1, TextureQualityLevel: 2),
         new("maxima", "Ultra",
-            "Sombras ultra, iluminación global y oclusión ambiental, con la ventana al tamaño del monitor. Lo más pesado de la lista.",
-            Shadows: true, ShadowMapSize: 4096, Environment: true, AmbientOcclusion: true, Width: -1, Height: -1)
+            "Escala 100 %, MSAA 8x, filtrado anisotrópico 16x, filtro de sombras alto, texturas altas, sombras ultra, iluminación global y oclusión ambiental, con la ventana al tamaño del monitor. Lo más pesado de la lista.",
+            Shadows: true, ShadowMapSize: 4096, Environment: true, AmbientOcclusion: true, Width: -1, Height: -1,
+            RenderScalePercent: 100, MsaaSamples: 8, AnisotropicFiltering: 16, ShadowFilterLevel: 2, TextureQualityLevel: 2)
     };
 
     /// <summary>
@@ -117,6 +138,9 @@ public static class SceneGraphicsPresets
             : All.FirstOrDefault(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Preset cuyos valores coinciden con la configuración dada (null = no es ninguno).</summary>
-    public static SceneGraphicsPreset? Match(bool shadows, int shadowMapSize, bool environment, bool ambientOcclusion, int width, int height)
-        => All.FirstOrDefault(p => p.Matches(shadows, SceneGraphicsOptions.NormalizeShadowMapSize(shadowMapSize), environment, ambientOcclusion, width, height));
+    public static SceneGraphicsPreset? Match(bool shadows, int shadowMapSize, bool environment, bool ambientOcclusion, int width, int height,
+        int renderScalePercent = 100, int msaaSamples = 8, int anisotropicFiltering = 1,
+        int shadowFilterLevel = 1, int textureQualityLevel = 2)
+        => All.FirstOrDefault(p => p.Matches(shadows, SceneGraphicsOptions.NormalizeShadowMapSize(shadowMapSize), environment, ambientOcclusion, width, height,
+            renderScalePercent, msaaSamples, anisotropicFiltering, shadowFilterLevel, textureQualityLevel));
 }

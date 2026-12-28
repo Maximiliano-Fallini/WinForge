@@ -132,6 +132,12 @@ public interface IGraphicsBackend : IDisposable
     /// <summary>True si la API expone timestamps de GPU (para reportar ms de GPU por frame).</summary>
     bool HasGpuTiming { get; }
 
+    /// <summary>Muestras de MSAA realmente usadas por el render target (puede ser menor a lo pedido).</summary>
+    int EffectiveMsaaSamples { get; }
+
+    /// <summary>Nivel de filtrado anisotrópico realmente usado (1 = desactivado si la placa no lo soporta).</summary>
+    int EffectiveAnisotropicFiltering { get; }
+
     /// <summary>
     /// Tiempo de GPU del frame anterior en ms (0 si la API no lo expone o el dato no está listo).
     /// Se lee siempre del frame YA presentado: esperar el dato del frame en curso frenaría

@@ -115,48 +115,164 @@ public sealed unsafe class OpenGLBackend : IGraphicsBackend
     private uint _msaaFramebuffer;
     private uint _msaaColorTexture;
     private uint _msaaDepthTexture;
+    private uint _resolveFramebuffer;
+    private uint _resolveColorTexture;
 
-    /// <summary>Crea el framebuffer multisample de la escena y sus dos adjuntos.</summary>
+    // Escala de renderizado y MSAA variable (ver SceneGraphicsOptions).
+    private int _effectiveMsaa = SceneGraphicsOptions.DefaultMsaaSamples;
+    private int _renderWidth;
+    private int _renderHeight;
+    private bool _needsBlit;
+
+    /// <summary>Crea el framebuffer de la escena con el mayor MSAA soportado que no supere el pedido.</summary>
     private void CreateMsaaTarget()
     {
         if (_width < 1 || _height < 1) return;
 
+        _renderWidth = _graphics.RenderWidth(_width);
+        _renderHeight = _graphics.RenderHeight(_height);
+
+        int requested = SceneMsaaQuality.Normalize(_graphics.MsaaSamples);
+        bool created = false;
+        for (int candidate = requested; candidate >= 1; candidate /= 2)
+        {
+            if (TryCreateMsaaTarget(candidate))
+            {
+                _effectiveMsaa = candidate;
+                created = true;
+                break;
+            }
+            // Un conteo de muestras no soportado deja el error GL_INVALID_OPERATION; se limpia
+            // antes de probar el siguiente candidato.
+            while (GlApi.glGetError() != 0) { }
+        }
+        if (!created)
+        {
+            throw new InvalidOperationException(
+                "El framebuffer de la escena de OpenGL quedó incompleto: no se puede dibujar la escena.");
+        }
+
+        _needsBlit = _graphics.RenderScalePercent != 100 || _effectiveMsaa != SceneGraphicsOptions.DefaultMsaaSamples;
+        if (_needsBlit && _effectiveMsaa > 1) CreateResolveTarget();
+    }
+
+    /// <summary>Intenta armar el framebuffer de escena con un conteo de muestras exacto.</summary>
+    private bool TryCreateMsaaTarget(int samples)
+    {
         uint framebuffer = 0;
         GlApi.glGenFramebuffers(1, &framebuffer);
-        _msaaFramebuffer = framebuffer;
-        GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, _msaaFramebuffer);
+        GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, framebuffer);
 
         uint color = 0;
         GlApi.glGenTextures(1, &color);
-        _msaaColorTexture = color;
-        GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_MULTISAMPLE, _msaaColorTexture);
-        GlApi.glTexImage2DMultisample(GlApi.GL_TEXTURE_2D_MULTISAMPLE, SceneGraphicsOptions.MSAASamples,
-            GlApi.GL_RGBA8, _width, _height, 1);
-        GlApi.glFramebufferTexture2D(GlApi.GL_FRAMEBUFFER, GlApi.GL_COLOR_ATTACHMENT0,
-            GlApi.GL_TEXTURE_2D_MULTISAMPLE, _msaaColorTexture, 0);
+        if (samples > 1)
+        {
+            GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_MULTISAMPLE, color);
+            GlApi.glTexImage2DMultisample(GlApi.GL_TEXTURE_2D_MULTISAMPLE, samples,
+                GlApi.GL_RGBA8, _renderWidth, _renderHeight, 1);
+            GlApi.glFramebufferTexture2D(GlApi.GL_FRAMEBUFFER, GlApi.GL_COLOR_ATTACHMENT0,
+                GlApi.GL_TEXTURE_2D_MULTISAMPLE, color, 0);
+        }
+        else
+        {
+            GlApi.glBindTexture(GlApi.GL_TEXTURE_2D, color);
+            GlApi.glTexImage2D(GlApi.GL_TEXTURE_2D, 0, (int)GlApi.GL_RGBA8, _renderWidth, _renderHeight, 0,
+                GlApi.GL_RGBA, GlApi.GL_UNSIGNED_BYTE, null);
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D, GlApi.GL_TEXTURE_MIN_FILTER, (int)GlApi.GL_NEAREST);
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D, GlApi.GL_TEXTURE_MAG_FILTER, (int)GlApi.GL_NEAREST);
+            GlApi.glFramebufferTexture2D(GlApi.GL_FRAMEBUFFER, GlApi.GL_COLOR_ATTACHMENT0,
+                GlApi.GL_TEXTURE_2D, color, 0);
+        }
 
         uint depth = 0;
         GlApi.glGenTextures(1, &depth);
-        _msaaDepthTexture = depth;
-        GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_MULTISAMPLE, _msaaDepthTexture);
-        GlApi.glTexImage2DMultisample(GlApi.GL_TEXTURE_2D_MULTISAMPLE, SceneGraphicsOptions.MSAASamples,
-            GlApi.GL_DEPTH_COMPONENT24, _width, _height, 1);
-        GlApi.glFramebufferTexture2D(GlApi.GL_FRAMEBUFFER, GlApi.GL_DEPTH_ATTACHMENT,
-            GlApi.GL_TEXTURE_2D_MULTISAMPLE, _msaaDepthTexture, 0);
+        if (samples > 1)
+        {
+            GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_MULTISAMPLE, depth);
+            GlApi.glTexImage2DMultisample(GlApi.GL_TEXTURE_2D_MULTISAMPLE, samples,
+                GlApi.GL_DEPTH_COMPONENT24, _renderWidth, _renderHeight, 1);
+            GlApi.glFramebufferTexture2D(GlApi.GL_FRAMEBUFFER, GlApi.GL_DEPTH_ATTACHMENT,
+                GlApi.GL_TEXTURE_2D_MULTISAMPLE, depth, 0);
+        }
+        else
+        {
+            GlApi.glBindTexture(GlApi.GL_TEXTURE_2D, depth);
+            GlApi.glTexImage2D(GlApi.GL_TEXTURE_2D, 0, (int)GlApi.GL_DEPTH_COMPONENT24, _renderWidth, _renderHeight, 0,
+                GlApi.GL_DEPTH_COMPONENT, GlApi.GL_FLOAT, null);
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D, GlApi.GL_TEXTURE_MIN_FILTER, (int)GlApi.GL_NEAREST);
+            GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D, GlApi.GL_TEXTURE_MAG_FILTER, (int)GlApi.GL_NEAREST);
+            GlApi.glFramebufferTexture2D(GlApi.GL_FRAMEBUFFER, GlApi.GL_DEPTH_ATTACHMENT,
+                GlApi.GL_TEXTURE_2D, depth, 0);
+        }
 
         GlApi.glDrawBuffer(GlApi.GL_COLOR_ATTACHMENT0);
         GlApi.glReadBuffer(GlApi.GL_COLOR_ATTACHMENT0);
         uint status = GlApi.glCheckFramebufferStatus(GlApi.GL_FRAMEBUFFER);
         GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, 0);
-        GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_MULTISAMPLE, 0);
+        if (samples > 1)
+        {
+            GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_MULTISAMPLE, 0);
+        }
+        else
+        {
+            GlApi.glBindTexture(GlApi.GL_TEXTURE_2D, 0);
+        }
+
+        if (status != GlApi.GL_FRAMEBUFFER_COMPLETE)
+        {
+            uint* pointer = stackalloc uint[1];
+            if (GlApi.glDeleteFramebuffers != null)
+            {
+                pointer[0] = framebuffer;
+                GlApi.glDeleteFramebuffers(1, pointer);
+            }
+            if (GlApi.glDeleteTextures != null)
+            {
+                pointer[0] = color;
+                GlApi.glDeleteTextures(1, pointer);
+                pointer[0] = depth;
+                GlApi.glDeleteTextures(1, pointer);
+            }
+            return false;
+        }
+
+        _msaaFramebuffer = framebuffer;
+        _msaaColorTexture = color;
+        _msaaDepthTexture = depth;
+        return true;
+    }
+
+    /// <summary>Destino de 1 muestra intermedio para resolver el MSAA antes de escalar a la ventana.</summary>
+    private void CreateResolveTarget()
+    {
+        uint framebuffer = 0;
+        GlApi.glGenFramebuffers(1, &framebuffer);
+        GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, framebuffer);
+
+        uint color = 0;
+        GlApi.glGenTextures(1, &color);
+        GlApi.glBindTexture(GlApi.GL_TEXTURE_2D, color);
+        GlApi.glTexImage2D(GlApi.GL_TEXTURE_2D, 0, (int)GlApi.GL_RGBA8, _renderWidth, _renderHeight, 0,
+            GlApi.GL_RGBA, GlApi.GL_UNSIGNED_BYTE, null);
+        GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D, GlApi.GL_TEXTURE_MIN_FILTER, (int)GlApi.GL_LINEAR);
+        GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D, GlApi.GL_TEXTURE_MAG_FILTER, (int)GlApi.GL_LINEAR);
+        GlApi.glFramebufferTexture2D(GlApi.GL_FRAMEBUFFER, GlApi.GL_COLOR_ATTACHMENT0,
+            GlApi.GL_TEXTURE_2D, color, 0);
+        GlApi.glDrawBuffer(GlApi.GL_COLOR_ATTACHMENT0);
+        GlApi.glReadBuffer(GlApi.GL_COLOR_ATTACHMENT0);
+        uint status = GlApi.glCheckFramebufferStatus(GlApi.GL_FRAMEBUFFER);
+        GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, 0);
+        GlApi.glBindTexture(GlApi.GL_TEXTURE_2D, 0);
         if (status != GlApi.GL_FRAMEBUFFER_COMPLETE)
         {
             throw new InvalidOperationException(
-                $"El framebuffer multisample de OpenGL quedó incompleto (0x{status:X}): no se puede dibujar la escena.");
+                $"El framebuffer de resolución de OpenGL quedó incompleto (0x{status:X}): no se puede dibujar la escena.");
         }
+        _resolveFramebuffer = framebuffer;
+        _resolveColorTexture = color;
     }
 
-    /// <summary>Libera el framebuffer multisample y sus texturas. Best-effort, como el resto del Dispose.</summary>
+    /// <summary>Libera el framebuffer multisample, el de resolución y sus texturas. Best-effort, como el resto del Dispose.</summary>
     private void DestroyMsaaTarget()
     {
         if (_msaaFramebuffer != 0 && GlApi.glDeleteFramebuffers != null)
@@ -165,6 +281,13 @@ public sealed unsafe class OpenGLBackend : IGraphicsBackend
             pointer[0] = _msaaFramebuffer;
             GlApi.glDeleteFramebuffers(1, pointer);
             _msaaFramebuffer = 0;
+        }
+        if (_resolveFramebuffer != 0 && GlApi.glDeleteFramebuffers != null)
+        {
+            uint* pointer = stackalloc uint[1];
+            pointer[0] = _resolveFramebuffer;
+            GlApi.glDeleteFramebuffers(1, pointer);
+            _resolveFramebuffer = 0;
         }
         if (_msaaColorTexture != 0 && GlApi.glDeleteTextures != null)
         {
@@ -179,6 +302,13 @@ public sealed unsafe class OpenGLBackend : IGraphicsBackend
             pointer[0] = _msaaDepthTexture;
             GlApi.glDeleteTextures(1, pointer);
             _msaaDepthTexture = 0;
+        }
+        if (_resolveColorTexture != 0 && GlApi.glDeleteTextures != null)
+        {
+            uint* pointer = stackalloc uint[1];
+            pointer[0] = _resolveColorTexture;
+            GlApi.glDeleteTextures(1, pointer);
+            _resolveColorTexture = 0;
         }
     }
 
@@ -257,6 +387,8 @@ public sealed unsafe class OpenGLBackend : IGraphicsBackend
     public bool HasGpuTiming { get; private set; }
 
     public double LastGpuFrameMs { get; private set; }
+    public int EffectiveMsaaSamples => _effectiveMsaa;
+    public int EffectiveAnisotropicFiltering { get; private set; } = 1;
 
     /// <summary>La franja se dibuja dentro del frame (ver <see cref="OverlayFrame"/>), con el mismo
     /// programa del fondo y blend premultiplicado: así no depende de que otra ventana se componga.</summary>
@@ -503,6 +635,22 @@ public sealed unsafe class OpenGLBackend : IGraphicsBackend
                         (_hasSwapIntervalControl
                             ? (_vsync ? " · presentación sincronizada con el monitor" : " · presentación sin sincronismo")
                             : " · el driver no expone wglSwapIntervalEXT: queda el sincronismo que fija el driver");
+
+        // Filtrado anisotrópico: el máximo se consulta con la query de la extensión. En perfil core
+        // el listado de glGetString(GL_EXTENSIONS) no es confiable, así que la query es la que
+        // decide si la placa lo soporta (si no, devuelve error y el máximo queda en 1). El pedido se
+        // recorta al máximo de la placa y el informe guarda el valor efectivo.
+        bool anisotropicSupported = GlApi.glTexParameterf != null && GlApi.glGetFloatv != null;
+        float maxAnisotropy = 1f;
+        if (anisotropicSupported)
+        {
+            while (GlApi.glGetError() != 0) { }
+            GlApi.glGetFloatv(GlApi.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxAnisotropy);
+            anisotropicSupported = maxAnisotropy >= 2f;
+            while (GlApi.glGetError() != 0) { }
+        }
+        EffectiveAnisotropicFiltering = SceneAnisotropicQuality.ClampToHardware(
+            _graphics.AnisotropicFiltering, maxAnisotropy, anisotropicSupported);
 
         CreatePrograms();
         CreateGeometryBuffers();
@@ -785,8 +933,20 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
             // El wrap de la R no importa (se muestrea una rebanada entera), pero dejarlo en repeat es
             // el estado por defecto y no cuesta nada.
             GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_R, (int)GlApi.GL_REPEAT);
+            ApplyMaterialTextureFiltering(GlApi.GL_TEXTURE_2D_ARRAY);
             GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_ARRAY, 0);
             GlApi.glActiveTexture(GlApi.GL_TEXTURE0);
+        }
+    }
+
+    /// <summary>Aplica el sesgo de mips (calidad de texturas) y el filtrado anisotrópico al arreglo de texturas.</summary>
+    private void ApplyMaterialTextureFiltering(uint target)
+    {
+        if (GlApi.glTexParameterf == null) return;
+        GlApi.glTexParameterf(target, GlApi.GL_TEXTURE_LOD_BIAS, _graphics.TextureLodBias);
+        if (EffectiveAnisotropicFiltering > 1)
+        {
+            GlApi.glTexParameterf(target, GlApi.GL_TEXTURE_MAX_ANISOTROPY_EXT, EffectiveAnisotropicFiltering);
         }
     }
 
@@ -846,6 +1006,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
             GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_S, (int)GlApi.GL_REPEAT);
             GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_T, (int)GlApi.GL_REPEAT);
             GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D_ARRAY, GlApi.GL_TEXTURE_WRAP_R, (int)GlApi.GL_REPEAT);
+            ApplyMaterialTextureFiltering(GlApi.GL_TEXTURE_2D_ARRAY);
             GlApi.glBindTexture(GlApi.GL_TEXTURE_2D_ARRAY, 0);
             GlApi.glActiveTexture(GlApi.GL_TEXTURE0);
         }
@@ -860,7 +1021,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
     {
         if (GlApi.glGenTextures == null || GlApi.glTexImage2D == null || GlApi.glTexParameteri == null) return;
 
-        var pixels = Scenes.SceneDetailTexture.Pixels;
+        var (pixels, detailSize) = Scenes.SceneDetailTexture.ForQuality(_graphics.TextureQualityLevel);
         unsafe
         {
             uint texture = 0;
@@ -872,7 +1033,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
             fixed (byte* data = pixels)
             {
                 GlApi.glTexImage2D(GlApi.GL_TEXTURE_2D, 0, (int)GlApi.GL_RGBA8,
-                    Scenes.SceneDetailTexture.Size, Scenes.SceneDetailTexture.Size, 0,
+                    detailSize, detailSize, 0,
                     GlApi.GL_RGBA, GlApi.GL_UNSIGNED_BYTE, data);
             }
             GlApi.glTexParameteri(GlApi.GL_TEXTURE_2D, GlApi.GL_TEXTURE_MIN_FILTER, (int)GlApi.GL_LINEAR);
@@ -1204,7 +1365,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
     // Frame
     // =====================================================================
 
-    private void ApplyViewport() => GlApi.glViewport(0, 0, _width, _height);
+    private void ApplyViewport() => GlApi.glViewport(0, 0, _renderWidth, _renderHeight);
 
     /// <summary>
     /// Ventana redimensionada. El framebuffer por defecto sigue a la ventana, pero el target
@@ -1252,7 +1413,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
         // La escena se dibuja en el framebuffer multisample; el blit al framebuffer de la ventana va
         // al final del frame, después de la franja de métricas.
         GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, _msaaFramebuffer);
-        GlApi.glViewport(0, 0, _width, _height);
+        GlApi.glViewport(0, 0, _renderWidth, _renderHeight);
         GlApi.glClearColor(0.02f, 0.02f, 0.03f, 1f);
         GlApi.glClear(GlApi.GL_COLOR_BUFFER_BIT | GlApi.GL_DEPTH_BUFFER_BIT);
 
@@ -1293,18 +1454,43 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
             }
         }
 
-        // ---- Franja de métricas (dentro del frame) ----
-        // Va dentro de la query de tiempo, igual que en Direct3D 11: la franja ES parte del frame
-        // que se entrega, así que su costo no puede quedar afuera de la medición.
-        if (HasOverlay) DrawOverlay();
+        // ---- Franja de métricas y composición al framebuffer de la ventana ----
+        // Va dentro de la query de tiempo, igual que en Direct3D 11: la franja y el blit son
+        // parte del frame que se entrega, así que su costo no puede quedar afuera de la medición.
+        if (_needsBlit)
+        {
+            // Resolver el MSAA a un target de 1 muestra del tamaño interno y recién después escalar
+            // a la ventana con filtrado lineal; la franja se dibuja al final, a resolución de ventana.
+            if (_effectiveMsaa > 1)
+            {
+                GlApi.glBindFramebuffer(GlApi.GL_READ_FRAMEBUFFER, _msaaFramebuffer);
+                GlApi.glBindFramebuffer(GlApi.GL_DRAW_FRAMEBUFFER, _resolveFramebuffer);
+                GlApi.glBlitFramebuffer(0, 0, _renderWidth, _renderHeight, 0, 0, _renderWidth, _renderHeight,
+                    GlApi.GL_COLOR_BUFFER_BIT, GlApi.GL_NEAREST);
+                GlApi.glBindFramebuffer(GlApi.GL_READ_FRAMEBUFFER, _resolveFramebuffer);
+            }
+            else
+            {
+                GlApi.glBindFramebuffer(GlApi.GL_READ_FRAMEBUFFER, _msaaFramebuffer);
+            }
+            GlApi.glBindFramebuffer(GlApi.GL_DRAW_FRAMEBUFFER, 0);
+            GlApi.glBlitFramebuffer(0, 0, _renderWidth, _renderHeight, 0, 0, _width, _height,
+                GlApi.GL_COLOR_BUFFER_BIT, GlApi.GL_LINEAR);
+            GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, 0);
+            GlApi.glViewport(0, 0, _width, _height);
+            if (HasOverlay) DrawOverlay();
+        }
+        else
+        {
+            if (HasOverlay) DrawOverlay();
 
-        // Resolver MSAA al framebuffer de la ventana. El blit es parte del frame que se entrega, así
-        // que va DENTRO de la query de tiempo, igual que el resolve de Direct3D y Vulkan.
-        GlApi.glBindFramebuffer(GlApi.GL_READ_FRAMEBUFFER, _msaaFramebuffer);
-        GlApi.glBindFramebuffer(GlApi.GL_DRAW_FRAMEBUFFER, 0);
-        GlApi.glBlitFramebuffer(0, 0, _width, _height, 0, 0, _width, _height,
-            GlApi.GL_COLOR_BUFFER_BIT, GlApi.GL_NEAREST);
-        GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, 0);
+            // Resolver MSAA al framebuffer de la ventana (camino de siempre).
+            GlApi.glBindFramebuffer(GlApi.GL_READ_FRAMEBUFFER, _msaaFramebuffer);
+            GlApi.glBindFramebuffer(GlApi.GL_DRAW_FRAMEBUFFER, 0);
+            GlApi.glBlitFramebuffer(0, 0, _width, _height, 0, 0, _width, _height,
+                GlApi.GL_COLOR_BUFFER_BIT, GlApi.GL_NEAREST);
+            GlApi.glBindFramebuffer(GlApi.GL_FRAMEBUFFER, 0);
+        }
 
         if (HasGpuTiming)
         {
@@ -1408,7 +1594,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
         var (eye, target) = _scene.CameraAt(timeSeconds);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(
-            MathF.PI / 3f, (float)_width / Math.Max(1, _height), 0.5f, _scene.FarPlane);
+            MathF.PI / 3f, (float)_renderWidth / Math.Max(1, _renderHeight), 0.5f, _scene.FarPlane);
 
         // Franja de métricas: rectángulo en NDC (xy = esquina mínima, zw = máxima) y su tamaño en
         // píxeles. En NDC la Y crece hacia ARRIBA, así que la esquina mínima es la de ABAJO.
@@ -1446,7 +1632,7 @@ vec4  GlFdy(vec4 value)  { return -dFdy(value); }
             // que el shader no puede saber la Y de la imagen (el destello de suelo caía espejado
             // respecto de las otras tres APIs). Es el mismo desfase de origen que el de la derivada
             // en Y (ver GlslDerivativeY): acá se corrige con el dato, no con un shader aparte.
-            TimeAndParams = new Vector4((float)timeSeconds, _scene.PointLights.Count, Math.Max(1, _height), 0f),
+            TimeAndParams = new Vector4((float)timeSeconds, _scene.PointLights.Count, Math.Max(1, _renderHeight), 0f),
             OverlayRect = overlayRect,
             OverlaySize = overlaySize,
             InverseViewProjection = inverseViewProjection,

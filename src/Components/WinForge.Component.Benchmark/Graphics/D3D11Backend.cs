@@ -51,6 +51,18 @@ public sealed class D3D11Backend : IGraphicsBackend
     private ID3D11Texture2D _msaaColor = null!;
     private ID3D11RenderTargetView _msaaView = null!;
 
+    // Escala de renderizado y MSAA variable: cuando la escala no es 100 % o el MSAA no es 8x se
+    // resuelve a una textura de 1 muestra y se compone al backbuffer con un blit a resolución de ventana.
+    private ID3D11Texture2D? _resolveTexture;
+    private ID3D11ShaderResourceView? _resolveView;
+    private ID3D11ShaderResourceView? _msaaColorView;
+    private ID3D11VertexShader? _blitVertexShader;
+    private ID3D11PixelShader? _blitPixelShader;
+    private int _effectiveMsaa = SceneGraphicsOptions.DefaultMsaaSamples;
+    private int _renderWidth;
+    private int _renderHeight;
+    private bool _needsBlit;
+
     /// <summary>Backbuffer para herramientas de verificación (el probador saca capturas). No tocar en el bucle.</summary>
     internal ID3D11Texture2D BackBufferForDiagnostics { get; private set; } = null!;
     private ID3D11DepthStencilView _depthView = null!;
@@ -192,6 +204,8 @@ public sealed class D3D11Backend : IGraphicsBackend
     public bool SupportsExclusiveFullscreen => true;
     public bool HasGpuTiming => true;
     public double LastGpuFrameMs { get; private set; }
+    public int EffectiveMsaaSamples => _effectiveMsaa;
+    public int EffectiveAnisotropicFiltering { get; private set; } = 1;
 
     /// <summary>La franja se dibuja dentro del frame (ver <see cref="OverlayFrame"/>).</summary>
     public bool OverlayInFrame => true;
@@ -302,6 +316,12 @@ public sealed class D3D11Backend : IGraphicsBackend
         AdapterDetail = $"Feature level {DxgiShared.FeatureLevelName(featureLevel)} · " +
                         $"{(long)(ulong)chosenDescription.DedicatedVideoMemory / (1024 * 1024)} MB de VRAM dedicada";
 
+        _effectiveMsaa = ResolveMsaaSamples(_device, _graphics.MsaaSamples);
+        EffectiveAnisotropicFiltering = _graphics.AnisotropicFiltering;
+        _renderWidth = _graphics.RenderWidth(_width);
+        _renderHeight = _graphics.RenderHeight(_height);
+        _needsBlit = _graphics.RenderScalePercent != 100 || _effectiveMsaa != SceneGraphicsOptions.DefaultMsaaSamples;
+
         _factory = DXGI.CreateDXGIFactory2<IDXGIFactory2>(false);
         CreateSwapChain(options.WindowHandle);
         CreateDepthBuffer();
@@ -330,6 +350,25 @@ public sealed class D3D11Backend : IGraphicsBackend
     /// OJO con el orden de las vistas: si la vista de recursos se crea con el formato de profundidad, la
     /// textura se crea bien y el error aparece al primer dibujo que la muestrea.
     /// </summary>
+    /// <summary>Mayor conteo de muestras soportado por la placa que no supere el pedido (1 siempre existe).</summary>
+    private static int ResolveMsaaSamples(ID3D11Device device, int requested)
+    {
+        requested = SceneMsaaQuality.Normalize(requested);
+        for (int candidate = requested; candidate >= 1; candidate /= 2)
+        {
+            try
+            {
+                uint colorLevels = device.CheckMultisampleQualityLevels(DxgiFormat.B8G8R8A8_UNorm, (uint)candidate);
+                uint depthLevels = device.CheckMultisampleQualityLevels(DxgiFormat.D24_UNorm_S8_UInt, (uint)candidate);
+                bool colorOk = colorLevels > 0;
+                bool depthOk = depthLevels > 0;
+                if (colorOk && depthOk) return candidate;
+            }
+            catch { }
+        }
+        return 1;
+    }
+
     private void CreateShadowResources()
     {
         // El volumen de sombra sale de la GEOMETRÍA de la escena (ver ResolveShadowVolume): una escena
@@ -390,8 +429,7 @@ public sealed class D3D11Backend : IGraphicsBackend
     /// </summary>
     private void CreateDetailTexture()
     {
-        var pixels = Scenes.SceneDetailTexture.Pixels;
-        int size = Scenes.SceneDetailTexture.Size;
+        var (pixels, size) = Scenes.SceneDetailTexture.ForQuality(_graphics.TextureQualityLevel);
         unsafe
         {
             fixed (byte* data = pixels)
@@ -458,9 +496,12 @@ public sealed class D3D11Backend : IGraphicsBackend
         // Vista por defecto: el recurso es un arreglo 2D con todos sus mips, así que la vista que
         // arma Direct3D sola es la que corresponde (dimensión Texture2DArray, todas las rebanadas).
         _materialView = _device.CreateShaderResourceView(_materialTexture);
+        bool anisotropic = EffectiveAnisotropicFiltering > 1;
         _materialSampler = _device.CreateSamplerState(new SamplerDescription
         {
-            Filter = Filter.MinMagMipLinear,
+            Filter = anisotropic ? Filter.Anisotropic : Filter.MinMagMipLinear,
+            MaxAnisotropy = (uint)Math.Max(1, EffectiveAnisotropicFiltering),
+            MipLODBias = _graphics.TextureLodBias,
             AddressU = TextureAddressMode.Wrap,
             AddressV = TextureAddressMode.Wrap,
             AddressW = TextureAddressMode.Wrap,
@@ -563,7 +604,7 @@ public sealed class D3D11Backend : IGraphicsBackend
             MipLevels = 1,
             ArraySize = 1,
             Format = DxgiFormat.D24_UNorm_S8_UInt,
-            SampleDescription = new SampleDescription(SceneGraphicsOptions.MSAASamples, 0),
+            SampleDescription = new SampleDescription((uint)_effectiveMsaa, 0),
             Usage = ResourceUsage.Default,
             BindFlags = BindFlags.DepthStencil,
             CPUAccessFlags = CpuAccessFlags.None,
@@ -575,20 +616,47 @@ public sealed class D3D11Backend : IGraphicsBackend
     /// <summary>Color multisample de la escena. Se resuelve al back buffer al cerrar el frame.</summary>
     private void CreateMsaaColorTarget()
     {
+        SafeDispose(_msaaColorView); _msaaColorView = null;
+        SafeDispose(_resolveView); _resolveView = null;
+        SafeDispose(_resolveTexture); _resolveTexture = null;
+
+        var bindFlags = BindFlags.RenderTarget;
+        if (_needsBlit && _effectiveMsaa == 1) bindFlags |= BindFlags.ShaderResource;
         _msaaColor = _device.CreateTexture2D(new Texture2DDescription
         {
-            Width = (uint)_width,
-            Height = (uint)_height,
+            Width = (uint)_renderWidth,
+            Height = (uint)_renderHeight,
             MipLevels = 1,
             ArraySize = 1,
             Format = DxgiFormat.B8G8R8A8_UNorm,
-            SampleDescription = new SampleDescription(SceneGraphicsOptions.MSAASamples, 0),
+            SampleDescription = new SampleDescription((uint)_effectiveMsaa, 0),
             Usage = ResourceUsage.Default,
-            BindFlags = BindFlags.RenderTarget,
+            BindFlags = bindFlags,
             CPUAccessFlags = CpuAccessFlags.None,
             MiscFlags = ResourceOptionFlags.None
         });
         _msaaView = _device.CreateRenderTargetView(_msaaColor);
+
+        if (!_needsBlit) return;
+        if (_effectiveMsaa == 1)
+        {
+            _msaaColorView = _device.CreateShaderResourceView(_msaaColor);
+            return;
+        }
+        _resolveTexture = _device.CreateTexture2D(new Texture2DDescription
+        {
+            Width = (uint)_renderWidth,
+            Height = (uint)_renderHeight,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = DxgiFormat.B8G8R8A8_UNorm,
+            SampleDescription = new SampleDescription(1, 0),
+            Usage = ResourceUsage.Default,
+            BindFlags = BindFlags.ShaderResource,
+            CPUAccessFlags = CpuAccessFlags.None,
+            MiscFlags = ResourceOptionFlags.None
+        });
+        _resolveView = _device.CreateShaderResourceView(_resolveTexture);
     }
 
     private void CreatePipeline()
@@ -599,7 +667,11 @@ public sealed class D3D11Backend : IGraphicsBackend
         byte[] skyVs = Compile(common + SceneShaders.SkyVertexShader, "VSSky", SceneShaders.VertexProfile);
         byte[] overlayVs = Compile(common + SceneShaders.SkyOverlayVertexShader, "VSSkyOverlay", SceneShaders.VertexProfile);
         byte[] skyPs = Compile(common + SceneShaders.SkyVertexShader + SceneShaders.SkyPixelShader, "PSSky", SceneShaders.PixelProfile);
+        byte[] blitVs = Compile(common + SceneShaders.BlitVertexShader, "VSBlit", SceneShaders.VertexProfile);
+        byte[] blitPs = Compile(common + SceneShaders.BlitVertexShader + SceneShaders.BlitPixelShader, "PSBlit", SceneShaders.PixelProfile);
 
+        _blitVertexShader = _device.CreateVertexShader(blitVs);
+        _blitPixelShader = _device.CreatePixelShader(blitPs);
         _geometryVertexShader = _device.CreateVertexShader(geometryVs);
         _geometryPixelShader = _device.CreatePixelShader(geometryPs);
         _skyVertexShader = _device.CreateVertexShader(skyVs);
@@ -725,7 +797,7 @@ public sealed class D3D11Backend : IGraphicsBackend
 
     private void ApplyViewport()
     {
-        _context.RSSetViewport(new Viewport(0f, 0f, _width, _height, 0f, 1f));
+        _context.RSSetViewport(new Viewport(0f, 0f, _renderWidth, _renderHeight, 0f, 1f));
     }
 
     public void Resize(int width, int height)
@@ -736,6 +808,8 @@ public sealed class D3D11Backend : IGraphicsBackend
 
         _width = width;
         _height = height;
+        _renderWidth = _graphics.RenderWidth(_width);
+        _renderHeight = _graphics.RenderHeight(_height);
 
         // Soltar el render target ANTES de redimensionar: ResizeBuffers falla si el swapchain
         // todavía tiene referencias vivas.
@@ -744,6 +818,9 @@ public sealed class D3D11Backend : IGraphicsBackend
         SafeDispose(BackBufferForDiagnostics);
         SafeDispose(_msaaView);
         SafeDispose(_msaaColor);
+        SafeDispose(_msaaColorView);
+        SafeDispose(_resolveView);
+        SafeDispose(_resolveTexture);
         SafeDispose(_depthView);
         SafeDispose(_depthTexture);
 
@@ -807,6 +884,7 @@ public sealed class D3D11Backend : IGraphicsBackend
         _context.ClearRenderTargetView(_msaaView, new Color4(0.02f, 0.02f, 0.03f, 1f));
         _context.ClearDepthStencilView(_depthView, DepthStencilClearFlags.Depth, 1f, 0);
         BindRenderTarget();
+        ApplyViewport();
 
         _context.RSSetState(_rasterizerState);
 
@@ -862,36 +940,76 @@ public sealed class D3D11Backend : IGraphicsBackend
             }
         }
 
-        // ---- Franja de métricas (dentro del frame) ----
-        // Última pasada: la franja va SOBRE la escena. Se reusa la pipeline del fondo (sin
-        // profundidad) y el blend premultiplicado, así no hay pipeline nueva en ninguna API.
-        if (HasOverlay)
+        if (_needsBlit)
         {
-            UpdateOverlayBuffer();
+            // Escala de renderizado o MSAA distinto del look de siempre: resolver (si hay MSAA),
+            // componer la escena al backbuffer con el blit a resolución de ventana y recién ahí
+            // dibujar la franja a tamaño completo para que el texto quede nítido.
+            _context.OMSetRenderTargets(0, Array.Empty<ID3D11RenderTargetView>(), null!);
+            ID3D11ShaderResourceView source = _msaaColorView!;
+            if (_effectiveMsaa > 1)
+            {
+                _context.ResolveSubresource(_resolveTexture!, 0, _msaaColor, 0, DxgiFormat.B8G8R8A8_UNorm);
+                source = _resolveView!;
+            }
+            _context.OMSetRenderTargets(1, new[] { _renderTarget }, null!);
+            _context.RSSetViewport(new Viewport(0f, 0f, _width, _height, 0f, 1f));
             _context.OMSetDepthStencilState(_skyDepthState, 0);
-            // El factor de blend de Vortice se toma como puntero (nullptr = {1,1,1,1} en D3D11),
-            // por eso va en contexto no seguro; los factores no importan acá porque el estado
-            // ya fija One/InverseSourceAlpha.
-            unsafe { _context.OMSetBlendState(_overlayBlend, null, uint.MaxValue); }
             _context.IASetInputLayout(null);
             _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-            _context.VSSetShader(_overlayVertexShader);
-            _context.PSSetShader(_skyPixelShader);
-            // Ranura 1 (register(t1) en el HLSL): la 0 del PS la usa la escena si algún día
-            // necesita una textura, y en Vulkan b0 y t0 compartirían binding.
-            _context.PSSetShaderResource(1, _overlayView!);
-            // 6 vértices desde el vértice 0: el quad lo arma VSSkyOverlay (ver SceneShaders).
-            _context.DrawInstanced(6u, 1u, 0u, 0u);
-            // null desata la ranura (el parámetro no acepta nulos en la firma de Vortice).
-            _context.PSSetShaderResource(1, null!);
-            unsafe { _context.OMSetBlendState(null, null, uint.MaxValue); }
+            _context.VSSetShader(_blitVertexShader!);
+            _context.PSSetShader(_blitPixelShader!);
+            _context.PSSetShaderResource(0, source);
+            _context.PSSetSampler(0, _detailSampler);
+            _context.Draw(3, 0);
+            // Restaurar la textura de detalle en t0 antes de la franja (el pixel shader del fondo
+            // la declara aunque la rama de la franja no la muestree).
+            _context.PSSetShaderResource(0, _detailView);
+            if (HasOverlay)
+            {
+                UpdateOverlayBuffer();
+                unsafe { _context.OMSetBlendState(_overlayBlend, null, uint.MaxValue); }
+                _context.VSSetShader(_overlayVertexShader);
+                _context.PSSetShader(_skyPixelShader);
+                _context.PSSetShaderResource(1, _overlayView!);
+                _context.DrawInstanced(6u, 1u, 0u, 0u);
+                _context.PSSetShaderResource(1, null!);
+                unsafe { _context.OMSetBlendState(null, null, uint.MaxValue); }
+            }
         }
+        else
+        {
+            // ---- Franja de métricas (dentro del frame) ----
+            // Última pasada: la franja va SOBRE la escena. Se reusa la pipeline del fondo (sin
+            // profundidad) y el blend premultiplicado, así no hay pipeline nueva en ninguna API.
+            if (HasOverlay)
+            {
+                UpdateOverlayBuffer();
+                _context.OMSetDepthStencilState(_skyDepthState, 0);
+                // El factor de blend de Vortice se toma como puntero (nullptr = {1,1,1,1} en D3D11),
+                // por eso va en contexto no seguro; los factores no importan acá porque el estado
+                // ya fija One/InverseSourceAlpha.
+                unsafe { _context.OMSetBlendState(_overlayBlend, null, uint.MaxValue); }
+                _context.IASetInputLayout(null);
+                _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+                _context.VSSetShader(_overlayVertexShader);
+                _context.PSSetShader(_skyPixelShader);
+                // Ranura 1 (register(t1) en el HLSL): la 0 del PS la usa la escena si algún día
+                // necesita una textura, y en Vulkan b0 y t0 compartirían binding.
+                _context.PSSetShaderResource(1, _overlayView!);
+                // 6 vértices desde el vértice 0: el quad lo arma VSSkyOverlay (ver SceneShaders).
+                _context.DrawInstanced(6u, 1u, 0u, 0u);
+                // null desata la ranura (el parámetro no acepta nulos en la firma de Vortice).
+                _context.PSSetShaderResource(1, null!);
+                unsafe { _context.OMSetBlendState(null, null, uint.MaxValue); }
+            }
 
-        // Resolver el target multisample al back buffer ANTES de cerrar los timestamps: el resolve es
-        // trabajo de GPU del frame y tiene que entrar en la medición. El back buffer no está atado en
-        // este momento, que es la condición para que ResolveSubresource sea válido.
-        _context.ResolveSubresource(
-            BackBufferForDiagnostics, 0, _msaaColor, 0, DxgiFormat.B8G8R8A8_UNorm);
+            // Resolver el target multisample al back buffer ANTES de cerrar los timestamps: el resolve es
+            // trabajo de GPU del frame y tiene que entrar en la medición. El back buffer no está atado en
+            // este momento, que es la condición para que ResolveSubresource sea válido.
+            _context.ResolveSubresource(
+                BackBufferForDiagnostics, 0, _msaaColor, 0, DxgiFormat.B8G8R8A8_UNorm);
+        }
 
         _context.End(_timestampEnds[timingSlot]);
         _context.End(_disjointTimers[timingSlot]);
@@ -992,7 +1110,7 @@ public sealed class D3D11Backend : IGraphicsBackend
         var (eye, target) = _scene.CameraAt(_sceneTime);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(
-            MathF.PI / 3f, (float)_width / Math.Max(1, _height), 0.5f, _scene.FarPlane);
+            MathF.PI / 3f, (float)_renderWidth / Math.Max(1, _renderHeight), 0.5f, _scene.FarPlane);
 
         // Franja de métricas: rectángulo en NDC (xy = esquina mínima, zw = máxima) y su tamaño en
         // píxeles. En NDC la Y crece hacia ARRIBA, así que la esquina mínima es la de ABAJO.
@@ -1195,6 +1313,7 @@ public sealed class D3D11Backend : IGraphicsBackend
         // Liberar en orden inverso al de creación. Todo best-effort: una corrida abortada puede
         // dejar recursos a medio crear y no queremos que el Dispose tire otra excepción encima.
         SafeDispose(_skyVertexShader); SafeDispose(_skyPixelShader); SafeDispose(_overlayVertexShader);
+        SafeDispose(_blitVertexShader); SafeDispose(_blitPixelShader);
         SafeDispose(_geometryVertexShader); SafeDispose(_geometryPixelShader);
         SafeDispose(_inputLayout);
         foreach (var buffer in _vertexBuffers) SafeDispose(buffer);
@@ -1209,6 +1328,7 @@ public sealed class D3D11Backend : IGraphicsBackend
         foreach (var query in _disjointTimers) SafeDispose(query);
         foreach (var query in _timestampStarts) SafeDispose(query);
         foreach (var query in _timestampEnds) SafeDispose(query);
+        SafeDispose(_msaaColorView); SafeDispose(_resolveView); SafeDispose(_resolveTexture);
         SafeDispose(_depthView); SafeDispose(_depthTexture); SafeDispose(_msaaView); SafeDispose(_msaaColor);
         SafeDispose(_renderTarget); SafeDispose(BackBufferForDiagnostics);
         SafeDispose(_swapChain); SafeDispose(_context); SafeDispose(_device); SafeDispose(_factory);

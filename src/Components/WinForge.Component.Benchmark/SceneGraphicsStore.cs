@@ -27,7 +27,12 @@ internal sealed record SceneGraphicsConfig(
     bool Environment,
     int Width,
     int Height,
-    bool? AmbientOcclusion = null)
+    bool? AmbientOcclusion = null,
+    int? RenderScalePercent = null,
+    int? MsaaSamples = null,
+    int? AnisotropicFiltering = null,
+    int? ShadowFilterLevel = null,
+    int? TextureQualityLevel = null)
 {
     /// <summary>
     /// Oclusión ambiental efectiva. Es anulable porque las configuraciones guardadas antes de que
@@ -35,6 +40,14 @@ internal sealed record SceneGraphicsConfig(
     /// deserializar en vez de conservar el look de siempre (encendida).
     /// </summary>
     public bool AmbientOcclusionEnabled => AmbientOcclusion ?? true;
+
+    // Las cinco perillas nuevas son anulables por el mismo motivo: un settings.json viejo no las
+    // trae y tiene que conservar el look de siempre (100 %, 8x, AF desactivado, filtro medio, textura alta).
+    public int RenderScalePercentValue => SceneRenderScale.Normalize(RenderScalePercent ?? 100);
+    public int MsaaSamplesValue => SceneMsaaQuality.Normalize(MsaaSamples ?? 8);
+    public int AnisotropicFilteringValue => SceneAnisotropicQuality.Normalize(AnisotropicFiltering ?? 1);
+    public int ShadowFilterLevelValue => SceneShadowFilterQuality.Normalize(ShadowFilterLevel ?? 1);
+    public int TextureQualityLevelValue => SceneTextureQuality.Normalize(TextureQualityLevel ?? 2);
 
     /// <summary>
     /// Id del preset que se debe mostrar. Es el guardado cuando todavía existe; si no existe (una
@@ -49,7 +62,8 @@ internal sealed record SceneGraphicsConfig(
         if (SceneGraphicsPresets.Find(PresetId) != null) return PresetId;
         if (string.Equals(PresetId, SceneGraphicsPresets.CustomId, StringComparison.OrdinalIgnoreCase))
             return SceneGraphicsPresets.CustomId;
-        return SceneGraphicsPresets.Match(Shadows, ShadowMapSize, Environment, AmbientOcclusionEnabled, Width, Height)?.Id
+        return SceneGraphicsPresets.Match(Shadows, ShadowMapSize, Environment, AmbientOcclusionEnabled, Width, Height,
+                   RenderScalePercentValue, MsaaSamplesValue, AnisotropicFilteringValue, ShadowFilterLevelValue, TextureQualityLevelValue)?.Id
                ?? SceneGraphicsPresets.CustomId;
     }
 }

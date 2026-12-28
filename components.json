@@ -125,14 +125,325 @@
                                         ]
                        },
                        {
+                           "id":  "macros",
+                           "icon":  "",
+                           "category":  "Juego",
+                           "version":  "1.0.5",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.5.zip",
+                           "sha256":  "bf6fd422c18b085af671bf1cc109fea608cf6f08e86f4df09f5614fdfddc8e88",
+                           "sizeBytes":  60615,
+                           "name":  "Macros",
+                           "description":  "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
+                           "i18n":  {
+                                        "en-US":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro saved",
+                                                                      "{0} macros guardadas":  "{0} macros saved"
+                                                                  }
+                                                  },
+                                        "pt-BR":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro salva",
+                                                                      "{0} macros guardadas":  "{0} macros salvas"
+                                                                  }
+                                                  },
+                                        "de-DE":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 Makro gespeichert",
+                                                                      "{0} macros guardadas":  "{0} Makros gespeichert"
+                                                                  }
+                                                  },
+                                        "fr-FR":  {
+                                                      "strings":  {
+                                                                      "1 macro guardada":  "1 macro enregistrée",
+                                                                      "{0} macros guardadas":  "{0} macros enregistrées"
+                                                                  }
+                                                  }
+                                    },
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.5",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.5.zip",
+                                                "sha256":  "bf6fd422c18b085af671bf1cc109fea608cf6f08e86f4df09f5614fdfddc8e88",
+                                                "sizeBytes":  60615,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.4",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.4.zip",
+                                                "sha256":  "b19abcfe229fa8e389ed1d1464748a25dee8dc2656cc7c49f5e1032f8e8129cb",
+                                                "sizeBytes":  60047,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.3",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.3.zip",
+                                                "sha256":  "723c98973fec10a7d2f12e7e1e7f31c6a0db213b713239c4476c8a2b9cf0c134",
+                                                "sizeBytes":  60033,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.2.zip",
+                                                "sha256":  "d9a74902dbda9faba9e0f01eb665228e5e8cce97789fd55a182714570df685c1",
+                                                "sizeBytes":  60124,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.1.zip",
+                                                "sha256":  "8edd9082db67e4a1974e2c7bcb93d88bf121b36ed2fa9fc77a22c0065c5ed2e4",
+                                                "sizeBytes":  59826,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "procesosvivos",
+                           "icon":  "",
+                           "category":  "Monitoreo",
+                           "version":  "1.0.4",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.4.zip",
+                           "sha256":  "c8268013476ccecc940a89de37b86ed1180536cd7eb0801afe39a0c23db0afbc",
+                           "sizeBytes":  94436,
+                           "name":  "Gestión de procesos",
+                           "description":  "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.4",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.4.zip",
+                                                "sha256":  "c8268013476ccecc940a89de37b86ed1180536cd7eb0801afe39a0c23db0afbc",
+                                                "sizeBytes":  94436,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.3",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.3.zip",
+                                                "sha256":  "260a1433875ba9c32ede76d30aad8403b4bfe13259178c92f36e6cb43d82c130",
+                                                "sizeBytes":  94249,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.2.zip",
+                                                "sha256":  "1e131252e6b34486b09bb65d6e3b15973c736820899b8ccd8c217243de3d176c",
+                                                "sizeBytes":  93770,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.1.zip",
+                                                "sha256":  "9680d3e2353e523d8d9c73eeb3f929599c1d9771d6f037b4b71f6360623ce1d1",
+                                                "sizeBytes":  92169,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.0.zip",
+                                                "sha256":  "3e315a405571b80a8e6e66724b2668ac9eae4fde07d975901bfe4a6da3f3fd6e",
+                                                "sizeBytes":  91101,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ],
+                           "i18n":  {
+                                        "en-US":  {
+                                                      "name":  "Process management",
+                                                      "description":  "System process manager: also shows metrics such as resources, priorities and states.",
+                                                      "strings":  {
+                                                                      "abrir":  "open",
+                                                                      "cerrar":  "close",
+                                                                      "Envía la orden de cerrar la ventana principal; si no tiene, termina el proceso.":  "Sends the command to close the main window; If it does not have it, the process ends."
+                                                                  }
+                                                  }
+                                    }
+                       },
+                       {
+                           "id":  "sensores",
+                           "icon":  "",
+                           "category":  "Monitoreo",
+                           "version":  "1.0.1",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.1.zip",
+                           "sha256":  "f211a8fba453cf46378b4aaded24f5b37776eb5f9051c505c9f28bcb38f21839",
+                           "sizeBytes":  56197,
+                           "name":  "Monitor de sensores",
+                           "description":  "Sensores del equipo en vivo: temperaturas, voltajes y frecuencias.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.1.zip",
+                                                "sha256":  "f211a8fba453cf46378b4aaded24f5b37776eb5f9051c505c9f28bcb38f21839",
+                                                "sizeBytes":  56197,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.0.zip",
+                                                "sha256":  "1b92ac7b1351f84f7de6f124a9bc422ed793b26ce22410f5970a6123bb6726ba",
+                                                "sizeBytes":  56151,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "teclado",
+                           "icon":  "",
+                           "category":  "Latencia",
+                           "version":  "1.0.1",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/teclado-1.0.1.zip",
+                           "sha256":  "d1fc4b87d53b9420a330a838bd88c258124a0f14ef0f853d57fa9210bbf91d30",
+                           "sizeBytes":  49226,
+                           "name":  "Filtro de teclas",
+                           "description":  "Repetición del teclado en milisegundos y filtro de pulsaciones (FilterKeys).",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/teclado-1.0.1.zip",
+                                                "sha256":  "d1fc4b87d53b9420a330a838bd88c258124a0f14ef0f853d57fa9210bbf91d30",
+                                                "sizeBytes":  49226,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/teclado-1.0.0.zip",
+                                                "sha256":  "9d4b88b03ad41dda9c5e3c40a8bc035352dd3acb20b2acc8c8f4f92916e2ea02",
+                                                "sizeBytes":  49001,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "temporizador",
+                           "icon":  "",
+                           "category":  "Latencia",
+                           "version":  "1.0.1",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.1.zip",
+                           "sha256":  "0ea87e4b6ae8bb8092eb03111611e83b45d7ce2bb39deeaa0dffb8517b5065e2",
+                           "sizeBytes":  52915,
+                           "name":  "Resolución del Temporizador",
+                           "description":  "Ajuste de latencia: habilita la regla de Windows GlobalTimerResolutionRequest para reducir la latencia de entrada (input lag).",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.1.zip",
+                                                "sha256":  "0ea87e4b6ae8bb8092eb03111611e83b45d7ce2bb39deeaa0dffb8517b5065e2",
+                                                "sizeBytes":  52915,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.0.zip",
+                                                "sha256":  "13c55bd6d083cea81d3c26ba37201c3f23e365f6cafa536c08fa0940d888a12b",
+                                                "sizeBytes":  52829,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "ventiladores",
+                           "icon":  "",
+                           "category":  "Monitoreo",
+                           "version":  "1.0.2",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.2.zip",
+                           "sha256":  "a90c9d5971798ab183ce754b2488cc1052fe86b05372d91970d4e32ecf3bb660",
+                           "sizeBytes":  78142,
+                           "name":  "Ventiladores",
+                           "description":  "Curvas PWM por sensor (CPU/GPU/placa) vía driver PawnIO, con autostart al iniciar sesión.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.2.zip",
+                                                "sha256":  "a90c9d5971798ab183ce754b2488cc1052fe86b05372d91970d4e32ecf3bb660",
+                                                "sizeBytes":  78142,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.1.zip",
+                                                "sha256":  "5824189f88493376eea9497963352fcf8dab02ee6c5ac743559f30b01877630f",
+                                                "sizeBytes":  78399,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
+                                                "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
+                                                "sizeBytes":  78669,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
+                           "id":  "memoria",
+                           "icon":  "",
+                           "category":  "Rendimiento",
+                           "version":  "1.0.2",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
+                           "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
+                           "sizeBytes":  55149,
+                           "name":  "Memoria",
+                           "description":  "Limpieza inteligente y automática de la caché en la memoria RAM.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.2",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
+                                                "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
+                                                "sizeBytes":  55149,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.1",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.1.zip",
+                                                "sha256":  "e6da0b2aec7cd096ff3a2af071565f2764c50db2aca6710525b5691114b1f9c9",
+                                                "sizeBytes":  55035,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            },
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
+                                                "sha256":  "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
+                                                "sizeBytes":  54955,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            }
+                                        ]
+                       },
+                       {
                            "id":  "benchmark",
                            "icon":  "\\uE9D9",
                            "category":  "Rendimiento",
-                           "version":  "0.1.40",
+                           "version":  "0.1.41",
                            "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.40.zip",
-                           "sha256":  "6c2e62ef9cbbd241c4fff54d55e19b85447c91292c8a6edfe8b1cda431e69b13",
-                           "sizeBytes":  1798703,
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.41.zip",
+                           "sha256":  "9a60bc25d90d444f827822c098ffe1e8f66d373aa48089450c1d992f5aecabe8",
+                           "sizeBytes":  1816161,
                            "name":  "Benchmark de escenas 3D",
                            "description":  "Escenas 3D propias para medir la placa y el equipo, con las métricas en vivo y un informe comparable (sin puntaje).",
                            "i18n":  {
@@ -347,7 +658,60 @@
                                                                       "El monitor {0} no existe: la corrida salió en el monitor del cursor.":  "Monitor {0} does not exist: the run started on the monitor with the cursor.",
                                                                       "No se pudo leer el estado de core parking del sistema: el informe no puede decir si había núcleos estacionados.":  "Could not read the system core parking state: the report cannot tell whether cores were parked.",
                                                                       "Se detectó core parking durante la corrida: hasta {0} de {1} procesadores lógicos estacionados. Windows apagó núcleos que la escena podría usar.":  "Core parking was detected during the run: up to {0} of {1} logical processors were parked. Windows turned off cores the scene could use.",
-                                                                      "Benchmark de escenas 3D":  "3D scene benchmark"
+                                                                      "Benchmark de escenas 3D":  "3D scene benchmark",
+                                                                      "{0} · {1} · {2} · escala {3} % · MSAA {4} · AF {5} · filtro de sombras {6} · texturas {7}{8}":  "{0} · {1} · {2} · scale {3} % · MSAA {4} · AF {5} · shadow filter {6} · textures {7}{8}",
+                                                                      "desactivado":  "disabled",
+                                                                      "el filtrado anisotrópico":  "anisotropic filtering",
+                                                                      "el filtro de sombras":  "the shadow filter",
+                                                                      "el MSAA":  "the MSAA",
+                                                                      "la calidad de texturas":  "the quality of textures",
+                                                                      "la escala de renderizado":  "rendering scale",
+                                                                      "La escena se dibuja a 50 % de la resolución de la ventana y se escala a pantalla completa: es la opción más liviana para la placa y la que más ablanda la imagen.":  "The scene is drawn at 50% of the window resolution and scaled to full screen - this is the lightest option for the board and the one that softens the image the most.",
+                                                                      "La escena se dibuja a 67 % de la resolución de la ventana y se escala a pantalla completa: bastante más liviana que la nativa, con algo más de detalle que 50 %.":  "The scene is drawn at 67% of the window resolution and scaled to full screen: considerably lighter than native, with slightly more detail than 50%.",
+                                                                      "La escena se dibuja a 75 % de la resolución de la ventana y se escala a pantalla completa: equilibrio entre costo y nitidez.":  "The scene is drawn at 75% of the window resolution and scaled to full screen - a trade-off between cost and sharpness.",
+                                                                      "La escena se dibuja a la resolución nativa de la ventana, sin escalado. Es el ajuste de siempre.":  "The scene is drawn at the window\u0027s native resolution, without scaling. It\u0027s the usual setting.",
+                                                                      "Sin antialiasing geométrico: los bordes de la geometría quedan con escalones. Es lo más liviano y lo que menos memoria de video usa.":  "No geometric antialiasing: the edges of the geometry are left with steps. It is the lightest and uses the least video memory.",
+                                                                      "Dos muestras por píxel: suaviza los bordes con un costo bajo de memoria y ancho de banda.":  "Two samples per pixel: Smoothes edges with low memory and bandwidth cost.",
+                                                                      "Cuatro muestras por píxel: el equilibrio clásico entre suavizado de bordes y costo.":  "Four samples per pixel: the classic trade-off between edge smoothing and cost.",
+                                                                      "Ocho muestras por píxel: el borde más suave y el ajuste de siempre. Si la placa no lo soporta, la corrida usa el máximo disponible y lo avisa en el informe.":  "Eight samples per pixel: the smoothest edge and fit as ever. If the board does not support it, the run uses the maximum available and notifies it in the report.",
+                                                                      "Sin filtrado anisotrópico: es el ajuste de siempre. Las texturas vistas en ángulo rasante se ven más borrosas a lo lejos.":  "No anisotropic filtering: this is the usual setting. Textures seen at a low angle look more blurry from a distance.",
+                                                                      "Hasta 4 muestras por píxel a lo largo de la dirección de la textura: mejora la nitidez en ángulos rasantes con poco costo.":  "Up to 4 samples per pixel along the texture direction: Improves sharpness at grazing angles at little cost.",
+                                                                      "Hasta 8 muestras por píxel: texturas más nítidas en el piso y las calles vistas en ángulo, con un costo moderado.":  "Up to 8 samples per pixel: Sharper textures on the ground and streets viewed at an angle, at a moderate cost.",
+                                                                      "Hasta 16 muestras por píxel: la máxima nitidez de texturas en ángulo rasante. Es la opción más costosa; si la placa no la soporta se usa el máximo disponible y se avisa en el informe.":  "Up to 16 samples per pixel: maximum sharpness of grazing angle textures. It is the most expensive option; If the board does not support it, the maximum available is used and it is reported in the report.",
+                                                                      "Básico":  "Basic",
+                                                                      "Una sola muestra por píxel: el borde de la sombra es el más duro y la opción más barata.":  "Single sample per pixel: Shadow edge is the hardest and cheapest option.",
+                                                                      "PCF de 3×3 (9 muestras): el borde suave de siempre.":  "PCF of 3×3 (9 samples): the usual smooth edge.",
+                                                                      "PCF de 5×5 (25 muestras): un borde más amplio y suave, con más costo por píxel.":  "PCF from 5×5 (25 samples): A wider, softer edge, with more cost per pixel.",
+                                                                      "Atlas de detalle de 64² y un nivel de mip extra en los materiales: la opción más liviana y la de aspecto más blando.":  "Detail atlas of 64² and an extra level of mip in the materials: the lightest and softest looking option.",
+                                                                      "Media":  "Medium",
+                                                                      "Atlas de detalle de 128² y un nivel de mip de más en los materiales: equilibrio entre nitidez y costo.":  "Detail atlas of 128² and one more mip level in materials: balance between sharpness and cost.",
+                                                                      "Atlas de detalle de 256² y todos los mips de los materiales: la calidad de siempre.":  "Detailed atlas of 256² and all the mips of the materials: the same quality as always.",
+                                                                      "Deja cada ajuste por separado: abajo se eligen la escala de renderizado, el MSAA, el filtrado anisotrópico, el filtro de sombras, la calidad de texturas, las sombras, la iluminación global, la oclusión ambiental y la resolución una por una.":  "Leave each setting separately: below you choose the render scale, MSAA, anisotropic filtering, shadow filter, texture quality, shadows, global illumination, ambient occlusion and resolution one by one.",
+                                                                      "Lo más liviano: escala 75 %, MSAA desactivado, sin filtrado anisotrópico, filtro de sombras básico, texturas bajas, sombras y oclusión ambiental desactivadas, sin iluminación global y con la ventana en 1280 × 720.":  "Lightest: 75% scaling, MSAA off, no anisotropic filtering, basic shadow filter, low textures, shadows and ambient occlusion off, no global illumination and window at 1280 × 720.",
+                                                                      "Escala 100 %, MSAA 4x, filtrado anisotrópico 4x, filtro de sombras medio, texturas medias, sombras medias, iluminación global y oclusión ambiental, con la ventana en 1600 × 900.":  "100% scale, MSAA 4x, 4x anisotropic filtering, medium shadow filter, medium textures, medium shadows, global illumination and ambient occlusion, with the window at 1600 × 900.",
+                                                                      "Escala 100 %, MSAA 8x, sin filtrado anisotrópico, filtro de sombras medio, texturas altas, sombras altas, iluminación global y oclusión ambiental, con la ventana en automático. Es la calidad de siempre y la recomendada.":  "Scale 100%, MSAA 8x, no anisotropic filtering, medium shadow filter, high textures, high shadows, global illumination and ambient occlusion, with window set to automatic. It is the usual quality and the recommended one.",
+                                                                      "Escala 100 %, MSAA 8x, filtrado anisotrópico 16x, filtro de sombras alto, texturas altas, sombras ultra, iluminación global y oclusión ambiental, con la ventana al tamaño del monitor. Lo más pesado de la lista.":  "Scale 100%, MSAA 8x, 16x anisotropic filtering, high shadow filter, high textures, ultra shadows, global illumination and ambient occlusion, with the window at the size of the monitor. The heaviest on the list.",
+                                                                      "Escenas 3D propias para medir la placa y el equipo, con las métricas en vivo y un informe comparable (sin puntaje).":  "Own 3D scenes to measure the plate and PC, with live metrics and a comparable report (without scoring).",
+                                                                      "Escala de renderizado":  "Rendering scale",
+                                                                      "Se dibuja la escena a un porcentaje de la resolución de la ventana y después se escala a pantalla completa. Menos escala reduce el trabajo por píxel y ablanda la imagen; 100 % es la resolución nativa de siempre.":  "The scene is drawn at a percentage of the window\u0027s resolution and then scaled to full screen. Less scaling reduces work per pixel and softens the image; 100% is the usual native resolution.",
+                                                                      "Muestras por píxel del antialiasing geométrico. Más muestras suavizan los bordes de la geometría y cuestan más memoria y ancho de banda; Desactivado es lo más liviano y 8x el ajuste de siempre.":  "Per-pixel samples of geometric antialiasing. More samples soften the edges of the geometry and cost more memory and bandwidth; Off is lightest and 8x the usual setting.",
+                                                                      "Filtrado anisotrópico":  "Anisotropic filtering",
+                                                                      "Mejora la nitidez de las texturas vistas en ángulo rasante, como el piso y las calles. Cada nivel cuesta más muestreo de textura; Desactivado es el ajuste de siempre.":  "Improves the sharpness of textures viewed at a low angle, such as the ground and streets. Each level costs more texture sampling; Off is the usual setting.",
+                                                                      "Filtro de sombras":  "Shadow filter",
+                                                                      "Cantidad de muestras del filtro PCF que ablanda el borde de la sombra proyectada: Básico usa 1 muestra, Medio 3×3 y Alto 5×5. Más muestras dan un borde más suave y cuestan más por píxel.":  "Number of samples of the ZPCF filter that softens the edge of the cast shadow: Basic uses 1 sample, Medium 3×3 and High 5×5. More samples give a softer edge and cost more per pixel.",
+                                                                      "Calidad de texturas":  "Texture quality",
+                                                                      "Define el detalle del atlas de materiales y las texturas de la escena: Baja reduce el detalle y sesga los mips, Media es el punto intermedio y Alta es la calidad de siempre.":  "Defines the detail of the material atlas and the textures of the scene: Low reduces the detail and skews the mips, Medium is the middle point and High is the usual quality.",
+                                                                      "Oscurece la luz ambiente y los reflejos en los rincones y donde cada objeto se apoya contra el piso (autos, cajas, faroles, escaleras, carteles). Es la oclusión analítica con los ocultadores de la escena. Desactivada, la escena no se oscurece en los contactos y se ahorra ese costo por píxel.":  "Darkens ambient light and reflections in corners and where each object rests against the floor (cars, boxes, lanterns, stairs, posters). It is analytical occlusion with scene hiders. Off, the scene is not darkened on contacts and you save that cost per pixel.",
+                                                                      "sin conexión a internet.":  "without internet connection.",
+                                                                      "Frame mediana (ms)":  "Frame median (ms)",
+                                                                      "Frame p99 (ms)":  "Frame p99 (ms)",
+                                                                      "Frame peor (ms)":  "Worst frame (ms)",
+                                                                      "GPU por frame (ms)":  "GPU per frame (ms)",
+                                                                      "CPU por frame (ms)":  "CPU per frame (ms)",
+                                                                      "GPU temp media (°C)":  "GPU temp average (°C)",
+                                                                      "CPU temp media (°C)":  "CPU temp average (°C)",
+                                                                      "Escenario":  "Scenario",
+                                                                      "Resultados":  "Results"
                                                                   }
                                                   },
                                         "pt-BR":  {
@@ -1476,6 +1840,14 @@
                            "isNew":  true,
                            "versions":  [
                                             {
+                                                "version":  "0.1.41",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.41.zip",
+                                                "sha256":  "9a60bc25d90d444f827822c098ffe1e8f66d373aa48089450c1d992f5aecabe8",
+                                                "sizeBytes":  1816161,
+                                                "minAppVersion":  "",
+                                                "stable":  false
+                                            },
+                                            {
                                                 "version":  "0.1.40",
                                                 "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.40.zip",
                                                 "sha256":  "6c2e62ef9cbbd241c4fff54d55e19b85447c91292c8a6edfe8b1cda431e69b13",
@@ -1504,325 +1876,6 @@
                                                 "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.37.zip",
                                                 "sha256":  "abe4bf605b24830cca1f868b552dc8eb29b755e71614a2777da6854d8975a53f",
                                                 "sizeBytes":  1790816,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "0.1.36",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/benchmark-0.1.36.zip",
-                                                "sha256":  "e07bbdbc46626791331a3289af986a6f2fec8be920c3f3e248f926bea5bb3ae5",
-                                                "sizeBytes":  1790493,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
-                           "id":  "macros",
-                           "icon":  "",
-                           "category":  "Juego",
-                           "version":  "1.0.5",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.5.zip",
-                           "sha256":  "bf6fd422c18b085af671bf1cc109fea608cf6f08e86f4df09f5614fdfddc8e88",
-                           "sizeBytes":  60615,
-                           "name":  "Macros",
-                           "description":  "Grabá secuencias de teclas y clics y reproducilas con un atajo global.",
-                           "i18n":  {
-                                        "en-US":  {
-                                                      "strings":  {
-                                                                      "1 macro guardada":  "1 macro saved",
-                                                                      "{0} macros guardadas":  "{0} macros saved"
-                                                                  }
-                                                  },
-                                        "pt-BR":  {
-                                                      "strings":  {
-                                                                      "1 macro guardada":  "1 macro salva",
-                                                                      "{0} macros guardadas":  "{0} macros salvas"
-                                                                  }
-                                                  },
-                                        "de-DE":  {
-                                                      "strings":  {
-                                                                      "1 macro guardada":  "1 Makro gespeichert",
-                                                                      "{0} macros guardadas":  "{0} Makros gespeichert"
-                                                                  }
-                                                  },
-                                        "fr-FR":  {
-                                                      "strings":  {
-                                                                      "1 macro guardada":  "1 macro enregistrée",
-                                                                      "{0} macros guardadas":  "{0} macros enregistrées"
-                                                                  }
-                                                  }
-                                    },
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.5",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.5.zip",
-                                                "sha256":  "bf6fd422c18b085af671bf1cc109fea608cf6f08e86f4df09f5614fdfddc8e88",
-                                                "sizeBytes":  60615,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.4",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.4.zip",
-                                                "sha256":  "b19abcfe229fa8e389ed1d1464748a25dee8dc2656cc7c49f5e1032f8e8129cb",
-                                                "sizeBytes":  60047,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.3",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.3.zip",
-                                                "sha256":  "723c98973fec10a7d2f12e7e1e7f31c6a0db213b713239c4476c8a2b9cf0c134",
-                                                "sizeBytes":  60033,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.2",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.2.zip",
-                                                "sha256":  "d9a74902dbda9faba9e0f01eb665228e5e8cce97789fd55a182714570df685c1",
-                                                "sizeBytes":  60124,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/macros-1.0.1.zip",
-                                                "sha256":  "8edd9082db67e4a1974e2c7bcb93d88bf121b36ed2fa9fc77a22c0065c5ed2e4",
-                                                "sizeBytes":  59826,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
-                           "id":  "procesosvivos",
-                           "icon":  "",
-                           "category":  "Monitoreo",
-                           "version":  "1.0.4",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.4.zip",
-                           "sha256":  "c8268013476ccecc940a89de37b86ed1180536cd7eb0801afe39a0c23db0afbc",
-                           "sizeBytes":  94436,
-                           "name":  "Gestión de procesos",
-                           "description":  "Gestor de procesos del sistema: también muestra métricas como recursos, prioridades y estados.",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.4",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.4.zip",
-                                                "sha256":  "c8268013476ccecc940a89de37b86ed1180536cd7eb0801afe39a0c23db0afbc",
-                                                "sizeBytes":  94436,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.3",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.3.zip",
-                                                "sha256":  "260a1433875ba9c32ede76d30aad8403b4bfe13259178c92f36e6cb43d82c130",
-                                                "sizeBytes":  94249,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.2",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.2.zip",
-                                                "sha256":  "1e131252e6b34486b09bb65d6e3b15973c736820899b8ccd8c217243de3d176c",
-                                                "sizeBytes":  93770,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.1.zip",
-                                                "sha256":  "9680d3e2353e523d8d9c73eeb3f929599c1d9771d6f037b4b71f6360623ce1d1",
-                                                "sizeBytes":  92169,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/procesosvivos-1.0.0.zip",
-                                                "sha256":  "3e315a405571b80a8e6e66724b2668ac9eae4fde07d975901bfe4a6da3f3fd6e",
-                                                "sizeBytes":  91101,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ],
-                           "i18n":  {
-                                        "en-US":  {
-                                                      "name":  "Process management",
-                                                      "description":  "System process manager: also shows metrics such as resources, priorities and states.",
-                                                      "strings":  {
-                                                                      "abrir":  "open",
-                                                                      "cerrar":  "close",
-                                                                      "Envía la orden de cerrar la ventana principal; si no tiene, termina el proceso.":  "Sends the command to close the main window; If it does not have it, the process ends."
-                                                                  }
-                                                  }
-                                    }
-                       },
-                       {
-                           "id":  "sensores",
-                           "icon":  "",
-                           "category":  "Monitoreo",
-                           "version":  "1.0.1",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.1.zip",
-                           "sha256":  "f211a8fba453cf46378b4aaded24f5b37776eb5f9051c505c9f28bcb38f21839",
-                           "sizeBytes":  56197,
-                           "name":  "Monitor de sensores",
-                           "description":  "Sensores del equipo en vivo: temperaturas, voltajes y frecuencias.",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.1.zip",
-                                                "sha256":  "f211a8fba453cf46378b4aaded24f5b37776eb5f9051c505c9f28bcb38f21839",
-                                                "sizeBytes":  56197,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/sensores-1.0.0.zip",
-                                                "sha256":  "1b92ac7b1351f84f7de6f124a9bc422ed793b26ce22410f5970a6123bb6726ba",
-                                                "sizeBytes":  56151,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
-                           "id":  "teclado",
-                           "icon":  "",
-                           "category":  "Latencia",
-                           "version":  "1.0.1",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/teclado-1.0.1.zip",
-                           "sha256":  "d1fc4b87d53b9420a330a838bd88c258124a0f14ef0f853d57fa9210bbf91d30",
-                           "sizeBytes":  49226,
-                           "name":  "Filtro de teclas",
-                           "description":  "Repetición del teclado en milisegundos y filtro de pulsaciones (FilterKeys).",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/teclado-1.0.1.zip",
-                                                "sha256":  "d1fc4b87d53b9420a330a838bd88c258124a0f14ef0f853d57fa9210bbf91d30",
-                                                "sizeBytes":  49226,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/teclado-1.0.0.zip",
-                                                "sha256":  "9d4b88b03ad41dda9c5e3c40a8bc035352dd3acb20b2acc8c8f4f92916e2ea02",
-                                                "sizeBytes":  49001,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
-                           "id":  "temporizador",
-                           "icon":  "",
-                           "category":  "Latencia",
-                           "version":  "1.0.1",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.1.zip",
-                           "sha256":  "0ea87e4b6ae8bb8092eb03111611e83b45d7ce2bb39deeaa0dffb8517b5065e2",
-                           "sizeBytes":  52915,
-                           "name":  "Resolución del Temporizador",
-                           "description":  "Ajuste de latencia: habilita la regla de Windows GlobalTimerResolutionRequest para reducir la latencia de entrada (input lag).",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.1.zip",
-                                                "sha256":  "0ea87e4b6ae8bb8092eb03111611e83b45d7ce2bb39deeaa0dffb8517b5065e2",
-                                                "sizeBytes":  52915,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/temporizador-1.0.0.zip",
-                                                "sha256":  "13c55bd6d083cea81d3c26ba37201c3f23e365f6cafa536c08fa0940d888a12b",
-                                                "sizeBytes":  52829,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
-                           "id":  "ventiladores",
-                           "icon":  "",
-                           "category":  "Monitoreo",
-                           "version":  "1.0.2",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.2.zip",
-                           "sha256":  "a90c9d5971798ab183ce754b2488cc1052fe86b05372d91970d4e32ecf3bb660",
-                           "sizeBytes":  78142,
-                           "name":  "Ventiladores",
-                           "description":  "Curvas PWM por sensor (CPU/GPU/placa) vía driver PawnIO, con autostart al iniciar sesión.",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.2",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.2.zip",
-                                                "sha256":  "a90c9d5971798ab183ce754b2488cc1052fe86b05372d91970d4e32ecf3bb660",
-                                                "sizeBytes":  78142,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.1.zip",
-                                                "sha256":  "5824189f88493376eea9497963352fcf8dab02ee6c5ac743559f30b01877630f",
-                                                "sizeBytes":  78399,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/ventiladores-1.0.0.zip",
-                                                "sha256":  "f8bca267746c969eb75975cb67ccccd204656786145f0c5c8841faf606f04143",
-                                                "sizeBytes":  78669,
-                                                "minAppVersion":  "",
-                                                "stable":  false
-                                            }
-                                        ]
-                       },
-                       {
-                           "id":  "memoria",
-                           "icon":  "",
-                           "category":  "Rendimiento",
-                           "version":  "1.0.2",
-                           "minAppVersion":  "",
-                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
-                           "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
-                           "sizeBytes":  55149,
-                           "name":  "Memoria",
-                           "description":  "Limpieza inteligente y automática de la caché en la memoria RAM.",
-                           "versions":  [
-                                            {
-                                                "version":  "1.0.2",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.2.zip",
-                                                "sha256":  "98ea7937d8c3e72924f7730a551c2e9110381f161608e946eba4f5b414dfd804",
-                                                "sizeBytes":  55149,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.1",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.1.zip",
-                                                "sha256":  "e6da0b2aec7cd096ff3a2af071565f2764c50db2aca6710525b5691114b1f9c9",
-                                                "sizeBytes":  55035,
-                                                "minAppVersion":  "",
-                                                "stable":  true
-                                            },
-                                            {
-                                                "version":  "1.0.0",
-                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/memoria-1.0.0.zip",
-                                                "sha256":  "beba9abc447e86ae6fcc98bd0245d90e92d1268b6ae87dce43879eb1c3a1ca0d",
-                                                "sizeBytes":  54955,
                                                 "minAppVersion":  "",
                                                 "stable":  false
                                             }

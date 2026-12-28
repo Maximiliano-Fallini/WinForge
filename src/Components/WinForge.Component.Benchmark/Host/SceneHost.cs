@@ -201,6 +201,11 @@ internal static class SceneHost
             ShadowMapSize = request.Graphics.ShadowMapSize,
             Environment = request.Graphics.Environment,
             AmbientOcclusion = request.Graphics.AmbientOcclusion,
+            RenderScalePercent = request.Graphics.RenderScalePercent,
+            MsaaSamples = request.Graphics.MsaaSamples,
+            AnisotropicFiltering = request.Graphics.AnisotropicFiltering,
+            ShadowFilterLevel = request.Graphics.ShadowFilterLevel,
+            TextureQualityLevel = request.Graphics.TextureQualityLevel,
             GraphicsPreset = request.GraphicsPreset,
             DurationSeconds = request.DurationSeconds,
             WarmupSeconds = request.WarmupSeconds
@@ -351,6 +356,22 @@ internal static class SceneHost
             report.AdapterDetail = backend.AdapterDetail;
             report.Width = sceneWindow.ClientWidth;
             report.Height = sceneWindow.ClientHeight;
+            // Los valores EFECTIVOS mandan en el informe: si la placa no soportó el MSAA o la
+            // anisotropía pedidos, la corrida salió con otro conteo y el informe no puede mentir.
+            report.MsaaSamples = backend.EffectiveMsaaSamples;
+            report.AnisotropicFiltering = backend.EffectiveAnisotropicFiltering;
+            if (backend.EffectiveMsaaSamples != request.Graphics.MsaaSamples)
+            {
+                report.Warnings.Add(BenchmarkNote.Of(
+                    "La placa no soportó {0}x MSAA: la corrida salió con {1}x.",
+                    request.Graphics.MsaaSamples.ToString(), backend.EffectiveMsaaSamples.ToString()));
+            }
+            if (backend.EffectiveAnisotropicFiltering != request.Graphics.AnisotropicFiltering)
+            {
+                report.Warnings.Add(BenchmarkNote.Of(
+                    "La placa no soportó el filtrado anisotrópico {0}x pedido: la corrida salió con {1}.",
+                    request.Graphics.AnisotropicFiltering.ToString(), backend.EffectiveAnisotropicFiltering.ToString()));
+            }
 
             // Durante la preparación la ventana sigue oculta y la app permite cancelar.
             token.ThrowIfCancellationRequested();

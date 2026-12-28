@@ -1090,20 +1090,43 @@ internal static class SceneShaders
             // 'texelStep' y no 'step': 'step' es una función intrínseca del lenguaje y taparla con una
             // variable es pedirle problemas al compilador (y al que lea el shader después).
             float texelStep = ShadowParams.z * ShadowParams.w;
+            // Radio del PCF: 0 = una muestra, 1 = 3×3 (look de siempre), 2 = 5×5. Viaja en
+            // EnvParams.y (ver SceneEnvironmentConstants). El paso se reparte sobre el radio para
+            // que el ancho total del filtro no cambie al subir la calidad.
+            int radius = (int)(EnvParams.y + 0.5);
             float total = 0.0;
-            [unroll]
-            for (int y = -1; y <= 1; y++)
+            if (radius <= 0)
+            {
+                total = ShadowMap.SampleCmpLevelZero(ShadowSampler, lightUv.xy, lightUv.z);
+                return lerp(1.0, total, ShadowParams.x);
+            }
+            if (radius == 1)
             {
                 [unroll]
-                for (int x = -1; x <= 1; x++)
+                for (int y = -1; y <= 1; y++)
+                {
+                    [unroll]
+                    for (int x = -1; x <= 1; x++)
+                    {
+                        total += ShadowMap.SampleCmpLevelZero(
+                            ShadowSampler, lightUv.xy + float2(x, y) * texelStep, lightUv.z);
+                    }
+                }
+                // La fuerza mezcla contra 1 (sin sombra), así una escena puede pedir sombras suaves.
+                return lerp(1.0, total * (1.0 / 9.0), ShadowParams.x);
+            }
+            float step5 = texelStep * 0.5;
+            [unroll]
+            for (int y = -2; y <= 2; y++)
+            {
+                [unroll]
+                for (int x = -2; x <= 2; x++)
                 {
                     total += ShadowMap.SampleCmpLevelZero(
-                        ShadowSampler, lightUv.xy + float2(x, y) * texelStep, lightUv.z);
+                        ShadowSampler, lightUv.xy + float2(x, y) * step5, lightUv.z);
                 }
             }
-
-            // La fuerza mezcla contra 1 (sin sombra), así una escena puede pedir sombras suaves.
-            return lerp(1.0, total * (1.0 / 9.0), ShadowParams.x);
+            return lerp(1.0, total * (1.0 / 25.0), ShadowParams.x);
         }
 
         /// <summary>
@@ -1498,6 +1521,36 @@ internal static class SceneShaders
             output.Uv = float2(corner.x, 1.0 - corner.y);
             output.IsOverlay = 1.0;
             return output;
+        }
+        """;
+
+    /// <summary>
+    /// Blit de escalado (escala de renderizado): triángulo de pantalla completa que muestrea la
+    /// escena ya resuelta con el sampler de detalle (t0/s0) y la estira al tamaño de la ventana.
+    /// </summary>
+    internal const string BlitVertexShader =
+        """
+        struct BlitOutput
+        {
+            float4 Position : SV_POSITION;
+            float2 Uv       : TEXCOORD0;
+        };
+
+        BlitOutput VSBlit(uint vertexId : SV_VertexID)
+        {
+            float2 uv = float2((vertexId << 1) & 2, vertexId & 2);
+            BlitOutput output;
+            output.Position = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
+            output.Uv = uv;
+            return output;
+        }
+        """;
+
+    internal const string BlitPixelShader =
+        """
+        float4 PSBlit(BlitOutput input) : SV_Target
+        {
+            return float4(DetailTexture.Sample(DetailSampler, input.Uv).rgb, 1.0);
         }
         """;
 

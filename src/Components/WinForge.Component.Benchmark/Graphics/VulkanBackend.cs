@@ -96,11 +96,21 @@ public sealed class VulkanBackend : IGraphicsBackend
 
     // ---- Swapchain ----
     private nint _swapchain;
+    private nint[] _swapchainImages = Array.Empty<nint>();
     private nint[] _swapchainViews = Array.Empty<nint>();
     private nint[] _framebuffers = Array.Empty<nint>();
     private nint[] _presentSemaphores = Array.Empty<nint>();
     private int _swapchainFormat;
     private uint _lastImageIndex;
+
+    // Escala de renderizado y MSAA variable (ver SceneGraphicsOptions):
+    private int _effectiveMsaa = SceneGraphicsOptions.DefaultMsaaSamples;
+    private int _renderWidth;
+    private int _renderHeight;
+    private bool _needsBlit;
+    private float _maxSamplerAnisotropy = 1f;
+    private float _maxSamplerLodBias;
+    private bool _anisotropySupported;
 
     // ---- Targets por imagen del swapchain ----
     // Profundidad y color MULTISAMPLE: uno de cada uno por buffer del swapchain. Compartir un solo
@@ -112,6 +122,11 @@ public sealed class VulkanBackend : IGraphicsBackend
     private nint[] _msaaImages = Array.Empty<nint>();
     private nint[] _msaaViews = Array.Empty<nint>();
     private nint[] _msaaMemories = Array.Empty<nint>();
+    private nint[] _resolvedImages = Array.Empty<nint>();
+    private nint[] _resolvedViews = Array.Empty<nint>();
+    private nint[] _resolvedMemories = Array.Empty<nint>();
+    private nint[] _overlayFramebuffers = Array.Empty<nint>();
+    private nint _overlayRenderPass;
 
     // ---- Pipeline ----
     private nint _renderPass;
@@ -121,6 +136,7 @@ public sealed class VulkanBackend : IGraphicsBackend
     private nint _skyPipeline;
     private nint _geometryPipeline;
     private nint _overlayPipeline;
+    private nint _overlayDirectPipeline;
 
     /// <summary>Geometría con blend premultiplicado y sin escritura de profundidad: la pasada del polen.</summary>
     private nint _blendPipeline;
@@ -241,6 +257,8 @@ public sealed class VulkanBackend : IGraphicsBackend
     /// se puede hacer mientras se mide.
     /// </summary>
     public double LastGpuFrameMs { get; private set; }
+    public int EffectiveMsaaSamples => _effectiveMsaa;
+    public int EffectiveAnisotropicFiltering { get; private set; } = 1;
 
     /// <summary>La franja se dibuja dentro del frame (ver <see cref="OverlayFrame"/>): con
     /// presentación inmediata la ventana no se compone y una franja en ventana aparte no aparece.</summary>
@@ -412,6 +430,7 @@ public sealed class VulkanBackend : IGraphicsBackend
         // 3) Placa y familia de colas. Se crea la superficie ANTES de elegir la familia: la familia
         //    tiene que poder grabar y además presentar en ESTA superficie.
         PickPhysicalDevice(options.AdapterIndex);
+        ReadExtendedCapabilities();
         PickQueueFamily();
         CreateDevice();
 
@@ -636,6 +655,45 @@ public sealed class VulkanBackend : IGraphicsBackend
                         (chosenInfo.TimestampSupported ? "con timestamps de GPU" : "sin timestamps de GPU");
     }
 
+    /// <summary>
+    /// Lee maxSamplerAnisotropy / maxSamplerLodBias de las propiedades y la feature samplerAnisotropy:
+    /// sin esa feature el sampler no puede filtrar en ángulo y el pedido se recorta a 1.
+    /// </summary>
+    private void ReadExtendedCapabilities()
+    {
+        _anisotropySupported = false;
+        _maxSamplerAnisotropy = 1f;
+        _maxSamplerLodBias = 0f;
+
+        nint properties = Marshal.AllocHGlobal(VulkanApi.PropertiesBufferSize);
+        nint features = Marshal.AllocHGlobal(VulkanApi.PhysicalDeviceFeaturesSize);
+        try
+        {
+            VulkanApi.vkGetPhysicalDeviceProperties(_physicalDevice, properties);
+            _maxSamplerAnisotropy = Marshal.PtrToStructure<float>(properties + VulkanApi.MaxSamplerAnisotropyOffset);
+            _maxSamplerLodBias = Marshal.PtrToStructure<float>(properties + VulkanApi.MaxSamplerLodBiasOffset);
+
+            unsafe
+            {
+                new Span<byte>((void*)features, VulkanApi.PhysicalDeviceFeaturesSize).Clear();
+            }
+            VulkanApi.vkGetPhysicalDeviceFeatures(_physicalDevice, features);
+            _anisotropySupported = Marshal.ReadInt32(features, VulkanApi.SamplerAnisotropyFeatureOffset) != 0 && _maxSamplerAnisotropy >= 2f;
+        }
+        catch
+        {
+            _anisotropySupported = false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(properties);
+            Marshal.FreeHGlobal(features);
+        }
+
+        EffectiveAnisotropicFiltering = SceneAnisotropicQuality.ClampToHardware(
+            _graphics.AnisotropicFiltering, _maxSamplerAnisotropy, _anisotropySupported);
+    }
+
     /// <summary>VRAM dedicada: la suma de los montones de memoria marcados como locales al dispositivo.</summary>
     private long DeviceLocalMemoryBytes()
     {
@@ -699,6 +757,16 @@ public sealed class VulkanBackend : IGraphicsBackend
     {
         float[] priority = { 1f };
         nint swapchainName = Marshal.StringToCoTaskMemUTF8(SwapchainExtension);
+        nint features = 0;
+        if (_anisotropySupported)
+        {
+            features = Marshal.AllocHGlobal(VulkanApi.PhysicalDeviceFeaturesSize);
+            unsafe
+            {
+                new Span<byte>((void*)features, VulkanApi.PhysicalDeviceFeaturesSize).Clear();
+            }
+            Marshal.WriteInt32(features, VulkanApi.SamplerAnisotropyFeatureOffset, 1);
+        }
         try
         {
             unsafe
@@ -719,7 +787,8 @@ public sealed class VulkanBackend : IGraphicsBackend
                         queueCreateInfoCount = 1,
                         pQueueCreateInfos = (nint)(&queueInfo),
                         enabledExtensionCount = 1,
-                        ppEnabledExtensionNames = (nint)names
+                        ppEnabledExtensionNames = (nint)names,
+                        pEnabledFeatures = features
                     };
 
                     int result = VulkanApi.vkCreateDevice(_physicalDevice, ref createInfo, 0, out _device);
@@ -734,6 +803,7 @@ public sealed class VulkanBackend : IGraphicsBackend
         finally
         {
             Marshal.FreeCoTaskMem(swapchainName);
+            if (features != 0) Marshal.FreeHGlobal(features);
         }
 
         _ownsDevice = true;
@@ -774,7 +844,8 @@ public sealed class VulkanBackend : IGraphicsBackend
             imageColorSpace = format.colorSpace,
             imageExtent = extent,
             imageArrayLayers = 1,
-            imageUsage = VulkanApi.VkImageUsage.ColorAttachment,
+            // TransferDst: el blit de la escena (escala de renderizado) escribe sobre la imagen presentada.
+            imageUsage = VulkanApi.VkImageUsage.ColorAttachment | VulkanApi.VkImageUsage.TransferDst,
             imageSharingMode = VulkanApi.VkSharingMode.Exclusive,
             preTransform = (capabilities.supportedTransforms & VulkanApi.VkSurfaceTransform.Identity) != 0
                 ? VulkanApi.VkSurfaceTransform.Identity
@@ -791,6 +862,7 @@ public sealed class VulkanBackend : IGraphicsBackend
         if (count == 0) throw new InvalidOperationException("El swapchain de Vulkan quedó sin imágenes.");
         var images = new nint[count];
         Check(VulkanApi.vkGetSwapchainImagesKHR(_device, _swapchain, ref count, images), "leer las imágenes del swapchain");
+        _swapchainImages = images;
 
         _swapchainViews = new nint[count];
         for (int i = 0; i < count; i++) _swapchainViews[i] = CreateImageView(images[i], _swapchainFormat);
@@ -802,6 +874,31 @@ public sealed class VulkanBackend : IGraphicsBackend
 
         _width = (int)extent.width;
         _height = (int)extent.height;
+        _renderWidth = _graphics.RenderWidth(_width);
+        _renderHeight = _graphics.RenderHeight(_height);
+        _effectiveMsaa = ResolveMsaaSamples(_graphics.MsaaSamples, _swapchainFormat);
+        _needsBlit = _graphics.RenderScalePercent != 100 || _effectiveMsaa != SceneGraphicsOptions.DefaultMsaaSamples;
+    }
+
+    /// <summary>Mayor conteo de muestras soportado para color y profundidad que no supere el pedido.</summary>
+    private int ResolveMsaaSamples(int requested, int format)
+    {
+        requested = SceneMsaaQuality.Normalize(requested);
+        for (int candidate = requested; candidate >= 1; candidate /= 2)
+        {
+            // VkSampleCountFlagBits: el valor del enum ES el bit (1, 2, 4, 8, 16).
+            uint bit = (uint)candidate;
+            bool colorOk = VulkanApi.vkGetPhysicalDeviceImageFormatProperties(
+                _physicalDevice, format, VulkanApi.VkImageType.Type2D, VulkanApi.VkImageTiling.Optimal,
+                VulkanApi.VkImageUsage.ColorAttachment, 0, out var colorProperties) == VkResult.Success &&
+                (colorProperties.sampleCounts & bit) != 0;
+            bool depthOk = VulkanApi.vkGetPhysicalDeviceImageFormatProperties(
+                _physicalDevice, VulkanApi.VkFormat.D32Sfloat, VulkanApi.VkImageType.Type2D, VulkanApi.VkImageTiling.Optimal,
+                VulkanApi.VkImageUsage.DepthStencilAttachment, 0, out var depthProperties) == VkResult.Success &&
+                (depthProperties.sampleCounts & bit) != 0;
+            if (colorOk && depthOk) return candidate;
+        }
+        return 1;
     }
 
     private VulkanApi.VkSurfaceFormatKHR ChooseFormat()
@@ -910,30 +1007,46 @@ public sealed class VulkanBackend : IGraphicsBackend
         _msaaImages = new nint[count];
         _msaaViews = new nint[count];
         _msaaMemories = new nint[count];
+        _resolvedImages = new nint[count];
+        _resolvedViews = new nint[count];
+        _resolvedMemories = new nint[count];
+
+        int colorUsage = VulkanApi.VkImageUsage.ColorAttachment;
+        if (_needsBlit) colorUsage |= VulkanApi.VkImageUsage.TransferSrc;
 
         for (int i = 0; i < count; i++)
         {
             _depthImages[i] = CreateRenderTargetImage(
-                VulkanApi.VkFormat.D32Sfloat, VulkanApi.VkSampleCount.Count4,
-                VulkanApi.VkImageUsage.DepthStencilAttachment, out _depthMemories[i], "profundidad");
+                VulkanApi.VkFormat.D32Sfloat, _effectiveMsaa,
+                VulkanApi.VkImageUsage.DepthStencilAttachment, _renderWidth, _renderHeight,
+                out _depthMemories[i], "profundidad");
             _depthViews[i] = CreateImageView(_depthImages[i], VulkanApi.VkFormat.D32Sfloat, VulkanApi.VkImageAspect.Depth);
 
             _msaaImages[i] = CreateRenderTargetImage(
-                _swapchainFormat, VulkanApi.VkSampleCount.Count4,
-                VulkanApi.VkImageUsage.ColorAttachment, out _msaaMemories[i], "color multisample");
+                _swapchainFormat, _effectiveMsaa, colorUsage, _renderWidth, _renderHeight,
+                out _msaaMemories[i], "color de la escena");
             _msaaViews[i] = CreateImageView(_msaaImages[i], _swapchainFormat, VulkanApi.VkImageAspect.Color);
+
+            if (_needsBlit && _effectiveMsaa > 1)
+            {
+                _resolvedImages[i] = CreateRenderTargetImage(
+                    _swapchainFormat, VulkanApi.VkSampleCount.Count1,
+                    VulkanApi.VkImageUsage.ColorAttachment | VulkanApi.VkImageUsage.TransferSrc,
+                    _renderWidth, _renderHeight, out _resolvedMemories[i], "color resuelto");
+                _resolvedViews[i] = CreateImageView(_resolvedImages[i], _swapchainFormat, VulkanApi.VkImageAspect.Color);
+            }
         }
     }
 
-    /// <summary>Crea una imagen de adjunto del tamaño de la ventana y devuelve su memoria.</summary>
-    private nint CreateRenderTargetImage(int format, int samples, int usage, out nint memory, string label)
+    /// <summary>Crea una imagen de adjunto del tamaño pedido y devuelve su memoria.</summary>
+    private nint CreateRenderTargetImage(int format, int samples, int usage, int width, int height, out nint memory, string label)
     {
         var createInfo = new VulkanApi.VkImageCreateInfo
         {
             sType = VulkanApi.VkStructureType.ImageCreateInfo,
             imageType = VulkanApi.VkImageType.Type2D,
             format = format,
-            extent = new VulkanApi.VkExtent3D { width = (uint)_width, height = (uint)_height, depth = 1 },
+            extent = new VulkanApi.VkExtent3D { width = (uint)width, height = (uint)height, depth = 1 },
             mipLevels = 1,
             arrayLayers = 1,
             samples = samples,
@@ -950,39 +1063,61 @@ public sealed class VulkanBackend : IGraphicsBackend
     }
 
     /// <summary>
-    /// Render pass con color multisample, profundidad multisample y RESOLVE al buffer del swapchain.
-    /// El color se dibuja en el adjunto 0 (4 muestras) y el render pass lo resuelve en el adjunto 2
-    /// (1 muestra, PRESENT_SRC_KHR al terminar): el swapchain no puede ser multisample, así que el
-    /// resolve es parte del mismo pase y no cuesta una pasada extra.
+    /// Render pass de la escena. Camino de siempre (100 % y 8x): color multisample, profundidad
+    /// multisample y RESOLVE directo al buffer del swapchain. Camino de escala/MSAA variable: la
+    /// escena se dibuja a tamaño interno y, si hay MSAA, se resuelve a una imagen de 1 muestra;
+    /// después el blit la compone al swapchain (ver RecordFrame).
     /// </summary>
     private void CreateRenderPassAndFramebuffers()
     {
-        var attachments = new[]
+        int samples = _effectiveMsaa;
+        bool separateResolve = _needsBlit && samples > 1;
+        bool needsTransfer = _needsBlit;
+
+        var attachments = new System.Collections.Generic.List<VulkanApi.VkAttachmentDescription>
         {
-            new VulkanApi.VkAttachmentDescription
+            new()
             {
                 format = _swapchainFormat,
-                samples = VulkanApi.VkSampleCount.Count4,
+                samples = samples,
                 loadOp = VulkanApi.VkAttachmentLoadOp.Clear,
-                // El contenido multisample no se guarda: lo que importa es el resolve del adjunto 2.
-                storeOp = VulkanApi.VkAttachmentStoreOp.DontCare,
+                storeOp = needsTransfer && samples > 1 ? VulkanApi.VkAttachmentStoreOp.DontCare : VulkanApi.VkAttachmentStoreOp.Store,
                 stencilLoadOp = VulkanApi.VkAttachmentLoadOp.DontCare,
                 stencilStoreOp = VulkanApi.VkAttachmentStoreOp.DontCare,
                 initialLayout = VulkanApi.VkImageLayout.Undefined,
-                finalLayout = VulkanApi.VkImageLayout.ColorAttachmentOptimal
+                finalLayout = needsTransfer && samples == 1
+                    ? VulkanApi.VkImageLayout.TransferSrcOptimal
+                    : VulkanApi.VkImageLayout.ColorAttachmentOptimal
             },
-            new VulkanApi.VkAttachmentDescription
+            new()
             {
                 format = VulkanApi.VkFormat.D32Sfloat,
-                samples = VulkanApi.VkSampleCount.Count4,
+                samples = samples,
                 loadOp = VulkanApi.VkAttachmentLoadOp.Clear,
                 storeOp = VulkanApi.VkAttachmentStoreOp.DontCare,
                 stencilLoadOp = VulkanApi.VkAttachmentLoadOp.DontCare,
                 stencilStoreOp = VulkanApi.VkAttachmentStoreOp.DontCare,
                 initialLayout = VulkanApi.VkImageLayout.Undefined,
                 finalLayout = VulkanApi.VkImageLayout.DepthStencilAttachmentOptimal
-            },
-            new VulkanApi.VkAttachmentDescription
+            }
+        };
+        if (needsTransfer && samples > 1)
+        {
+            attachments.Add(new VulkanApi.VkAttachmentDescription
+            {
+                format = _swapchainFormat,
+                samples = VulkanApi.VkSampleCount.Count1,
+                loadOp = VulkanApi.VkAttachmentLoadOp.DontCare,
+                storeOp = VulkanApi.VkAttachmentStoreOp.Store,
+                stencilLoadOp = VulkanApi.VkAttachmentLoadOp.DontCare,
+                stencilStoreOp = VulkanApi.VkAttachmentStoreOp.DontCare,
+                initialLayout = VulkanApi.VkImageLayout.Undefined,
+                finalLayout = VulkanApi.VkImageLayout.TransferSrcOptimal
+            });
+        }
+        else if (!needsTransfer)
+        {
+            attachments.Add(new VulkanApi.VkAttachmentDescription
             {
                 format = _swapchainFormat,
                 samples = VulkanApi.VkSampleCount.Count1,
@@ -992,9 +1127,10 @@ public sealed class VulkanBackend : IGraphicsBackend
                 stencilStoreOp = VulkanApi.VkAttachmentStoreOp.DontCare,
                 initialLayout = VulkanApi.VkImageLayout.Undefined,
                 finalLayout = VulkanApi.VkImageLayout.PresentSrcKhr
-            }
-        };
+            });
+        }
 
+        var attachmentArray = attachments.ToArray();
         var colorReference = new VulkanApi.VkAttachmentReference { attachment = 0, layout = VulkanApi.VkImageLayout.ColorAttachmentOptimal };
         var depthReference = new VulkanApi.VkAttachmentReference { attachment = 1, layout = VulkanApi.VkImageLayout.DepthStencilAttachmentOptimal };
         var resolveReference = new VulkanApi.VkAttachmentReference { attachment = 2, layout = VulkanApi.VkImageLayout.ColorAttachmentOptimal };
@@ -1006,36 +1142,52 @@ public sealed class VulkanBackend : IGraphicsBackend
             pResolveAttachments = (nint)0,
             pDepthStencilAttachment = (nint)0
         };
-        // Dependencia externa → subpaso 0: la escritura al color no puede empezar antes de que la
-        // imagen esté realmente disponible (es el "estoy a punto de escribir" del acquire). El resolve
-        // LEE el adjunto multisample, así que también se declara ColorAttachmentRead.
-        var dependency = new VulkanApi.VkSubpassDependency
+        var dependencies = new System.Collections.Generic.List<VulkanApi.VkSubpassDependency>
         {
-            srcSubpass = SubpassExternal,
-            dstSubpass = 0,
-            srcStageMask = VulkanApi.VkPipelineStage.ColorAttachmentOutput,
-            dstStageMask = VulkanApi.VkPipelineStage.ColorAttachmentOutput,
-            srcAccessMask = 0,
-            dstAccessMask = VulkanApi.VkAccess.ColorAttachmentRead | VulkanApi.VkAccess.ColorAttachmentWrite
+            new()
+            {
+                srcSubpass = SubpassExternal,
+                dstSubpass = 0,
+                srcStageMask = VulkanApi.VkPipelineStage.ColorAttachmentOutput,
+                dstStageMask = VulkanApi.VkPipelineStage.ColorAttachmentOutput,
+                srcAccessMask = 0,
+                dstAccessMask = VulkanApi.VkAccess.ColorAttachmentRead | VulkanApi.VkAccess.ColorAttachmentWrite
+            }
         };
+        if (needsTransfer)
+        {
+            dependencies.Add(new VulkanApi.VkSubpassDependency
+            {
+                srcSubpass = 0,
+                dstSubpass = SubpassExternal,
+                srcStageMask = VulkanApi.VkPipelineStage.ColorAttachmentOutput,
+                dstStageMask = VulkanApi.VkPipelineStage.Transfer,
+                srcAccessMask = VulkanApi.VkAccess.ColorAttachmentWrite,
+                dstAccessMask = VulkanApi.VkAccess.TransferRead
+            });
+        }
+        var dependencyArray = dependencies.ToArray();
 
         unsafe
         {
-            fixed (VulkanApi.VkAttachmentDescription* attachmentPointer = attachments)
+            fixed (VulkanApi.VkAttachmentDescription* attachmentPointer = attachmentArray)
+            fixed (VulkanApi.VkSubpassDependency* dependencyPointer = dependencyArray)
             {
                 subpass.pColorAttachments = (nint)(&colorReference);
-                subpass.pResolveAttachments = (nint)(&resolveReference);
+                // El render pass de siempre resuelve directo al swapchain; el camino nuevo con MSAA
+                // resuelve a la imagen intermedia; sin MSAA no hay adjunto de resolve que declarar.
+                subpass.pResolveAttachments = (separateResolve || !needsTransfer) ? (nint)(&resolveReference) : 0;
                 subpass.pDepthStencilAttachment = (nint)(&depthReference);
 
                 var createInfo = new VulkanApi.VkRenderPassCreateInfo
                 {
                     sType = VulkanApi.VkStructureType.RenderPassCreateInfo,
-                    attachmentCount = (uint)attachments.Length,
+                    attachmentCount = (uint)attachmentArray.Length,
                     pAttachments = (nint)attachmentPointer,
                     subpassCount = 1,
                     pSubpasses = (nint)(&subpass),
-                    dependencyCount = 1,
-                    pDependencies = (nint)(&dependency)
+                    dependencyCount = (uint)dependencyArray.Length,
+                    pDependencies = (nint)dependencyPointer
                 };
                 Check(VulkanApi.vkCreateRenderPass(_device, ref createInfo, 0, out _renderPass), "crear el render pass");
             }
@@ -1044,7 +1196,11 @@ public sealed class VulkanBackend : IGraphicsBackend
         _framebuffers = new nint[_swapchainViews.Length];
         for (int i = 0; i < _framebuffers.Length; i++)
         {
-            var attachmentViews = new[] { _msaaViews[i], _depthViews[i], _swapchainViews[i] };
+            var attachmentViews = separateResolve
+                ? new[] { _msaaViews[i], _depthViews[i], _resolvedViews[i] }
+                : _needsBlit
+                    ? new[] { _msaaViews[i], _depthViews[i] }
+                    : new[] { _msaaViews[i], _depthViews[i], _swapchainViews[i] };
             unsafe
             {
                 fixed (nint* views = attachmentViews)
@@ -1055,12 +1211,83 @@ public sealed class VulkanBackend : IGraphicsBackend
                         renderPass = _renderPass,
                         attachmentCount = (uint)attachmentViews.Length,
                         pAttachments = (nint)views,
-                        width = (uint)_width,
-                        height = (uint)_height,
+                        width = (uint)_renderWidth,
+                        height = (uint)_renderHeight,
                         layers = 1
                     };
                     Check(VulkanApi.vkCreateFramebuffer(_device, ref createInfo, 0, out _framebuffers[i]), "crear el framebuffer");
                 }
+            }
+        }
+
+        if (_needsBlit) CreateOverlayRenderPassAndFramebuffers();
+    }
+
+    /// <summary>Render pass de la franja cuando se dibuja directo a la ventana, después del blit.</summary>
+    private void CreateOverlayRenderPassAndFramebuffers()
+    {
+        var attachment = new VulkanApi.VkAttachmentDescription
+        {
+            format = _swapchainFormat,
+            samples = VulkanApi.VkSampleCount.Count1,
+            loadOp = VulkanApi.VkAttachmentLoadOp.Load,
+            storeOp = VulkanApi.VkAttachmentStoreOp.Store,
+            stencilLoadOp = VulkanApi.VkAttachmentLoadOp.DontCare,
+            stencilStoreOp = VulkanApi.VkAttachmentStoreOp.DontCare,
+            initialLayout = VulkanApi.VkImageLayout.ColorAttachmentOptimal,
+            finalLayout = VulkanApi.VkImageLayout.PresentSrcKhr
+        };
+        var colorReference = new VulkanApi.VkAttachmentReference { attachment = 0, layout = VulkanApi.VkImageLayout.ColorAttachmentOptimal };
+        var subpass = new VulkanApi.VkSubpassDescription
+        {
+            pipelineBindPoint = VulkanApi.VkPipelineBindPoint.Graphics,
+            colorAttachmentCount = 1,
+            pColorAttachments = (nint)0,
+            pResolveAttachments = 0,
+            pDepthStencilAttachment = 0
+        };
+        var dependency = new VulkanApi.VkSubpassDependency
+        {
+            srcSubpass = SubpassExternal,
+            dstSubpass = 0,
+            srcStageMask = VulkanApi.VkPipelineStage.ColorAttachmentOutput,
+            dstStageMask = VulkanApi.VkPipelineStage.ColorAttachmentOutput,
+            srcAccessMask = 0,
+            dstAccessMask = VulkanApi.VkAccess.ColorAttachmentRead | VulkanApi.VkAccess.ColorAttachmentWrite
+        };
+        unsafe
+        {
+            subpass.pColorAttachments = (nint)(&colorReference);
+            var createInfo = new VulkanApi.VkRenderPassCreateInfo
+            {
+                sType = VulkanApi.VkStructureType.RenderPassCreateInfo,
+                attachmentCount = 1,
+                pAttachments = (nint)(&attachment),
+                subpassCount = 1,
+                pSubpasses = (nint)(&subpass),
+                dependencyCount = 1,
+                pDependencies = (nint)(&dependency)
+            };
+            Check(VulkanApi.vkCreateRenderPass(_device, ref createInfo, 0, out _overlayRenderPass), "crear el render pass de la franja");
+        }
+
+        _overlayFramebuffers = new nint[_swapchainViews.Length];
+        for (int i = 0; i < _overlayFramebuffers.Length; i++)
+        {
+            nint view = _swapchainViews[i];
+            unsafe
+            {
+                var createInfo = new VulkanApi.VkFramebufferCreateInfo
+                {
+                    sType = VulkanApi.VkStructureType.FramebufferCreateInfo,
+                    renderPass = _overlayRenderPass,
+                    attachmentCount = 1,
+                    pAttachments = (nint)(&view),
+                    width = (uint)_width,
+                    height = (uint)_height,
+                    layers = 1
+                };
+                Check(VulkanApi.vkCreateFramebuffer(_device, ref createInfo, 0, out _overlayFramebuffers[i]), "crear el framebuffer de la franja");
             }
         }
     }
@@ -1249,6 +1476,12 @@ public sealed class VulkanBackend : IGraphicsBackend
         // pipeline para no mezclarlo con el fondo.
         _overlayPipeline = CreatePipeline(VulkanShaders.SkyOverlayVertex, "VSSkyOverlay", VulkanShaders.SkyPixel, "PSSky",
             geometry: false, premultipliedBlend: true);
+        if (_needsBlit)
+        {
+            // Franja directa a la ventana (después del blit), sin profundidad y con 1 muestra.
+            _overlayDirectPipeline = CreatePipeline(VulkanShaders.SkyOverlayVertex, "VSSkyOverlay", VulkanShaders.SkyPixel, "PSSky",
+                geometry: false, premultipliedBlend: true, renderPass: _overlayRenderPass, samples: 1);
+        }
         // Partículas (el polen): los MISMOS shaders que la geometría, con el blend premultiplicado y
         // sin escribir profundidad. En Vulkan el blend y la profundidad son estado del PIPELINE (no
         // dinámicos), así que la pasada transparente necesita la suya — igual que en Direct3D 12.
@@ -1264,7 +1497,7 @@ public sealed class VulkanBackend : IGraphicsBackend
     /// dibujando la misma geometría).
     /// </summary>
     private nint CreatePipeline(byte[] vertexSpirv, string vertexEntry, byte[] pixelSpirv, string pixelEntry, bool geometry,
-        bool premultipliedBlend = false, bool depthWrite = true, nint renderPass = 0, bool depthOnly = false)
+        bool premultipliedBlend = false, bool depthWrite = true, nint renderPass = 0, bool depthOnly = false, int samples = 0)
     {
         nint vertexModule = CreateShaderModule(vertexSpirv);
         nint pixelModule = depthOnly ? 0 : CreateShaderModule(pixelSpirv);
@@ -1354,7 +1587,7 @@ public sealed class VulkanBackend : IGraphicsBackend
                 sType = VulkanApi.VkStructureType.PipelineMultisampleStateCreateInfo,
                 // La pasada de sombras tiene su propio render pass de UNA muestra; la principal dibuja
                 // en el target multisample y su pipeline TIENE que declarar el mismo conteo.
-                rasterizationSamples = depthOnly ? VulkanApi.VkSampleCount.Count1 : VulkanApi.VkSampleCount.Count4
+                rasterizationSamples = depthOnly ? VulkanApi.VkSampleCount.Count1 : (samples != 0 ? samples : _effectiveMsaa)
             };
             var keepStencil = new VulkanApi.VkStencilOpState
             {
@@ -2071,8 +2304,8 @@ public sealed class VulkanBackend : IGraphicsBackend
     private void CreateDetailTexture()
     {
         if (_device == 0) return;
-        var pixels = Scenes.SceneDetailTexture.Pixels;
-        uint size = (uint)Scenes.SceneDetailTexture.Size;
+        var (pixels, detailSize) = Scenes.SceneDetailTexture.ForQuality(_graphics.TextureQualityLevel);
+        uint size = (uint)detailSize;
         ulong bytes = (ulong)pixels.Length;
 
         var createInfo = new VulkanApi.VkImageCreateInfo
@@ -2281,6 +2514,9 @@ public sealed class VulkanBackend : IGraphicsBackend
         };
         Check(VulkanApi.vkCreateImageView(_device, ref viewInfo, 0, out _materialView), "crear la vista del arreglo de materiales");
 
+        float lodBias = _graphics.TextureLodBias;
+        if (_maxSamplerLodBias > 0f) lodBias = Math.Clamp(lodBias, -_maxSamplerLodBias, _maxSamplerLodBias);
+        bool anisotropic = EffectiveAnisotropicFiltering > 1 && _anisotropySupported;
         var samplerInfo = new VulkanApi.VkSamplerCreateInfo
         {
             sType = VulkanApi.VkStructureType.SamplerCreateInfo,
@@ -2290,7 +2526,9 @@ public sealed class VulkanBackend : IGraphicsBackend
             addressModeU = VulkanApi.VkSamplerAddressMode.Repeat,
             addressModeV = VulkanApi.VkSamplerAddressMode.Repeat,
             addressModeW = VulkanApi.VkSamplerAddressMode.Repeat,
-            anisotropyEnable = 0,
+            mipLodBias = lodBias,
+            anisotropyEnable = anisotropic ? 1u : 0u,
+            maxAnisotropy = anisotropic ? EffectiveAnisotropicFiltering : 1f,
             compareEnable = 0,
             compareOp = VulkanApi.VkCompareOp.Never,
             minLod = 0f,
@@ -2905,9 +3143,9 @@ public sealed class VulkanBackend : IGraphicsBackend
         var viewport = new VulkanApi.VkViewport
         {
             x = 0,
-            y = _height,
-            width = _width,
-            height = -_height,
+            y = _renderHeight,
+            width = _renderWidth,
+            height = -_renderHeight,
             minDepth = 0,
             maxDepth = 1
         };
@@ -2916,7 +3154,7 @@ public sealed class VulkanBackend : IGraphicsBackend
         var renderArea = new VulkanApi.VkRect2D
         {
             offset = new VulkanApi.VkOffset2D { x = 0, y = 0 },
-            extent = new VulkanApi.VkExtent2D { width = (uint)_width, height = (uint)_height }
+            extent = new VulkanApi.VkExtent2D { width = (uint)_renderWidth, height = (uint)_renderHeight }
         };
         VulkanApi.vkCmdSetScissor(command, 0, 1, ref renderArea);
 
@@ -2980,9 +3218,9 @@ public sealed class VulkanBackend : IGraphicsBackend
             }
 
             // ---- Franja de métricas (dentro del frame) ----
-            // Última pasada: la franja va SOBRE la escena. Reusa los shaders del fondo, la misma
-            // pipeline sin profundidad (con blend) y el descriptor set que ya está atado.
-            if (HasOverlay)
+            // En el camino de siempre va SOBRE la escena dentro del mismo pase. En el camino de
+            // escala/MSAA variable se dibuja DESPUÉS del blit, ya a resolución de ventana.
+            if (!_needsBlit && HasOverlay)
             {
                 VulkanApi.vkCmdBindPipeline(command, VulkanApi.VkPipelineBindPoint.Graphics, _overlayPipeline);
                 // 6 vértices desde el 0: el quad lo arma VSSkyOverlay (ver SceneShaders).
@@ -2991,6 +3229,132 @@ public sealed class VulkanBackend : IGraphicsBackend
         }
 
         VulkanApi.vkCmdEndRenderPass(command);
+
+        if (!_needsBlit) return;
+
+        nint sourceImage = _effectiveMsaa > 1 ? _resolvedImages[imageIndex] : _msaaImages[imageIndex];
+        nint swapchainImage = _swapchainImages[imageIndex];
+        bool drawOverlay = HasOverlay;
+        unsafe
+        {
+            var dummyBufferBarrier = new VulkanApi.VkBufferMemoryBarrier();
+            var fullColorRange = new VulkanApi.VkImageSubresourceRange
+            {
+                aspectMask = VulkanApi.VkImageAspect.Color,
+                levelCount = 1,
+                layerCount = 1
+            };
+
+            // Lo que escribió el render pass (color o resolve) queda visible para el blit.
+            var sourceBarrier = new VulkanApi.VkImageMemoryBarrier
+            {
+                sType = VulkanApi.VkStructureType.ImageMemoryBarrier,
+                srcAccessMask = VulkanApi.VkAccess.ColorAttachmentWrite,
+                dstAccessMask = VulkanApi.VkAccess.TransferRead,
+                oldLayout = VulkanApi.VkImageLayout.TransferSrcOptimal,
+                newLayout = VulkanApi.VkImageLayout.TransferSrcOptimal,
+                srcQueueFamilyIndex = SubpassExternal,
+                dstQueueFamilyIndex = SubpassExternal,
+                image = sourceImage,
+                subresourceRange = fullColorRange
+            };
+            VulkanApi.vkCmdPipelineBarrier(command, VulkanApi.VkPipelineStage.ColorAttachmentOutput, VulkanApi.VkPipelineStage.Transfer, 0,
+                0, 0, 0, ref dummyBufferBarrier, 1, (nint)(&sourceBarrier));
+
+            var toTransferDst = new VulkanApi.VkImageMemoryBarrier
+            {
+                sType = VulkanApi.VkStructureType.ImageMemoryBarrier,
+                srcAccessMask = 0,
+                dstAccessMask = VulkanApi.VkAccess.TransferWrite,
+                oldLayout = VulkanApi.VkImageLayout.Undefined,
+                newLayout = VulkanApi.VkImageLayout.TransferDstOptimal,
+                srcQueueFamilyIndex = SubpassExternal,
+                dstQueueFamilyIndex = SubpassExternal,
+                image = swapchainImage,
+                subresourceRange = fullColorRange
+            };
+            VulkanApi.vkCmdPipelineBarrier(command, VulkanApi.VkPipelineStage.TopOfPipe, VulkanApi.VkPipelineStage.Transfer, 0,
+                0, 0, 0, ref dummyBufferBarrier, 1, (nint)(&toTransferDst));
+
+            var blit = new VulkanApi.VkImageBlit
+            {
+                srcSubresource = new VulkanApi.VkImageSubresourceLayers
+                {
+                    aspectMask = VulkanApi.VkImageAspect.Color,
+                    mipLevel = 0,
+                    baseArrayLayer = 0,
+                    layerCount = 1
+                },
+                srcOffsets0 = new VulkanApi.VkOffset3D { x = 0, y = 0, z = 0 },
+                srcOffsets1 = new VulkanApi.VkOffset3D { x = _renderWidth, y = _renderHeight, z = 1 },
+                dstSubresource = new VulkanApi.VkImageSubresourceLayers
+                {
+                    aspectMask = VulkanApi.VkImageAspect.Color,
+                    mipLevel = 0,
+                    baseArrayLayer = 0,
+                    layerCount = 1
+                },
+                dstOffsets0 = new VulkanApi.VkOffset3D { x = 0, y = 0, z = 0 },
+                dstOffsets1 = new VulkanApi.VkOffset3D { x = _width, y = _height, z = 1 }
+            };
+            VulkanApi.vkCmdBlitImage(command, sourceImage, VulkanApi.VkImageLayout.TransferSrcOptimal,
+                swapchainImage, VulkanApi.VkImageLayout.TransferDstOptimal, 1, ref blit, VulkanApi.VkFilter.Linear);
+
+            var afterBlit = new VulkanApi.VkImageMemoryBarrier
+            {
+                sType = VulkanApi.VkStructureType.ImageMemoryBarrier,
+                srcAccessMask = VulkanApi.VkAccess.TransferWrite,
+                dstAccessMask = drawOverlay ? VulkanApi.VkAccess.ColorAttachmentWrite : 0,
+                oldLayout = VulkanApi.VkImageLayout.TransferDstOptimal,
+                newLayout = drawOverlay ? VulkanApi.VkImageLayout.ColorAttachmentOptimal : VulkanApi.VkImageLayout.PresentSrcKhr,
+                srcQueueFamilyIndex = SubpassExternal,
+                dstQueueFamilyIndex = SubpassExternal,
+                image = swapchainImage,
+                subresourceRange = fullColorRange
+            };
+            VulkanApi.vkCmdPipelineBarrier(command, VulkanApi.VkPipelineStage.Transfer,
+                drawOverlay ? VulkanApi.VkPipelineStage.ColorAttachmentOutput : VulkanApi.VkPipelineStage.BottomOfPipe, 0,
+                0, 0, 0, ref dummyBufferBarrier, 1, (nint)(&afterBlit));
+        }
+
+        if (drawOverlay)
+        {
+            var overlayViewport = new VulkanApi.VkViewport
+            {
+                x = 0,
+                y = _height,
+                width = _width,
+                height = -_height,
+                minDepth = 0,
+                maxDepth = 1
+            };
+            VulkanApi.vkCmdSetViewport(command, 0, 1, ref overlayViewport);
+            var overlayArea = new VulkanApi.VkRect2D
+            {
+                offset = new VulkanApi.VkOffset2D { x = 0, y = 0 },
+                extent = new VulkanApi.VkExtent2D { width = (uint)_width, height = (uint)_height }
+            };
+            VulkanApi.vkCmdSetScissor(command, 0, 1, ref overlayArea);
+
+            var beginOverlay = new VulkanApi.VkRenderPassBeginInfo
+            {
+                sType = VulkanApi.VkStructureType.RenderPassBeginInfo,
+                renderPass = _overlayRenderPass,
+                framebuffer = _overlayFramebuffers[imageIndex],
+                renderArea = overlayArea,
+                clearValueCount = 0,
+                pClearValues = 0
+            };
+            VulkanApi.vkCmdBeginRenderPass(command, ref beginOverlay, VulkanApi.VkSubpassContents.Inline);
+            nint overlaySet = _descriptorSets[_frameIndex * ConstantSlicesPerFrame + 1];
+            unsafe
+            {
+                VulkanApi.vkCmdBindDescriptorSets(command, VulkanApi.VkPipelineBindPoint.Graphics, _pipelineLayout, 0, 1, (nint)(&overlaySet), 0, 0);
+            }
+            VulkanApi.vkCmdBindPipeline(command, VulkanApi.VkPipelineBindPoint.Graphics, _overlayDirectPipeline);
+            VulkanApi.vkCmdDraw(command, 6, 1, 0, 0);
+            VulkanApi.vkCmdEndRenderPass(command);
+        }
     }
 
     private void Submit(nint command, int slot, uint imageIndex)
@@ -2999,7 +3363,7 @@ public sealed class VulkanBackend : IGraphicsBackend
         {
             nint waitSemaphore = _imageAvailable[slot];
             nint signalSemaphore = _presentSemaphores[imageIndex];
-            int waitStage = VulkanApi.VkPipelineStage.ColorAttachmentOutput;
+            int waitStage = VulkanApi.VkPipelineStage.ColorAttachmentOutput | VulkanApi.VkPipelineStage.Transfer;
 
             var submit = new VulkanApi.VkSubmitInfo
             {
@@ -3174,7 +3538,7 @@ public sealed class VulkanBackend : IGraphicsBackend
         var (eye, target) = _scene.CameraAt(timeSeconds);
         var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(
-            MathF.PI / 3f, (float)_width / Math.Max(1, _height), 0.5f, _scene.FarPlane);
+            MathF.PI / 3f, (float)_renderWidth / Math.Max(1, _renderHeight), 0.5f, _scene.FarPlane);
 
         var overlayRect = Vector4.Zero;
         var overlaySize = Vector4.Zero;
@@ -3262,6 +3626,17 @@ public sealed class VulkanBackend : IGraphicsBackend
             VulkanApi.vkDestroyRenderPass(_device, _renderPass, 0);
             _renderPass = 0;
         }
+        foreach (var framebuffer in _overlayFramebuffers)
+        {
+            if (framebuffer != 0) VulkanApi.vkDestroyFramebuffer(_device, framebuffer, 0);
+        }
+        _overlayFramebuffers = Array.Empty<nint>();
+        if (_overlayRenderPass != 0)
+        {
+            VulkanApi.vkDestroyRenderPass(_device, _overlayRenderPass, 0);
+            _overlayRenderPass = 0;
+        }
+        _swapchainImages = Array.Empty<nint>();
         foreach (var view in _swapchainViews)
         {
             if (view != 0) VulkanApi.vkDestroyImageView(_device, view, 0);
@@ -3305,6 +3680,22 @@ public sealed class VulkanBackend : IGraphicsBackend
             if (memory != 0) VulkanApi.vkFreeMemory(_device, memory, 0);
         }
         _msaaMemories = Array.Empty<nint>();
+
+        foreach (var view in _resolvedViews)
+        {
+            if (view != 0) VulkanApi.vkDestroyImageView(_device, view, 0);
+        }
+        _resolvedViews = Array.Empty<nint>();
+        foreach (var image in _resolvedImages)
+        {
+            if (image != 0) VulkanApi.vkDestroyImage(_device, image, 0);
+        }
+        _resolvedImages = Array.Empty<nint>();
+        foreach (var memory in _resolvedMemories)
+        {
+            if (memory != 0) VulkanApi.vkFreeMemory(_device, memory, 0);
+        }
+        _resolvedMemories = Array.Empty<nint>();
         if (_swapchain != 0)
         {
             VulkanApi.vkDestroySwapchainKHR(_device, _swapchain, 0);
@@ -3405,6 +3796,7 @@ public sealed class VulkanBackend : IGraphicsBackend
             if (_skyPipeline != 0) { try { VulkanApi.vkDestroyPipeline(_device, _skyPipeline, 0); } catch { } }
             if (_geometryPipeline != 0) { try { VulkanApi.vkDestroyPipeline(_device, _geometryPipeline, 0); } catch { } }
             if (_overlayPipeline != 0) { try { VulkanApi.vkDestroyPipeline(_device, _overlayPipeline, 0); } catch { } }
+            if (_overlayDirectPipeline != 0) { try { VulkanApi.vkDestroyPipeline(_device, _overlayDirectPipeline, 0); } catch { } }
 
             for (int mesh = 0; mesh < _vertexBuffers.Length; mesh++)
             {

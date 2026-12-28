@@ -75,6 +75,9 @@ internal static unsafe class GlApi
     internal const uint GL_TEXTURE_WRAP_T = 0x2803;
     internal const uint GL_TEXTURE_MIN_FILTER = 0x2801;
     internal const uint GL_TEXTURE_MAG_FILTER = 0x2800;
+    internal const uint GL_TEXTURE_LOD_BIAS = 0x8501;
+    internal const uint GL_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FE;
+    internal const uint GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT = 0x84FF;
 
     // ---- Texturas de MATERIAL de la escena (arreglo 2D, ver MaterialAtlas) ----
     // GL_TEXTURE_2D_ARRAY y glTexImage3D son de OpenGL 3.0/1.2 (núcleo en 3.3, así que están en
@@ -255,6 +258,7 @@ internal static unsafe class GlApi
     /// <summary>glTexImage2D y glTexParameteri son de OpenGL 1.1: las exporta el propio opengl32.dll.</summary>
     internal static delegate* unmanaged[Cdecl]<uint, int, int, int, int, int, uint, uint, void*, void> glTexImage2D;
     internal static delegate* unmanaged[Cdecl]<uint, uint, int, void> glTexParameteri;
+    internal static delegate* unmanaged[Cdecl]<uint, uint, float, void> glTexParameterf;
     internal static delegate* unmanaged[Cdecl]<uint, int, uint, int, int, int, void> glTexImage2DMultisample;
     internal static delegate* unmanaged[Cdecl]<int, int, int, int, int, int, int, int, uint, uint, void> glBlitFramebuffer;
 
@@ -370,6 +374,7 @@ internal static unsafe class GlApi
         glActiveTexture = (delegate* unmanaged[Cdecl]<uint, void>)Resolve("glActiveTexture");
         glTexImage2D = (delegate* unmanaged[Cdecl]<uint, int, int, int, int, int, uint, uint, void*, void>)Resolve("glTexImage2D");
         glTexParameteri = (delegate* unmanaged[Cdecl]<uint, uint, int, void>)Resolve("glTexParameteri");
+        glTexParameterf = (delegate* unmanaged[Cdecl]<uint, uint, float, void>)Resolve("glTexParameterf");
         glTexImage2DMultisample = (delegate* unmanaged[Cdecl]<uint, int, uint, int, int, int, void>)Resolve("glTexImage2DMultisample");
         glBlitFramebuffer = (delegate* unmanaged[Cdecl]<int, int, int, int, int, int, int, int, uint, uint, void>)Resolve("glBlitFramebuffer");
         glTexImage3D = (delegate* unmanaged[Cdecl]<uint, int, int, int, int, int, int, uint, uint, void*, void>)Resolve("glTexImage3D");
@@ -413,6 +418,9 @@ internal static unsafe class GlApi
 
     [DllImport(OpenGlLibrary, EntryPoint = "glGetIntegerv")]
     private static extern void glGetIntegerv(uint name, uint* value);
+
+    [DllImport(OpenGlLibrary, EntryPoint = "glGetFloatv")]
+    internal static extern void glGetFloatv(uint name, float* value);
 
     /// <summary>Texto de una cadena de OpenGL (null si no hay contexto o la constante no aplica).</summary>
     internal static string? QueryString(uint name)

@@ -32,6 +32,8 @@ internal static class SceneDetailTexture
     internal const int Tile = Size / 4;
 
     private static byte[]? pixels;
+    private static readonly byte[]?[] qualityPixels = new byte[]?[3];
+    private static readonly object qualityLock = new();
 
     /// <summary>
     /// Píxeles en RGBA8, fila por fila (sin padding: 4 bytes por píxel). Se genera una sola vez y
@@ -44,6 +46,66 @@ internal static class SceneDetailTexture
             if (pixels == null) pixels = Build();
             return pixels;
         }
+    }
+
+    /// <summary>Lado del atlas que corresponde a una calidad de textura: 64, 128 o 256.</summary>
+    internal static int SizeFor(int qualityLevel) => qualityLevel switch
+    {
+        0 => 64,
+        1 => 128,
+        _ => 256
+    };
+
+    /// <summary>
+    /// Atlas reducido según la calidad de texturas. Baja y Media promedian bloques 4×4 y 2×2 del
+    /// atlas de 256²; Alta devuelve el original. Se cachea por nivel.
+    /// </summary>
+    internal static (byte[] Pixels, int Size) ForQuality(int qualityLevel)
+    {
+        int level = Math.Clamp(qualityLevel, 0, 2);
+        if (level == 2) return (Pixels, Size);
+
+        lock (qualityLock)
+        {
+            var cached = qualityPixels[level];
+            if (cached == null)
+            {
+                cached = Downscale(Pixels, SizeFor(level));
+                qualityPixels[level] = cached;
+            }
+            return (cached, SizeFor(level));
+        }
+    }
+
+    private static byte[] Downscale(byte[] source, int targetSize)
+    {
+        int factor = Size / targetSize;
+        var result = new byte[targetSize * targetSize * 4];
+        for (int y = 0; y < targetSize; y++)
+        {
+            for (int x = 0; x < targetSize; x++)
+            {
+                int r = 0, g = 0, b = 0, a = 0;
+                for (int dy = 0; dy < factor; dy++)
+                {
+                    for (int dx = 0; dx < factor; dx++)
+                    {
+                        int index = ((y * factor + dy) * Size + (x * factor + dx)) * 4;
+                        r += source[index + 0];
+                        g += source[index + 1];
+                        b += source[index + 2];
+                        a += source[index + 3];
+                    }
+                }
+                int count = factor * factor;
+                int output = (y * targetSize + x) * 4;
+                result[output + 0] = (byte)(r / count);
+                result[output + 1] = (byte)(g / count);
+                result[output + 2] = (byte)(b / count);
+                result[output + 3] = (byte)(a / count);
+            }
+        }
+        return result;
     }
 
     private static byte[] Build()

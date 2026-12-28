@@ -77,6 +77,12 @@ internal static class VulkanApi
     /// </summary>
     internal const int TimestampComputeAndGraphicsOffset = LimitsOffset + 420;
     internal const int TimestampPeriodOffset = LimitsOffset + 424;
+    /// <summary>Dentro de limits: maxSamplerLodBias (float) en 268 y maxSamplerAnisotropy (float) en 272.</summary>
+    internal const int MaxSamplerLodBiasOffset = LimitsOffset + 268;
+    internal const int MaxSamplerAnisotropyOffset = LimitsOffset + 272;
+    /// <summary>VkPhysicalDeviceFeatures::samplerAnisotropy (campo 19, 76 bytes) y tamaño del struct (55 uint).</summary>
+    internal const int SamplerAnisotropyFeatureOffset = 19 * 4;
+    internal const int PhysicalDeviceFeaturesSize = 55 * 4;
 
     // VkPhysicalDeviceMemoryProperties: uint32 memoryTypeCount; VkMemoryType[32]; uint32
     // memoryHeapCount; VkMemoryHeap[32]. Se reserva con sobra y se leen los montones por offset.
@@ -204,6 +210,7 @@ internal static class VulkanApi
         internal const int ColorAttachmentOptimal = 2;
         internal const int DepthStencilAttachmentOptimal = 3;
         internal const int ShaderReadOnlyOptimal = 5;
+        internal const int TransferSrcOptimal = 6;
         internal const int TransferDstOptimal = 7;
         internal const int PresentSrcKhr = 1000001002;
     }
@@ -330,6 +337,7 @@ internal static class VulkanApi
         /// <summary>VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT: la escritura que hace la pasada de
         /// sombras sobre su mapa de profundidad.</summary>
         internal const int DepthStencilAttachmentWrite = 1024;
+        internal const int TransferRead = 2048;
         internal const int TransferWrite = 4096;
     }
 
@@ -420,6 +428,8 @@ internal static class VulkanApi
         internal const int Count1 = 1;
         internal const int Count2 = 2;
         internal const int Count4 = 4;
+        internal const int Count8 = 8;
+        internal const int Count16 = 16;
     }
 
     internal static class VkVertexInputRate
@@ -541,6 +551,29 @@ internal static class VulkanApi
         public uint mipLevel;
         public uint baseArrayLayer;
         public uint layerCount;
+    }
+
+    /// <summary>Región de blit de imagen (escala de renderizado en Vulkan).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkImageBlit
+    {
+        public VkImageSubresourceLayers srcSubresource;
+        public VkOffset3D srcOffsets0;
+        public VkOffset3D srcOffsets1;
+        public VkImageSubresourceLayers dstSubresource;
+        public VkOffset3D dstOffsets0;
+        public VkOffset3D dstOffsets1;
+    }
+
+    /// <summary>Capacidades de formato de imagen (muestras soportadas).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct VkImageFormatProperties
+    {
+        public VkExtent3D maxExtent;
+        public uint maxMipLevels;
+        public uint maxArrayLayers;
+        public uint sampleCounts;
+        public ulong maxResourceSize;
     }
 
     /// <summary>Región de copia buffer → imagen (ver CreateDetailTexture en el backend).</summary>
@@ -1317,6 +1350,13 @@ internal static class VulkanApi
     internal static extern void vkGetPhysicalDeviceProperties(nint physicalDevice, nint properties);
 
     [DllImport(Library, CallingConvention = CallingConvention.Winapi, ExactSpelling = true)]
+    internal static extern void vkGetPhysicalDeviceFeatures(nint physicalDevice, nint features);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Winapi, ExactSpelling = true)]
+    internal static extern int vkGetPhysicalDeviceImageFormatProperties(nint physicalDevice, int format, int imageType,
+        int tiling, int usage, int flags, out VkImageFormatProperties properties);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Winapi, ExactSpelling = true)]
     internal static extern void vkGetPhysicalDeviceQueueFamilyProperties(nint physicalDevice, ref uint count, nint properties);
 
     [DllImport(Library, CallingConvention = CallingConvention.Winapi, ExactSpelling = true)]
@@ -1517,6 +1557,10 @@ internal static class VulkanApi
 
     [DllImport(Library, CallingConvention = CallingConvention.Winapi, ExactSpelling = true)]
     internal static extern void vkCmdCopyBuffer(nint commandBuffer, nint srcBuffer, nint dstBuffer, uint regionCount, ref VkBufferCopy regions);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Winapi, ExactSpelling = true)]
+    internal static extern void vkCmdBlitImage(nint commandBuffer, nint srcImage, int srcImageLayout, nint dstImage,
+        int dstImageLayout, uint regionCount, ref VkImageBlit regions, int filter);
 
     [DllImport(Library, CallingConvention = CallingConvention.Winapi, ExactSpelling = true)]
     internal static extern void vkCmdPipelineBarrier(nint commandBuffer, int srcStageMask, int dstStageMask, int dependencyFlags,
