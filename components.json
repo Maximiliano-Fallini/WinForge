@@ -1674,7 +1674,7 @@
                                                 "sha256":  "9a60bc25d90d444f827822c098ffe1e8f66d373aa48089450c1d992f5aecabe8",
                                                 "sizeBytes":  1816161,
                                                 "minAppVersion":  "",
-                                                "stable":  false
+                                                "stable":  true
                                             },
                                             {
                                                 "version":  "0.1.40",
@@ -1754,7 +1754,7 @@
                                                 "sha256":  "e46ad6442d6ccb49ec49707e7e139a714f73bbdd95123337d6c6b86d0be4a44e",
                                                 "sizeBytes":  60612,
                                                 "minAppVersion":  "",
-                                                "stable":  false
+                                                "stable":  true
                                             },
                                             {
                                                 "version":  "1.0.5",
@@ -1808,7 +1808,7 @@
                                                 "sha256":  "11c174d06514972ecf25beb4123d9e1d06490d418e9931eb4de0b9e0452b8cf6",
                                                 "sizeBytes":  55064,
                                                 "minAppVersion":  "",
-                                                "stable":  false
+                                                "stable":  true
                                             },
                                             {
                                                 "version":  "1.0.2",
@@ -1855,7 +1855,7 @@
                                                 "sha256":  "f92074349fdff4fbc2bf96a495d784082d99eecf421ddf0ba8f1ce3466ef9ad1",
                                                 "sizeBytes":  97542,
                                                 "minAppVersion":  "",
-                                                "stable":  false
+                                                "stable":  true
                                             },
                                             {
                                                 "version":  "1.0.0",
@@ -1885,7 +1885,7 @@
                                                 "sha256":  "da08f052c2764ddb7d70cccd4c8f96e2c4409d8099213218a5c8c14d01c9aaa2",
                                                 "sizeBytes":  52918,
                                                 "minAppVersion":  "",
-                                                "stable":  false
+                                                "stable":  true
                                             },
                                             {
                                                 "version":  "1.0.1",
