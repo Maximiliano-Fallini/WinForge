@@ -1904,6 +1904,106 @@
                                                 "stable":  false
                                             }
                                         ]
+                       },
+                       {
+                           "id":  "limpieza",
+                           "icon":  "",
+                           "category":  "Sistema",
+                           "version":  "1.0.0",
+                           "minAppVersion":  "",
+                           "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/limpieza-1.0.0.zip",
+                           "sha256":  "a3d4a8fade9109672a80f57755fee9cbf27a56c76083e6f90e945e995cfe86dd",
+                           "sizeBytes":  95036,
+                           "name":  "Limpieza del dispositivo",
+                           "description":  "Liberá espacio en el disco: caché, temporales, papelera, duplicados y apps de inicio.",
+                           "versions":  [
+                                            {
+                                                "version":  "1.0.0",
+                                                "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/limpieza-1.0.0.zip",
+                                                "sha256":  "a3d4a8fade9109672a80f57755fee9cbf27a56c76083e6f90e945e995cfe86dd",
+                                                "sizeBytes":  95036,
+                                                "minAppVersion":  "",
+                                                "stable":  true
+                                            }
+                                        ],
+                           "i18n":  {
+                                        "en-US":  {
+                                                      "name":  "Device Cleanup",
+                                                      "description":  "Free up disk space: cache, temp files, recycle bin, duplicates and startup apps."
+                                                  },
+                                        "pt-BR":  {
+                                                      "name":  "Limpeza do dispositivo",
+                                                      "description":  "Libere espaço no disco: cache, temporários, lixeira, duplicados e apps de início."
+                                                  },
+                                        "de-DE":  {
+                                                      "name":  "Gerätebereinigung",
+                                                      "description":  "Speicherplatz freigeben: Cache, Temp-Dateien, Papierkorb, Duplikate und Autostart-Apps."
+                                                  },
+                                        "fr-FR":  {
+                                                      "name":  "Nettoyage de l\u0027appareil",
+                                                      "description":  "Libérez de l\u0027espace disque : cache, temporaires, corbeille, doublons et applis au démarrage."
+                                                  },
+                                        "ru-RU":  {
+                                                      "name":  "Очистка устройства",
+                                                      "description":  "Освободите место на диске: кэш, временные файлы, корзина, дубликаты и автозагрузка."
+                                                  },
+                                        "zh-CN":  {
+                                                      "name":  "设备清理",
+                                                      "description":  "释放磁盘空间：缓存、临时文件、回收站、重复文件与开机应用。"
+                                                  },
+                                        "pl-PL":  {
+                                                      "name":  "Czyszczenie urządzenia",
+                                                      "description":  "Zwolnij miejsce na dysku: pamięć podręczna, pliki tymczasowe, kosz, duplikaty i aplikacje startowe."
+                                                  },
+                                        "id-ID":  {
+                                                      "name":  "Pembersihan Perangkat",
+                                                      "description":  "Bebaskan ruang disk: cache, file sementara, keranjang sampah, duplikat, dan aplikasi startup."
+                                                  },
+                                        "tr-TR":  {
+                                                      "name":  "Cihaz temizliği",
+                                                      "description":  "Disk alanı boşaltın: önbellek, geçici dosyalar, geri dönüşüm kutusu, yinelenenler ve başlangıç uygulamaları."
+                                                  },
+                                        "vi-VN":  {
+                                                      "name":  "Dọn dẹp thiết bị",
+                                                      "description":  "Giải phóng dung lượng đĩa: bộ đệm, tệp tạm, thùng rác, tệp trùng và ứng dụng khởi động."
+                                                  },
+                                        "it-IT":  {
+                                                      "name":  "Pulizia del dispositivo",
+                                                      "description":  "Libera spazio su disco: cache, file temporanei, cestino, duplicati e app di avvio."
+                                                  },
+                                        "ja-JP":  {
+                                                      "name":  "デバイスのクリーンアップ",
+                                                      "description":  "ディスクの空き容量を確保: キャッシュ、一時ファイル、ゴミ箱、重複ファイル、スタートアップアプリ。"
+                                                  },
+                                        "ko-KR":  {
+                                                      "name":  "장치 정리",
+                                                      "description":  "디스크 공간 확보: 캐시, 임시 파일, 휴지통, 중복 파일, 시작 앱."
+                                                  },
+                                        "zh-TW":  {
+                                                      "name":  "裝置清理",
+                                                      "description":  "釋放磁碟空間：快取、暫存檔、資源回收筒、重複檔案與開機應用程式。"
+                                                  },
+                                        "uk-UA":  {
+                                                      "name":  "Очищення пристрою",
+                                                      "description":  "Звільніть місце на диску: кеш, тимчасові файли, кошик, дублікати та застосунки в автозапуску."
+                                                  },
+                                        "th-TH":  {
+                                                      "name":  "ล้างอุปกรณ์",
+                                                      "description":  "เพิ่มพื้นที่ว่างในดิสก์: แคช ไฟล์ชั่วคราว ถังขยะ ไฟล์ซ้ำ และแอปเริ่มต้น"
+                                                  },
+                                        "cs-CZ":  {
+                                                      "name":  "Čištění zařízení",
+                                                      "description":  "Uvolněte místo na disku: mezipaměť, dočasné soubory, koš, duplikáty a aplikace po spuštění."
+                                                  },
+                                        "nl-NL":  {
+                                                      "name":  "Apparaat opschonen",
+                                                      "description":  "Maak schijfruimte vrij: cache, tijdelijke bestanden, prullenbak, duplicaten en opstart-apps."
+                                                  },
+                                        "pt-PT":  {
+                                                      "name":  "Limpeza do dispositivo",
+                                                      "description":  "Liberte espaço no disco: cache, temporários, reciclagem, duplicados e apps de arranque."
+                                                  }
+                                    }
                        }
                    ]
 }
