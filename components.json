@@ -1914,6 +1914,7 @@
                            "url":  "https://github.com/Maximiliano-Fallini/WinForge/releases/download/components/limpieza-1.0.0.zip",
                            "sha256":  "a3d4a8fade9109672a80f57755fee9cbf27a56c76083e6f90e945e995cfe86dd",
                            "sizeBytes":  95036,
+                           "isNew":  true,
                            "name":  "Limpieza del dispositivo",
                            "description":  "Liberá espacio en el disco: caché, temporales, papelera, duplicados y apps de inicio.",
                            "versions":  [
