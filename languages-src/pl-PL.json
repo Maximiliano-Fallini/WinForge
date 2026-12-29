@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Wymagany przez Monitor czujników i Wentylatory",
     "Falta driver para leer temperatura": "Brak sterownika do odczytu temperatury",
     "Abrir Configuración → Drivers": "Otwórz Ustawienia → Sterowniki",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "Usługa PawnIO nadal działa. Aby ją zatrzymać, uruchom ponownie komputer.",
     "Falta el driver PawnIO": "Brakuje sterownika PawnIO",
     "Temperatura, reloj y potencia del CPU": "Temperatura, taktowanie i moc CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "Monitor potrzebuje PawnIO do odczytu temperatury, taktowania i mocy CPU. To ten sam sterownik, którego używa LibreHardwareMonitor, i zarządza się nim w Ustawienia → Sterowniki.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "Temperatura GPU średnia (°C)",
     "CPU temp media (°C)": "Temperatura procesora średnia (°C)",
     "Escenario": "Scenariusz",
-    "Resultados": "Wyniki"
+    "Resultados": "Wyniki",
+    "Estilo del footer": "Styl stopki",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "Wybierz materiał obudowy stopki biblioteki 3D. Kolor poniżej barwi stopkę i kartridże.",
+    "Negro piano": "Czerń fortepianowa",
+    "Cepillado": "Szczotkowany",
+    "Titanio arenado": "Piaskowany tytan",
+    "Carbono forjado": "Kuty węgiel",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Włókno węglowe · Splot skośny 2×2",
+    "Carbono forjado · Contorno técnico": "Kuty węgiel · Techniczny kontur",
+    "Plástico satinado": "Plastik satynowy",
+    "Vidrio ahumado": "Przyciemnione szkło"
   }
 }

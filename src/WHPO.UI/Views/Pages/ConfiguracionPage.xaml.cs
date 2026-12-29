@@ -69,6 +69,14 @@ public sealed partial class ConfiguracionPage : Page
     private readonly Dictionary<string, (Border Ring, FontIcon Check, FontIcon? ThemeGlyph)> _cardSkinSwatches = new();
     private bool _buildingCardSkin;
 
+    // Selector del material del footer (estilo del chasis del pie): una muestra por
+    // material fusionado de FooterStyle, con el tramo de chasis pintado por el mismo
+    // código que el dock (CartridgeDock.PaintFooterStyleSwatchPng). _buildingFooterStyle
+    // evita que reflejar la selección guardada dispare el guardado y el repintado.
+    private readonly Dictionary<string, (Image Image, Border Frame, Border Check)> _footerStyleTiles = new();
+    private bool _buildingFooterStyle;
+    private static readonly Dictionary<string, BitmapImage> _footerStyleSwatches = new();
+
     // Pie de la biblioteca 3D: consola anclada o barra flotante (estilo Carthage).
 
     // Sección de desarrollo: visible solo en builds de desarrollo (ver
@@ -213,12 +221,15 @@ public sealed partial class ConfiguracionPage : Page
             // Inclinación de las cards 3D al pasar el mouse: activada de fábrica.
             CardTiltToggle.IsOn = _settingsService.Get("biblioteca.cards3D.tilt", true);
 
-            // Paleta de la apariencia 3D antes de pintar las miniaturas y las muestras.
+            // Paleta de la apariencia 3D y material del footer antes de pintar las
+            // miniaturas y las muestras.
             WHPO_UI.Controls.CardSkin.Refresh();
+            WHPO_UI.Controls.FooterStyle.Refresh();
             WHPO_UI.Controls.ConsoleModel.Set(_settingsService.Get(
                 WHPO_UI.Controls.ConsoleModel.SettingKey, WHPO_UI.Controls.ConsoleModel.DefaultId));
             PaintLibraryStylePreviews();
             BuildCardSkinPicker();
+            BuildFooterStylePicker();
             BuildConsoleModelPicker();
 
             // Pestaña Apariencia: los controles reflejan el ajuste VIGENTE (el que tienen
@@ -785,6 +796,154 @@ public sealed partial class ConfiguracionPage : Page
     }
 
     /// <summary>
+    /// Arma el selector del material del footer en Apariencia: una muestra por opción de
+    /// <see cref="WHPO_UI.Controls.FooterStyle"/>, con el tramo de chasis pintado por el
+    /// mismo código que el dock y el color elegido. Se rearma al cambiar de idioma; la
+    /// selección vigente se refleja sin guardar nada.
+    /// </summary>
+    private void BuildFooterStylePicker()
+    {
+        if (FooterStyleHost == null) return;
+        WHPO_UI.Controls.FooterStyle.Refresh();
+        _buildingFooterStyle = true;
+        try
+        {
+            FooterStyleHost.Children.Clear();
+            _footerStyleTiles.Clear();
+            string current = WHPO_UI.Controls.FooterStyle.CurrentId;
+            foreach (var option in WHPO_UI.Controls.FooterStyle.Options)
+            {
+                var image = new Image { Width = 96, Height = 36, Stretch = Stretch.Fill };
+                var check = new Border
+                {
+                    Width = 16, Height = 16, CornerRadius = new CornerRadius(8),
+                    Background = WHPO_UI.ThemeBrushes.Get("AccentBrush"),
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, -6, -6, 0),
+                    Visibility = Visibility.Collapsed,
+                    Child = new FontIcon
+                    {
+                        Glyph = "\uE73E", FontSize = 9,
+                        Foreground = WHPO_UI.ThemeBrushes.Get("AccentForegroundBrush")
+                    }
+                };
+                // El marco mide 102×42 y la muestra 96×36: dos píxeles de aire y el aro de
+                // acento (2 px) al seleccionar, sin mover el resto de las muestras.
+                const double tileWidth = 120, labelHeight = 34;
+                var frame = new Border
+                {
+                    Width = 102, Height = 42, CornerRadius = new CornerRadius(10),
+                    BorderThickness = new Thickness(2), Padding = new Thickness(1),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    Child = new Grid { Children = { image, check } }
+                };
+                var label = new TextBlock
+                {
+                    // Traducida al armar: el contenido de un RadioButton no está en el
+                    // árbol visual hasta que se aplica la plantilla, y el walker de I18n
+                    // no lo alcanzaría. Al cambiar de idioma se rearma el selector.
+                    Text = I18n.T(option.Label),
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = WHPO_UI.ThemeBrushes.Get("SecondaryTextBrush")
+                };
+                // Todas las fichas miden lo mismo: el marco de la muestra queda alineado y
+                // la etiqueta reserva dos líneas aunque el nombre ocupe una sola.
+                var labelHost = new Grid
+                {
+                    Width = tileWidth, Height = labelHeight,
+                    Children = { label }
+                };
+                var tile = new RadioButton
+                {
+                    Style = (Style)Resources["CardSkinSwatch"],
+                    GroupName = "FooterStyle",
+                    Tag = option.Id,
+                    Content = new StackPanel { Width = tileWidth, Spacing = 4, Children = { frame, labelHost } },
+                    IsChecked = string.Equals(option.Id, current, StringComparison.OrdinalIgnoreCase)
+                };
+                tile.Checked += FooterStyleTile_Checked;
+                _footerStyleTiles[option.Id] = (image, frame, check);
+                FooterStyleHost.Children.Add(tile);
+            }
+            RefreshFooterStyleSwatches();
+        }
+        finally
+        {
+            _buildingFooterStyle = false;
+        }
+        UpdateFooterStyleSelection();
+    }
+
+    /// <summary>Repinta las muestras de material con el color vigente de CardSkin.</summary>
+    private void RefreshFooterStyleSwatches()
+    {
+        foreach (var (id, parts) in _footerStyleTiles)
+            parts.Image.Source = FooterStyleSwatchImage(id);
+    }
+
+    /// <summary>
+    /// Tramo de chasis del material para su muestra, cacheado por material y color
+    /// (mover el selector de color no vuelve a rasterizar las muestras).
+    /// </summary>
+    private static BitmapImage? FooterStyleSwatchImage(string id)
+    {
+        string key = $"{id}|{WHPO_UI.Controls.CardSkin.Current.Key}";
+        if (_footerStyleSwatches.TryGetValue(key, out var cached)) return cached;
+        try
+        {
+            byte[] png = WHPO_UI.Controls.CartridgeDock.PaintFooterStyleSwatchPng(id, 192, 72);
+            using var stream = new MemoryStream(png);
+            stream.Position = 0;
+            using var ras = stream.AsRandomAccessStream();
+            var image = new BitmapImage();
+            image.SetSource(ras);
+            if (_footerStyleSwatches.Count >= 48) _footerStyleSwatches.Clear();
+            _footerStyleSwatches[key] = image;
+            return image;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Marca el material elegido con el aro de acento y el tilde.</summary>
+    private void UpdateFooterStyleSelection()
+    {
+        string current = WHPO_UI.Controls.FooterStyle.CurrentId;
+        foreach (var (id, parts) in _footerStyleTiles)
+        {
+            bool selected = string.Equals(id, current, StringComparison.OrdinalIgnoreCase);
+            parts.Frame.BorderBrush = selected
+                ? WHPO_UI.ThemeBrushes.Get("AccentBrush")
+                : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            parts.Check.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    /// Elige el material del chasis del pie. Se guarda al instante
+    /// ("biblioteca.footer.style"); la vista previa de la consola lo repinta en el acto y
+    /// la biblioteca lo toma al volver.
+    /// </summary>
+    private void FooterStyleTile_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_buildingFooterStyle) return;
+        if (sender is not RadioButton { Tag: string id }) return;
+        if (!string.Equals(WHPO_UI.Controls.FooterStyle.CurrentId, id, StringComparison.OrdinalIgnoreCase))
+            WHPO_UI.Controls.FooterStyle.Set(id);
+        UpdateFooterStyleSelection();
+        PaintLibraryStylePreviews();
+    }
+
+    /// <summary>
     /// Refresca la fila de color exacto: la muestra chica y el texto muestran el color
     /// vigente. Si el ajuste es un color a mano se marca con el aro de acento, igual que
     /// las muestras; si no, queda el color que está usando la carcasa ahora.
@@ -867,6 +1026,7 @@ public sealed partial class ConfiguracionPage : Page
             _customPreviewClock.Reset();
             UpdateCardSkinSelection();
             UpdateCardSkinCustomRow();
+            RefreshFooterStyleSwatches();
             _sampleCartridge = null;
             PaintLibraryStylePreviews();
         }
@@ -963,6 +1123,7 @@ public sealed partial class ConfiguracionPage : Page
         }
 
         UpdateCardSkinSelection();
+        RefreshFooterStyleSwatches();
         _sampleCartridge = null;
         PaintLibraryStylePreviews();
     }
@@ -1242,6 +1403,14 @@ public sealed partial class ConfiguracionPage : Page
             SetDriverStatusPill(PawnIoRestartBadge, PawnIoRestartBadgeText,
                 I18n.T("Requiere reinicio"), Feedback.WarningBrush);
         }
+
+        // Desinstalación a medias: el registro ya no está pero el servicio del driver
+        // sigue cargado (LHM lo tiene abierto). El aviso explica que recién se detiene
+        // al reiniciar la PC; con el driver instalado o el servicio detenido no aplica.
+        bool serviceRunning = _pawnIoService.IsServiceRunning();
+        PawnIoServiceStillRunningWarning.Visibility = !status.Installed && serviceRunning
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -1923,6 +2092,7 @@ public sealed partial class ConfiguracionPage : Page
         ThemePickerUi.Relabel(_themeService.CurrentTheme);
         // Las etiquetas de las muestras de carcasa se arman en código: se rearman traducidas.
         BuildCardSkinPicker();
+        BuildFooterStylePicker();
         UpdateDeveloperLogsSize();
         RefreshDriversTab();
 

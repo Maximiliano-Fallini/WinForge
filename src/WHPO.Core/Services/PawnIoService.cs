@@ -46,6 +46,8 @@ public sealed class PawnIoService : IPawnIoService
         return new PawnIoDriverStatus(installed, version, InstallerVersion);
     }
 
+    public bool IsServiceRunning() => PawnIoStatus.IsServiceRunning();
+
     public bool IsRequiredBy(string componentId)
         => !string.IsNullOrWhiteSpace(componentId) && RequiredBy.Contains(componentId);
 

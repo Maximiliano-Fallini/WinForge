@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Sensör monitörü ve Fanlar tarafından gerekli",
     "Falta driver para leer temperatura": "Sıcaklığı okumak için sürücü eksik",
     "Abrir Configuración → Drivers": "Ayarlar → Sürücüler'i aç",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "PawnIO hizmeti hâlâ çalışıyor. Durdurmak için bilgisayarı yeniden başlatın.",
     "Falta el driver PawnIO": "PawnIO sürücüsü eksik",
     "Temperatura, reloj y potencia del CPU": "CPU sıcaklığı, saat hızı ve gücü",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "Monitörün sıcaklık, saat hızı ve CPU gücünü okuması için PawnIO gerekir. LibreHardwareMonitor'un kullandığı sürücünün aynısıdır ve Ayarlar → Sürücüler bölümünden yönetilir.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "GPU sıcaklığı ortalama (°C)",
     "CPU temp media (°C)": "CPU sıcaklığı ortalama (°C)",
     "Escenario": "Senaryo",
-    "Resultados": "Sonuçlar"
+    "Resultados": "Sonuçlar",
+    "Estilo del footer": "Alt bilgi stili",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "3D kütüphane alt bilgisinin gövde malzemesini seçin. Aşağıdaki renk alt bilgiyi ve kartuşları renklendirir.",
+    "Negro piano": "Piyano siyahı",
+    "Cepillado": "Fırçalanmış",
+    "Titanio arenado": "Kumlama titanyum",
+    "Carbono forjado": "Dövme karbon",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Karbon fiber · 2×2 diyagonal dokuma",
+    "Carbono forjado · Contorno técnico": "Dövme karbon · Teknik kontur",
+    "Plástico satinado": "Saten plastik",
+    "Vidrio ahumado": "Füme cam"
   }
 }

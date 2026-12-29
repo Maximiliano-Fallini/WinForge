@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Benötigt von Sensor-Monitor und Lüftern",
     "Falta driver para leer temperatura": "Treiber zum Lesen der Temperatur fehlt",
     "Abrir Configuración → Drivers": "Einstellungen → Treiber öffnen",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "Der PawnIO-Dienst läuft weiter. Starten Sie den Computer neu, um ihn zu beenden.",
     "Falta el driver PawnIO": "Der PawnIO-Treiber fehlt",
     "Temperatura, reloj y potencia del CPU": "Temperatur, Takt und Leistung der CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "Der Monitor braucht PawnIO, um Temperatur, Takt und Leistung der CPU zu lesen. Es ist derselbe Treiber, den LibreHardwareMonitor nutzt, und wird unter Einstellungen → Treiber verwaltet.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "GPU-Temperatur Durchschnitt (°C)",
     "CPU temp media (°C)": "CPU-Temperatur Durchschnitt (°C)",
     "Escenario": "Szenario",
-    "Resultados": "Ergebnisse"
+    "Resultados": "Ergebnisse",
+    "Estilo del footer": "Stil der Fußleiste",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "Wählen Sie das Gehäusematerial der Fußleiste der 3D-Bibliothek. Die Farbe unten tönt die Fußleiste und die Cartridges.",
+    "Negro piano": "Klavierschwarz",
+    "Cepillado": "Gebürstet",
+    "Titanio arenado": "Sandgestrahltes Titan",
+    "Carbono forjado": "Schmiedekohlenstoff",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Carbonfaser · 2×2-Köperbindung",
+    "Carbono forjado · Contorno técnico": "Schmiedekohlenstoff · Technische Kontur",
+    "Plástico satinado": "Satinierter Kunststoff",
+    "Vidrio ahumado": "Rauchglas"
   }
 }

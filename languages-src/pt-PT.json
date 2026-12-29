@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Necessário pelo Monitor de sensores e Ventoinhas",
     "Falta driver para leer temperatura": "Falta o controlador para ler a temperatura",
     "Abrir Configuración → Drivers": "Abrir Definições → Controladores",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "O serviço do PawnIO continua em execução. Para o parar, reinicie o computador.",
     "Falta el driver PawnIO": "Falta o controlador PawnIO",
     "Temperatura, reloj y potencia del CPU": "Temperatura, relógio e potência da CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "O monitor precisa do PawnIO para ler a temperatura, o relógio e a potência da CPU. É o mesmo controlador que o LibreHardwareMonitor usa e é gerido em Definições → Controladores.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "Temperatura da GPU média (°C)",
     "CPU temp media (°C)": "Temperatura da CPU média (°C)",
     "Escenario": "Cenário",
-    "Resultados": "Resultados"
+    "Resultados": "Resultados",
+    "Estilo del footer": "Estilo do rodapé",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "Escolha o material do chassis do rodapé da biblioteca 3D. A cor abaixo tinge o rodapé e os cartuchos.",
+    "Negro piano": "Preto piano",
+    "Cepillado": "Escovado",
+    "Titanio arenado": "Titânio jateado",
+    "Carbono forjado": "Carbono forjado",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Fibra de carbono · Tecido 2×2 diagonal",
+    "Carbono forjado · Contorno técnico": "Carbono forjado · Contorno técnico",
+    "Plástico satinado": "Plástico acetinado",
+    "Vidrio ahumado": "Vidro fumado"
   }
 }

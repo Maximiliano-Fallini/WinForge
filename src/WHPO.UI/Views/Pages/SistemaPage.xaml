@@ -63,8 +63,8 @@
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock x:Name="CpuUsageText" Text="0%" FontWeight="Bold" FontSize="24"/>
                                     <TextBlock x:Name="CpuTempText" Text="" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,3"/>
-                                    <!-- Sin PawnIO no hay temperatura del CPU: la badge ocupa ese
-                                         lugar y lleva directo a la pestaña Drivers. -->
+                                    <!-- Si el servicio de PawnIO no está corriendo no hay temperatura
+                                         del CPU: la badge ocupa ese lugar y lleva directo a la pestaña Drivers. -->
                                     <Button x:Name="CpuPawnIoMissingBadge"
                                             Style="{StaticResource DriverMissingBadgeButtonStyle}"
                                             Visibility="Collapsed"

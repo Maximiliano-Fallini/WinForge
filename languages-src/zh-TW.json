@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "感測器監視器和風扇需要它",
     "Falta driver para leer temperatura": "缺少讀取溫度的驅動程式",
     "Abrir Configuración → Drivers": "開啟設定 → 驅動程式",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "PawnIO 服務仍在執行中。如要停止該服務，請重新啟動電腦。",
     "Falta el driver PawnIO": "缺少 PawnIO 驅動程式",
     "Temperatura, reloj y potencia del CPU": "CPU 的溫度、頻率和功耗",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "監視器需要 PawnIO 來讀取溫度、頻率和 CPU 功耗。它與 LibreHardwareMonitor 使用的是同一個驅動程式，在設定 → 驅動程式中管理。",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "GPU 溫度 平均 (°C)",
     "CPU temp media (°C)": "CPU 溫度 平均 (°C)",
     "Escenario": "場景",
-    "Resultados": "結果"
+    "Resultados": "結果",
+    "Estilo del footer": "頁尾樣式",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "選擇 3D 遊戲庫頁尾外殼的材質。下方顏色會為頁尾和卡帶上色。",
+    "Negro piano": "鋼琴黑",
+    "Cepillado": "拉絲",
+    "Titanio arenado": "噴砂鈦",
+    "Carbono forjado": "鍛造碳纖維",
+    "Fibra de carbono · Tejido 2×2 diagonal": "碳纖維 · 2×2 斜紋編織",
+    "Carbono forjado · Contorno técnico": "鍛造碳纖維 · 技術輪廓",
+    "Plástico satinado": "緞面塑膠",
+    "Vidrio ahumado": "煙燻玻璃"
   }
 }

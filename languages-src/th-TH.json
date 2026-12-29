@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "ต้องใช้โดยมอนิเตอร์เซนเซอร์และพัดลม",
     "Falta driver para leer temperatura": "ไม่มีไดรเวอร์สำหรับอ่านอุณหภูมิ",
     "Abrir Configuración → Drivers": "เปิด การตั้งค่า → ไดรเวอร์",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "บริการ PawnIO ยังทำงานอยู่ ต้องรีสตาร์ทเครื่องเพื่อหยุดบริการนี้",
     "Falta el driver PawnIO": "ไม่มีไดรเวอร์ PawnIO",
     "Temperatura, reloj y potencia del CPU": "อุณหภูมิ คล็อก และกำลังไฟของ CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "มอนิเตอร์ต้องใช้ PawnIO เพื่ออ่านอุณหภูมิ คล็อก และกำลังไฟของ CPU เป็นไดรเวอร์เดียวกับที่ LibreHardwareMonitor ใช้ และจัดการใน การตั้งค่า → ไดรเวอร์",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "อุณหภูมิ GPU ค่าเฉลี่ย (°C)",
     "CPU temp media (°C)": "อุณหภูมิซีพียู ค่าเฉลี่ย (°C)",
     "Escenario": "สถานการณ์",
-    "Resultados": "ผลลัพธ์"
+    "Resultados": "ผลลัพธ์",
+    "Estilo del footer": "สไตล์ส่วนท้าย",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "เลือกวัสดุตัวเครื่องของส่วนท้ายคลังเกม 3D สีด้านล่างจะย้อมส่วนท้ายและการ์ดทริดจ์",
+    "Negro piano": "สีดำเปียโน",
+    "Cepillado": "ขัดด้าน",
+    "Titanio arenado": "ไทเทเนียมพ่นทราย",
+    "Carbono forjado": "คาร์บอนฟอร์จ",
+    "Fibra de carbono · Tejido 2×2 diagonal": "เส้นใยคาร์บอน · ทอลายทแยง 2×2",
+    "Carbono forjado · Contorno técnico": "คาร์บอนฟอร์จ · เส้นโครงทางเทคนิค",
+    "Plástico satinado": "พลาสติกซาติน",
+    "Vidrio ahumado": "กระจกรมดำ"
   }
 }

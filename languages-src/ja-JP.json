@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "センサーモニターとファンが必要としています",
     "Falta driver para leer temperatura": "温度を読み取るドライバーがありません",
     "Abrir Configuración → Drivers": "設定 → ドライバー を開く",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "PawnIO サービスはまだ実行中です。停止するには、コンピューターを再起動してください。",
     "Falta el driver PawnIO": "PawnIO ドライバーがありません",
     "Temperatura, reloj y potencia del CPU": "CPU の温度、クロック、電力",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "モニターが温度、クロック、CPU 電力を読み取るには PawnIO が必要です。LibreHardwareMonitor が使うのと同じドライバーで、設定 → ドライバー で管理します。",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "GPU 温度 平均 (°C)",
     "CPU temp media (°C)": "CPU温度 平均 (℃)",
     "Escenario": "シナリオ",
-    "Resultados": "結果"
+    "Resultados": "結果",
+    "Estilo del footer": "フッターのスタイル",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "3D ライブラリのフッター筐体の素材を選択します。下の色がフッターとカートリッジに反映されます。",
+    "Negro piano": "ピアノブラック",
+    "Cepillado": "ブラッシュ仕上げ",
+    "Titanio arenado": "サンドブラストチタン",
+    "Carbono forjado": "鍛造カーボン",
+    "Fibra de carbono · Tejido 2×2 diagonal": "カーボンファイバー · 2×2 ツイル織り",
+    "Carbono forjado · Contorno técnico": "鍛造カーボン · テクニカルアウトライン",
+    "Plástico satinado": "サテンプラスチック",
+    "Vidrio ahumado": "スモークガラス"
   }
 }

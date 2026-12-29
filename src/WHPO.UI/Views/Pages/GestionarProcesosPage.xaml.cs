@@ -97,7 +97,11 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     // estático corre en el .cctor y lanza RPC_E_WRONG_THREAD (0x8001010E).
     private static readonly Windows.UI.Color BetaColor = Windows.UI.Color.FromArgb(255, 255, 212, 0);
     private const int GridColumns = 3;
-    private const double MaxCardWidth3D = 205;
+    // Ancho FIJO de la card 3D de juego (cartucho visible: 8 px menos por el padding de
+    // 4 px de cada lado). No depende del ancho de la ventana: al agrandarla se suman
+    // columnas en vez de achicar los cartuchos. El conector del footer usa esta misma
+    // medida (ver _dockCardWidth).
+    private const double FixedCardWidth3D = 192;
     // En Emuladores de consolas la grilla muestra hardware, no cartuchos: con menos
     // columnas y cards más anchas la consola se ve a un tamaño que se aprecia.
     // La card de un emulador es horizontal (consola a la izquierda, ficha a la
@@ -406,6 +410,9 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // porque el acento del tema vive en recursos de XAML y los pintores corren en
         // segundo plano. Al volver de Configuración → Apariencia ya toma el color nuevo.
         CardSkin.Refresh();
+        // Material del chasis del pie (Configuración → Apariencia): se relee acá para que
+        // el dock lo tome al volver, sin reiniciar la app.
+        FooterStyle.Refresh();
         // Modelo de consola elegido en Apariencia: define tapa y grosor de la malla.
         ConsoleModel.Set(_settings.Get(ConsoleModel.SettingKey, ConsoleModel.DefaultId));
         // UN solo rebuild coalescado por visita: RequestCartridgeDockUpdate hace
@@ -6849,12 +6856,13 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     private const double DockApproachGap = 6;
     private const double DockLipWall = 9; // paredes laterales del labio frontal
     private const double DockBaySideGap = 12; // margen del pozo a cada lado del cartucho
-    // El cartucho del dock mide SIEMPRE lo mismo que la card 3D de la grilla: la ranura
-    // (boca, labio y pozo) se deriva de ese ancho en vez de usar medidas fijas. Así la
-    // card entra en una ranura de su propio tamaño y no queda más grande que la boca,
-    // sin importar el ancho de la ventana (UpdateCardWidth recalcula _dockCardWidth al
-    // redimensionar y el dock se reconstruye con la medida nueva).
-    private double _dockCardWidth = MaxCardWidth3D - 8;
+    // El cartucho del dock y su conector (boca, labio y pozo) tienen el MISMO ancho FIJO
+    // que la card 3D de la grilla: no se achican ni agrandan al cambiar la ventana.
+    private double _dockCardWidth = FixedCardWidth3D - 8;
+    // Ancho con el que se dibujó el chasis del footer (0 = todavía no se armó). Si el
+    // ancho disponible cambia, hay que reconstruir el dock para que el bitmap y el
+    // layout acompañen al host.
+    private double _dockBarWidth;
     private double DockCardWidth => _dockCardWidth;
     // Whole DIPs avoid layout-rounding offsets between the bay clip and slot lip.
     private double DockCardHeight => Math.Ceiling(DockCardWidth * CartridgeHeightRatio);
@@ -7844,14 +7852,19 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
 
     private void UpdateCartridgeDockWidth()
     {
-        // Barra centrada, con aire a los costados y abajo, sin cambiar la ranura. Si la
-        // vista es angosta se oculta el texto largo del Modo rendimiento para no
-        // apretar la ranura.
+        // Barra centrada, con aire a los costados y abajo, sin cambiar la ranura. El
+        // chasis mide siempre 980×66 cuando entra en la ventana; solo en ventanas muy
+        // angostas se recorta el ancho para que no se salga. Si la vista es angosta se
+        // oculta el texto largo del Modo rendimiento para no apretar la ranura.
         if (RootGrid.ActualWidth <= 0) return;
         double available = Math.Max(320, RootGrid.ActualWidth - FloatingFooterInset * 2);
-        CartridgeDockHost.Width = Math.Min(FloatingFooterMaxWidth, available);
+        double barWidth = Math.Min(FloatingFooterMaxWidth, available);
+        bool widthChanged = _dockBarWidth > 0 && Math.Abs(barWidth - _dockBarWidth) >= 0.5;
+        CartridgeDockHost.Width = barWidth;
         CartridgeDockHost.HorizontalAlignment = HorizontalAlignment.Center;
         CartridgeDockHost.Margin = new Thickness(0, 0, 0, FloatingFooterGap);
+        if (widthChanged && _cards3D && CartridgeDockHost.Visibility == Visibility.Visible)
+            ScheduleDockGeometryUpdate();
         if (_cards3D && GameBoostCard.Parent != null && GameBoostCard.Parent != HeaderPanel)
         {
             bool compact = RootGrid.ActualWidth < 760;
@@ -7943,25 +7956,27 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             if (inDock)
             {
                 CartridgeDock.StyleWell(GameBoostCard);
-                GameBoostPanel.Spacing = 6;
+                // Estilo compacto: el módulo vive en un pocillo empotrado de 32 px
+                // (LED + etiqueta + botones circulares) y el switch/dial queda afuera.
+                // Centrado en la cara útil, igual que el ala izquierda.
+                CartridgeDock.StyleCompactWell(GameBoostWell, GameBoostLed, compact: true);
+                GameBoostPanel.Spacing = 8;
+                GameBoostWellPanel.Spacing = 5;
+                GameBoostLed.Margin = new Thickness(0, 0, 3, 0);
 
                 // En el dock inferior los controles se integran directo sobre el chasis
-                // de la consola (sin div/card encima): etiqueta + "?" (tooltip) + tuerca + switch.
+                // de la consola (sin div/card encima): pocillo + switch.
                 GameBoostIcon.Visibility = Visibility.Collapsed;
 
-                // Etiqueta grabada en el chasis, como "WINFORGE / …": sin partir en dos
-                // líneas, con tracking abierto y un punto más chica que en el header.
-                GameBoostLabel.FontSize = 10.5;
-                GameBoostLabel.CharacterSpacing = 90;
+                // Etiqueta grabada en mayúsculas, con tracking abierto, como la preview.
+                GameBoostLabel.FontSize = 9.5;
+                GameBoostLabel.CharacterSpacing = 110;
                 GameBoostLabel.TextWrapping = TextWrapping.NoWrap;
                 GameBoostLabel.Foreground = CartridgeDock.TextBrush();
                 GameBoostLabel.Visibility = compactDock ? Visibility.Collapsed : Visibility.Visible;
 
-                CartridgeDock.StyleButton(GameBoostInfoButton);
-                GameBoostInfoButton.Width = 24;
-                GameBoostInfoButton.Height = 24;
-                GameBoostInfoButton.Padding = new Thickness(0);
-                GameBoostInfoIcon.FontSize = 11;
+                CartridgeDock.StyleCompactButton(GameBoostInfoButton);
+                GameBoostInfoIcon.FontSize = 10;
                 GameBoostInfoButton.Visibility = Visibility.Visible;
 
                 // El dial también es una pieza del chasis: perilla del plástico del pie
@@ -7969,11 +7984,8 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 // con la tinta del dock.
                 CartridgeDock.StyleSwitch(GameBoostSwitch);
 
-                CartridgeDock.StyleButton(GameBoostSettingsButton);
-                GameBoostSettingsButton.Width = 24;
-                GameBoostSettingsButton.Height = 24;
-                GameBoostSettingsButton.Padding = new Thickness(0);
-                GameBoostSettingsIcon.FontSize = 11;
+                CartridgeDock.StyleCompactButton(GameBoostSettingsButton);
+                GameBoostSettingsIcon.FontSize = 10;
                 GameBoostSettingsText.Visibility = Visibility.Collapsed;
                 ToolTipService.SetToolTip(GameBoostSettingsButton, I18n.T("Configuración"));
             }
@@ -7981,12 +7993,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             {
                 GameBoostCard.Tag = null;
                 CartridgeDock.ClearDockResources(GameBoostCard);
+                CartridgeDock.StyleCompactWell(GameBoostWell, GameBoostLed, compact: false);
                 GameBoostCard.CornerRadius = new CornerRadius(10);
                 GameBoostCard.Padding = new Thickness(14, 9, 14, 9);
                 GameBoostCard.BorderThickness = new Thickness(0);
                 GameBoostCard.ClearValue(Border.BorderBrushProperty);
                 GameBoostCard.Background = ThemeBrushes.GetSurface("CardBackgroundBrush");
                 GameBoostPanel.Spacing = 12;
+                GameBoostWellPanel.Spacing = 12;
 
                 GameBoostIcon.Width = 28;
                 GameBoostIcon.Height = 28;
@@ -8003,6 +8017,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
                 CartridgeDock.ClearDockResources(GameBoostInfoButton);
                 GameBoostInfoButton.Visibility = Visibility.Visible;
                 GameBoostInfoButton.Width = 28;
+                GameBoostInfoButton.ClearValue(FrameworkElement.HeightProperty);
                 GameBoostInfoButton.Padding = new Thickness(0);
                 GameBoostInfoButton.CornerRadius = new CornerRadius(14);
                 GameBoostInfoButton.BorderThickness = new Thickness(1);
@@ -8181,6 +8196,12 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     }
 
     /// <summary>
+    /// Lo que define el aspecto del chasis del pie: color de carcasa (CardSkin) y
+    /// material del footer (FooterStyle). El rebuild se dispara cuando cambia la clave.
+    /// </summary>
+    private static string DockLookKey() => $"{CardSkin.Current.Key}|{FooterStyle.CurrentId}";
+
+    /// <summary>
     /// Chequea si el dock ya está armado y la card vive en él (en el árbol vivo):
     /// en ese caso el rebuild es redundante y se salta. Sin esto, cada
     /// RequestCartridgeDockUpdate hacía Clear()+Add del host aunque nada hubiera
@@ -8192,7 +8213,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         if (CartridgeDockHost.Children.Count == 0) return false;
         if (CartridgeDockHost.Visibility != Visibility.Visible) return false;
         if (GameBoostCard.Parent == HeaderPanel) return false;
-        if (!string.Equals(_dockSkinKey, CardSkin.Current.Key, StringComparison.Ordinal)) return false;
+        if (!string.Equals(_dockSkinKey, DockLookKey(), StringComparison.Ordinal)) return false;
         return GameBoostCardInLiveTree();
     }
 
@@ -8462,15 +8483,21 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             Children = { statusLine1, statusLine2 }
         };
 
+        // El conector se clava en el centro exacto de la barra: el puerto va superpuesto
+        // y centrado en la fila, y las alas reservan su franja central. Antes dependía
+        // del reparto de columnas *, que se corre si un ala pide más ancho que su mitad.
+        double portClearance = (DockPortWidth + 24) * 0.5;
         // El ala izquierda (luz + texto) se centra en la CARA ÚTIL del pie, arriba de la
         // costura moldeada: la hendidura se lleva los primeros 11 DIP.
         var leftWing = new Grid
         {
             ColumnSpacing = 12,
             VerticalAlignment = VerticalAlignment.Center,
-            // El bloque se centra en la CARA ÚTIL: de la hendidura a la costura, así ni
-            // el texto ni los botones cruzan la línea moldeada (DockSeamGap = 66 - 49).
-            Margin = new Thickness(0, 0, 0, DockSeamGap),
+            // El bloque se centra en la CARA SUPERIOR del chasis: del borde de arriba a
+            // la costura (centro y=24.5). El contenido arranca en FloatingDip (11), así
+            // que un margen superior negativo de 11 lo sube 5.5 y deja el mismo aire
+            // arriba (8.5) que hasta la costura (8.5). Ver DockSeamGap = 66 - 49.
+            Margin = new Thickness(0, -CartridgeDock.FloatingDip, portClearance, DockSeamGap),
             Children = { _dockLedHost, statusText }
         };
         leftWing.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -8586,13 +8613,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_dockSlotBorder, I18n.T("Ranura de cartucho"));
         // Ala derecha: la card del Modo rendimiento (mudada desde el header). Es el
         // único control del ala y comparte eje con la luz y el texto del ala izquierda:
-        // ambas se centran en la cara útil, arriba de la costura moldeada.
+        // ambas se centran en la cara superior del chasis (centro y=24.5), con el mismo
+        // margen superior negativo que el ala izquierda para compensar FloatingDip.
         var rightWing = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, DockSeamGap),
+            Margin = new Thickness(portClearance, -CartridgeDock.FloatingDip, 0, DockSeamGap),
             HorizontalAlignment = HorizontalAlignment.Right
         };
 
@@ -8609,17 +8637,19 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         };
         _dockSlotBorder.VerticalAlignment = VerticalAlignment.Top;
         // El contenido se centra debajo de la hendidura: el puerto se ancla arriba de
-        // esa área para que la boca (y el centro de inserción) quede en y=11.
+        // esa área para que la boca (y el centro de inserción) quede en y=11. Va
+        // superpuesto y centrado en la fila completa: su eje es el de la barra.
         port.VerticalAlignment = VerticalAlignment.Top;
-        var dockRow = new Grid { ColumnSpacing = 12 };
-        dockRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        dockRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        dockRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(port, 1);
-        Grid.SetColumn(rightWing, 2);
-        dockRow.Children.Add(leftWing);
-        dockRow.Children.Add(port);
-        dockRow.Children.Add(rightWing);
+        port.HorizontalAlignment = HorizontalAlignment.Center;
+        // Las alas viven en dos mitades iguales y dejan libre la franja del conector.
+        var wings = new Grid { ColumnSpacing = 24 };
+        wings.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        wings.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(leftWing, 0);
+        Grid.SetColumn(rightWing, 1);
+        wings.Children.Add(leftWing);
+        wings.Children.Add(rightWing);
+        var dockRow = new Grid { Children = { wings, port } };
 
         // El ancho del host se fija antes de construir el vidrio: la silueta de la barra
         // flotante se dibuja con ese ancho exacto (la hendidura queda centrada).
@@ -8630,6 +8660,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
             : Math.Min(FloatingFooterMaxWidth, Math.Max(320, RootGrid.ActualWidth - FloatingFooterInset * 2));
         FrameworkElement dockShell = CartridgeDock.CreateFloatingShell(
             dockRow, DockFooterHeight, barWidth, DockPortWidth, hasConnected);
+        _dockBarWidth = barWidth;
         // El pie se pega al fondo del layout: arriba queda el aire donde entra la torre
         // del cartucho. En el estilo flotante ese fondo está separado del borde de la
         // ventana por el margen del host.
@@ -8648,7 +8679,7 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         // al header.
         CartridgeDockHost.Children.Clear();
         CartridgeDockHost.Children.Add(dockLayout);
-        _dockSkinKey = CardSkin.Current.Key;
+        _dockSkinKey = DockLookKey();
         // Estado vigente de la regla en el texto del footer (si hay una partida
         // con regla enganchada, manda ese mensaje sobre el texto base).
         UpdateDockStatusText();
@@ -11087,7 +11118,12 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         double avail = w - (ScrollBarReserve + sidePad * 2);
         if (avail <= 0) return baseCols;
 
-        double maxCardW = _cards3D ? (IsEmulatorFilter ? MaxCardWidthConsole3D : MaxCardWidth3D) : MaxCardWidthVanilla;
+        // Cartuchos 3D de juego: ancho fijo. La ventana más ancha suma columnas, nunca
+        // achica las piezas.
+        if (_cards3D && !IsEmulatorFilter)
+            return Math.Max(1, (int)Math.Floor((avail + GridCardSpacing) / (FixedCardWidth3D + GridCardSpacing)));
+
+        double maxCardW = _cards3D ? MaxCardWidthConsole3D : MaxCardWidthVanilla;
         double minCardW = _cards3D ? MinCardWidth3D : MinCardWidthVanilla;
 
         // Si la ventana es más ancha (p. ej. maximizada o en pantalla completa),
@@ -11108,10 +11144,6 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
     {
         double w = LibraryScroll.ActualWidth;
         if (w <= 0) return;
-        // La ranura del dock sigue el ancho de la card 3D: se actualiza ANTES del
-        // early-out de la grilla vacía, así la consola también conserva la medida
-        // cuando no hay juegos que dibujar.
-        UpdateDockCardWidth(w);
         if (_cards.Count == 0 && _skeletonCards.Count == 0) return;
         // Reserva fija de la canaleta del scrollbar (LibraryPanel margen derecho = 14)
         // más el aire lateral que necesita el tilt de los cartuchos en los bordes.
@@ -11130,10 +11162,20 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         if (_skeletonActive && _skeletonPanel != null && cols != _skeletonGridCols)
             ReflowSkeleton(cols);
         double avail = w - reserve;
-        double maxCardW = _cards3D ? (IsEmulatorFilter ? MaxCardWidthConsole3D : MaxCardWidth3D) : MaxCardWidthVanilla;
-        double minCardW = _cards3D ? MinCardWidth3D : MinCardWidthVanilla;
-        double rawCardWidth = (avail - GridCardSpacing * (cols - 1)) / cols;
-        double cardWidth = Math.Clamp(rawCardWidth, minCardW, maxCardW);
+        double cardWidth;
+        if (_cards3D && !IsEmulatorFilter)
+        {
+            // Cartuchos 3D de juego: tamaño fijo, igual que el asiento del dock y el
+            // conector del footer. No cambian al maximizar ni al redimensionar.
+            cardWidth = FixedCardWidth3D;
+        }
+        else
+        {
+            double maxCardW = _cards3D ? MaxCardWidthConsole3D : MaxCardWidthVanilla;
+            double minCardW = _cards3D ? MinCardWidth3D : MinCardWidthVanilla;
+            double rawCardWidth = (avail - GridCardSpacing * (cols - 1)) / cols;
+            cardWidth = Math.Clamp(rawCardWidth, minCardW, maxCardW);
+        }
         // Aire perimetral para que el tilt y la elevación de las cards en la primera/
         // última columna y en la primera/última fila no queden cortados por el borde de
         // LibraryContentGrid ni por el viewport del scroll.
@@ -11195,35 +11237,14 @@ public sealed partial class GestionarProcesosPage : Page, IBackgroundPausable
         }
     }
 
-    /// <summary>
-    /// Mantiene el cartucho (y la ranura) del dock con el mismo ancho que la card 3D
-    /// de la grilla. Repite el cálculo de columnas de <see cref="UpdateCardWidth"/> a
-    /// propósito: tiene que valer también con la biblioteca vacía, donde ese método
-    /// corta antes de tocar las cards.
-    /// </summary>
-    private void UpdateDockCardWidth(double libraryWidth)
-    {
-        if (!_cards3D) return;
-        double sidePad = 18;
-        double reserve = ScrollBarReserve + sidePad * 2;
-        int cols = GetEffectiveColumns();
-        double avail = libraryWidth - reserve;
-        double rawCardWidth = (avail - GridCardSpacing * (cols - 1)) / cols;
-        double cardWidth = Math.Clamp(rawCardWidth, MinCardWidth3D, MaxCardWidth3D);
-        // La card se dibuja dentro de un Border con 4 px de padding: el cartucho
-        // visible (el que entra en la ranura) mide 8 px menos.
-        double dockCardWidth = Math.Max(1, cardWidth - 8);
-        if (Math.Abs(dockCardWidth - _dockCardWidth) < 0.5) return;
-        _dockCardWidth = dockCardWidth;
-        ScheduleDockGeometryUpdate();
-    }
-
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _dockGeometryTimer;
 
     /// <summary>
-    /// Reconstruye el dock cuando cambia el ancho del cartucho 3D, con una espera corta:
+    /// Reconstruye el dock cuando cambia el ancho disponible del chasis (ventanas
+    /// angostas, maximizar/restaurar, o el primer layout real), con una espera corta:
     /// durante el arrastre del borde de la ventana el ancho cambia en cada frame y
-    /// repintar el chasis (GDI+) a 60 fps haría temblar la consola.
+    /// repintar el chasis (GDI+) a 60 fps haría temblar la consola. El cartucho y el
+    /// conector no cambian de tamaño; solo el chasis acompaña el ancho que le toca.
     /// </summary>
     private void ScheduleDockGeometryUpdate()
     {

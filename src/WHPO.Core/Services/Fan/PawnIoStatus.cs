@@ -1,3 +1,5 @@
+using System;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace WHPO.Core.Services.Fan;
@@ -20,8 +22,71 @@ internal static class PawnIoStatus
     private const string UninstallKey =
         @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO";
 
+    private const string ServiceName = "PawnIO";
+    private const uint ScManagerConnect = 0x0001;
+    private const uint ServiceQueryStatus = 0x0004;
+    private const uint ServiceRunning = 4;
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenSCManagerW(string? machineName, string? databaseName, uint desiredAccess);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr OpenServiceW(IntPtr scManager, string serviceName, uint desiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryServiceStatus(IntPtr service, ref SERVICE_STATUS status);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool CloseServiceHandle(IntPtr handle);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SERVICE_STATUS
+    {
+        public uint dwServiceType;
+        public uint dwCurrentState;
+        public uint dwControlsAccepted;
+        public uint dwWin32ExitCode;
+        public uint dwServiceSpecificExitCode;
+        public uint dwCheckPoint;
+        public uint dwWaitHint;
+    }
+
     /// <summary>True si PawnIO está registrado en el sistema en este momento.</summary>
     public static bool IsInstalled => TryGetVersion(out _);
+
+    /// <summary>
+    /// True si el servicio del driver PawnIO está corriendo AHORA. Es lo que decide si
+    /// LibreHardwareMonitor puede leer la temperatura del CPU: un desinstalador que borra
+    /// el registro pero deja el driver cargado (o al revés) no cambia la lectura real.
+    /// </summary>
+    public static bool IsServiceRunning()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+
+        IntPtr scm = IntPtr.Zero;
+        IntPtr service = IntPtr.Zero;
+        try
+        {
+            scm = OpenSCManagerW(null, null, ScManagerConnect);
+            if (scm == IntPtr.Zero) return false;
+
+            service = OpenServiceW(scm, ServiceName, ServiceQueryStatus);
+            if (service == IntPtr.Zero) return false;
+
+            var status = new SERVICE_STATUS();
+            return QueryServiceStatus(service, ref status) && status.dwCurrentState == ServiceRunning;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (service != IntPtr.Zero) CloseServiceHandle(service);
+            if (scm != IntPtr.Zero) CloseServiceHandle(scm);
+        }
+    }
 
     /// <summary>
     /// Lee la versión instalada del registro. Prueba la vista de 64 y de 32 bits

@@ -487,6 +487,18 @@ public static class Translations
         // Estilo de la apariencia 3D (Configuración → Apariencia): un solo color de «hardware»
         // para el cartucho y la consola del pie. «Del tema» es el valor por defecto.
         ["Estilo de los cartuchos y la consola"] = ("Cartridge and console style", "Estilo dos cartuchos e do console", "Stil der Cartridges und der Konsole", "Style des cartouches et de la console"),
+        // Material del chasis del pie flotante de la biblioteca 3D (Configuración → Apariencia).
+        // Los estilos que solo cambiaban de color quedaron fusionados en un material cada uno.
+        ["Estilo del footer"] = ("Footer style", "Estilo do rodapé", "Stil der Fußleiste", "Style du pied de page"),
+        ["Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos."] = ("Choose the chassis material for the 3D library footer. The color below tints the footer and the cartridges.", "Escolha o material do chassi do rodapé da biblioteca 3D. A cor abaixo tinge o rodapé e os cartuchos.", "Wählen Sie das Gehäusematerial der Fußleiste der 3D-Bibliothek. Die Farbe unten tönt die Fußleiste und die Cartridges.", "Choisissez le matériau du châssis du pied de la bibliothèque 3D. La couleur ci-dessous teinte le pied de page et les cartouches."),
+        ["Negro piano"] = ("Piano black", "Preto piano", "Klavierschwarz", "Noir piano"),
+        ["Cepillado"] = ("Brushed", "Escovado", "Gebürstet", "Brossé"),
+        ["Titanio arenado"] = ("Sandblasted titanium", "Titânio jateado", "Sandgestrahltes Titan", "Titane sablé"),
+        ["Carbono forjado"] = ("Forged carbon", "Carbono forjado", "Schmiedekohlenstoff", "Carbone forgé"),
+        ["Fibra de carbono · Tejido 2×2 diagonal"] = ("Carbon fiber · 2×2 twill", "Fibra de carbono · Tejido 2×2 diagonal", "Carbonfaser · 2×2-Köperbindung", "Fibre de carbone · Armure sergé 2×2"),
+        ["Carbono forjado · Contorno técnico"] = ("Forged carbon · Technical outline", "Carbono forjado · Contorno técnico", "Schmiedekohlenstoff · Technische Kontur", "Carbone forgé · Contour technique"),
+        ["Plástico satinado"] = ("Satin plastic", "Plástico acetinado", "Satinierter Kunststoff", "Plastique satiné"),
+        ["Vidrio ahumado"] = ("Smoked glass", "Vidro fumê", "Rauchglas", "Verre fumé"),
         ["El color de la carcasa de los cartuchos 3D y de la consola del pie. Por defecto acompaña al tema de la app; también podés fijar un color propio para no depender del tema."] = ("The shell color of the 3D cartridges and of the footer console. By default it follows the app theme; you can also lock in your own color so it doesn't depend on the theme.", "A cor da carcaça dos cartuchos 3D e do console do rodapé. Por padrão acompanha o tema do app; você também pode fixar uma cor própria para não depender do tema.", "Die Gehäusefarbe der 3D-Cartridges und der Konsole am Seitenende. Standardmäßig folgt sie dem App-Design; Sie können auch eine eigene Farbe festlegen, unabhängig vom Design.", "La couleur de la coque des cartouches 3D et de la console du bas. Par défaut, elle suit le thème de l'app ; vous pouvez aussi fixer une couleur propre, indépendante du thème."),
         ["El cambio se aplica al volver a la biblioteca de juegos."] = ("The change applies when you return to the game library.", "A mudança é aplicada ao voltar à biblioteca de jogos.", "Die Änderung wird beim Zurückkehren zur Spielebibliothek angewendet.", "Le changement s'applique en revenant à la bibliothèque de jeux."),
         ["Del tema"] = ("From theme", "Do tema", "Vom Design", "Du thème"),
@@ -1295,6 +1307,7 @@ public static class Translations
         // Badge de la card del CPU en Sistema: sin PawnIO no hay temperatura que mostrar.
         ["Falta driver para leer temperatura"] = ("Missing driver to read temperature", "Falta driver para ler a temperatura", "Treiber zum Lesen der Temperatur fehlt", "Pilote manquant pour lire la température"),
         ["Abrir Configuración → Drivers"] = ("Open Settings → Drivers", "Abrir Configuração → Drivers", "Einstellungen → Treiber öffnen", "Ouvrir Configuration → Pilotes"),
+        ["El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC."] = ("The PawnIO service is still running. Restart the PC to stop it.", "O serviço do PawnIO continua em execução. Para interrompê-lo, reinicie o computador.", "Der PawnIO-Dienst läuft weiter. Starten Sie den Computer neu, um ihn zu beenden.", "Le service PawnIO est toujours en cours d'exécution. Redémarrez l'ordinateur pour l'arrêter."),
         // Puertas de entrada de los componentes: el driver ya no se instala dentro de
         // Sensores ni de Overclock USB; estas pantallas llevan a Configuración → Drivers.
         ["Falta el driver PawnIO"] = ("The PawnIO driver is missing", "Falta o driver PawnIO", "PawnIO-Treiber fehlt", "Le pilote PawnIO est manquant"),

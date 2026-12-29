@@ -266,8 +266,9 @@ public sealed class OverlayMetricsService : IOverlayMetricsService, IDisposable
             cpuMhz = _systemInfo.GetCpuFrequency();
             cpuWatts = _systemInfo.GetCpuPower();
             gpuTemp = _systemInfo.GetGpuTemperature();
-            gpuMhz = _systemInfo.GetGpuClockMHz();
-            gpuWatts = _systemInfo.GetGpuPower();
+            var gpuSensors = _systemInfo.GetGpuPowerAndClockMHz();
+            gpuMhz = gpuSensors.ClockMHz;
+            gpuWatts = gpuSensors.PowerWatts;
 
             EnsureHardware();
 

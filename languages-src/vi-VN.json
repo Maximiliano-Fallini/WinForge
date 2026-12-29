@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Được yêu cầu bởi Màn hình cảm biến và Quạt",
     "Falta driver para leer temperatura": "Thiếu trình điều khiển để đọc nhiệt độ",
     "Abrir Configuración → Drivers": "Mở Cài đặt → Trình điều khiển",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "Dịch vụ PawnIO vẫn đang chạy. Để dừng nó, hãy khởi động lại máy.",
     "Falta el driver PawnIO": "Thiếu trình điều khiển PawnIO",
     "Temperatura, reloj y potencia del CPU": "Nhiệt độ, xung và công suất CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "Màn hình cần PawnIO để đọc nhiệt độ, xung và công suất CPU. Đây là trình điều khiển LibreHardwareMonitor dùng và được quản lý trong Cài đặt → Trình điều khiển.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "Nhiệt độ GPU trung bình (°C)",
     "CPU temp media (°C)": "Nhiệt độ CPU trung bình (°C)",
     "Escenario": "Kịch bản",
-    "Resultados": "Kết quả"
+    "Resultados": "Kết quả",
+    "Estilo del footer": "Kiểu chân trang",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "Chọn chất liệu vỏ chân trang thư viện 3D. Màu bên dưới nhuộm chân trang và hộp băng.",
+    "Negro piano": "Đen piano",
+    "Cepillado": "Xước",
+    "Titanio arenado": "Titan phun cát",
+    "Carbono forjado": "Carbon rèn",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Sợi carbon · Dệt chéo 2×2",
+    "Carbono forjado · Contorno técnico": "Carbon rèn · Đường viền kỹ thuật",
+    "Plástico satinado": "Nhựa satin",
+    "Vidrio ahumado": "Kính khói"
   }
 }

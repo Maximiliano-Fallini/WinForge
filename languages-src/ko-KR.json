@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "센서 모니터와 팬에서 필요로 함",
     "Falta driver para leer temperatura": "온도를 읽을 드라이버가 없습니다",
     "Abrir Configuración → Drivers": "설정 → 드라이버 열기",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "PawnIO 서비스가 아직 실행 중입니다. 중지하려면 컴퓨터를 다시 시작하세요.",
     "Falta el driver PawnIO": "PawnIO 드라이버가 없습니다",
     "Temperatura, reloj y potencia del CPU": "CPU 온도, 클록, 전력",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "모니터가 온도, 클록, CPU 전력을 읽으려면 PawnIO가 필요합니다. LibreHardwareMonitor가 사용하는 것과 같은 드라이버이며 설정 → 드라이버에서 관리합니다.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "GPU 온도 평균(°C)",
     "CPU temp media (°C)": "CPU 온도 평균(°C)",
     "Escenario": "시나리오",
-    "Resultados": "결과"
+    "Resultados": "결과",
+    "Estilo del footer": "푸터 스타일",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "3D 라이브러리 푸터 섀시의 재질을 선택하세요. 아래 색상이 푸터와 카트리지를 물들입니다.",
+    "Negro piano": "피아노 블랙",
+    "Cepillado": "브러시드",
+    "Titanio arenado": "샌드블라스트 티타늄",
+    "Carbono forjado": "단조 카본",
+    "Fibra de carbono · Tejido 2×2 diagonal": "탄소 섬유 · 2×2 대각 트윌",
+    "Carbono forjado · Contorno técnico": "단조 카본 · 테크니컬 아웃라인",
+    "Plástico satinado": "새틴 플라스틱",
+    "Vidrio ahumado": "스모크 글라스"
   }
 }

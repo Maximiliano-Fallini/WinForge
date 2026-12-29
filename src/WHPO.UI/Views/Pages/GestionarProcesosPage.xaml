@@ -174,41 +174,61 @@
                                Width="28" Height="28"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"/>
-                        <TextBlock x:Name="GameBoostLabel"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   VerticalAlignment="Center"
-                                   TextWrapping="Wrap"/>
-<!-- Ayuda ("?"): círculo sutil, alineado en alto con el botón de configuración. -->
-                        <Button x:Name="GameBoostInfoButton"
-                                Padding="0"
-                                Width="28"
+<!-- Módulo «Modo rendimiento»: en el header es una fila más (LED oculto, sin
+                             fondo). En el footer se vuelve el pocillo empotrado del estilo
+                             compacto (LED + etiqueta + botones redondos), con el switch/dial
+                             afuera. Lo estiliza CartridgeDock.StyleCompactWell. -->
+                        <Border x:Name="GameBoostWell"
                                 Background="Transparent"
-                                BorderBrush="{ThemeResource SensorGridLineBrush}"
-                                BorderThickness="1"
-                                Foreground="{ThemeResource MutedBrush}"
-                                CornerRadius="14"
+                                BorderThickness="0"
+                                CornerRadius="0"
+                                Padding="0"
                                 VerticalAlignment="Center">
-                            <FontIcon x:Name="GameBoostInfoIcon" Glyph="&#xE946;" FontSize="12"/>
-                        </Button>
+                            <StackPanel x:Name="GameBoostWellPanel" Orientation="Horizontal" Spacing="12"
+                                        VerticalAlignment="Center">
+                                <!-- Punto de acento del pocillo empotrado: solo se ve en el footer. -->
+                                <Border x:Name="GameBoostLed"
+                                        Width="4" Height="4" CornerRadius="2"
+                                        Background="{ThemeResource AccentBrush}"
+                                        VerticalAlignment="Center"
+                                        Visibility="Collapsed"/>
+                                <TextBlock x:Name="GameBoostLabel"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap"/>
+<!-- Ayuda ("?"): círculo sutil, alineado en alto con el botón de configuración. -->
+                                <Button x:Name="GameBoostInfoButton"
+                                        Padding="0"
+                                        Width="28"
+                                        Background="Transparent"
+                                        BorderBrush="{ThemeResource SensorGridLineBrush}"
+                                        BorderThickness="1"
+                                        Foreground="{ThemeResource MutedBrush}"
+                                        CornerRadius="14"
+                                        VerticalAlignment="Center">
+                                    <FontIcon x:Name="GameBoostInfoIcon" Glyph="&#xE946;" FontSize="12"/>
+                                </Button>
 <!-- Configuración del optimizador (lista de procesos en segundo plano). -->
-                        <Button x:Name="GameBoostSettingsButton"
-                                Click="GameBoostSettingsButton_Click"
-                                Padding="11,5"
-                                Background="{ThemeResource AccentTintBrush}"
-                                BorderBrush="{ThemeResource AccentBrush}"
-                                BorderThickness="1"
-                                Foreground="{ThemeResource AccentBrush}"
-                                CornerRadius="6"
-                                VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon x:Name="GameBoostSettingsIcon" Glyph="&#xE713;" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="GameBoostSettingsText"
-                                           Text="Configuración"
-                                           FontSize="12"
-                                           VerticalAlignment="Center"/>
+                                <Button x:Name="GameBoostSettingsButton"
+                                        Click="GameBoostSettingsButton_Click"
+                                        Padding="11,5"
+                                        Background="{ThemeResource AccentTintBrush}"
+                                        BorderBrush="{ThemeResource AccentBrush}"
+                                        BorderThickness="1"
+                                        Foreground="{ThemeResource AccentBrush}"
+                                        CornerRadius="6"
+                                        VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon x:Name="GameBoostSettingsIcon" Glyph="&#xE713;" FontSize="12" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="GameBoostSettingsText"
+                                                   Text="Configuración"
+                                                   FontSize="12"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                        </Button>
+                        </Border>
                         <!-- Switch del Modo rendimiento: PERILLA ROTATORIA clonada del
                              ModeSwitch de Carthage (el control del mock "LIBRARY / STORE" en
                              qml/ModeSwitch.qml): disco con cara que gira −50°/+50°, marcas

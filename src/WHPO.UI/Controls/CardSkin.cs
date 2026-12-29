@@ -315,6 +315,14 @@ public static class CardSkin
         public bool IsLight { get; }
 
         /// <summary>
+        /// Plástico por defecto de la apariencia Oscuro («Del tema» con #1A1B1F):
+        /// el pie flotante usa para él el acabado Negro piano. Los demás colores,
+        /// presets y temas conservan su plástico propio.
+        /// </summary>
+        public bool IsDefaultDark => Id == ThemeId
+            && Plastic.R == BlackPlastic.R && Plastic.G == BlackPlastic.G && Plastic.B == BlackPlastic.B;
+
+        /// <summary>
         /// Luminancia del plástico (0..255). La usan los pintores del chasis para decidir
         /// cuánto puede aclararse una pieza: un negro tolera un 5 % de aclarado sin dejar
         /// de ser negro, un blanco necesita el triple para mostrar el mismo relieve.

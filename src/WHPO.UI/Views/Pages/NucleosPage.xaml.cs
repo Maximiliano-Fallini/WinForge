@@ -405,9 +405,10 @@ public sealed partial class NucleosPage : Page, IBackgroundPausable
             var data = await Task.Run(() =>
             {
                 double[] usages = _systemInfoService.GetCpuCoreUsages();
-                double[] coreTemps = _systemInfoService.GetCpuCoreTemperatures();
+                var temps = _systemInfoService.GetCpuTempsSnapshot();
+                double[] coreTemps = temps.CoreTemperatures;
                 bool[]? parked = _systemInfoService.GetCpuCoreParkedStatus();
-                double temp = _systemInfoService.GetCpuTemperatureFresh();
+                double temp = temps.Temperature;
                 double clock = _systemInfoService.GetCpuFrequency();
                 return (usages, coreTemps, parked, temp, clock);
             });

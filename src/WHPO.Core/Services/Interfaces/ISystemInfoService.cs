@@ -111,6 +111,13 @@ public interface ISystemInfoService
     double[] GetCpuCoreTemperatures();
 
     /// <summary>
+    /// Lee en una sola pasada de LibreHardwareMonitor la temperatura de CPU y las
+    /// temperaturas por núcleo. Misma frescura que GetCpuTemperatureFresh() +
+    /// GetCpuCoreTemperatures(), sin duplicar el acceso al hardware.
+    /// </summary>
+    (double Temperature, double[] CoreTemperatures) GetCpuTempsSnapshot();
+
+    /// <summary>
     /// Obtiene la frecuencia real actual de la CPU en MHz (contador de rendimiento,
     /// la misma fuente que usa el Administrador de tareas).
     /// </summary>
@@ -145,6 +152,13 @@ public interface ISystemInfoService
     /// LibreHardwareMonitor). Devuelve 0 si el hardware no expone el sensor.
     /// </summary>
     double GetGpuClockMHz();
+
+    /// <summary>
+    /// Lee en una sola pasada de LibreHardwareMonitor la potencia y el reloj de la
+    /// GPU. Misma frescura que GetGpuPower() + GetGpuClockMHz(), sin duplicar el
+    /// acceso al hardware.
+    /// </summary>
+    (double PowerWatts, double ClockMHz) GetGpuPowerAndClockMHz();
 
     /// <summary>
     /// Nombre de la GPU cuyas métricas en vivo (SystemMetrics.Gpu) se reportan.

@@ -24,6 +24,12 @@ public interface IPawnIoService
     PawnIoDriverStatus GetStatus();
 
     /// <summary>
+    /// True si el servicio del driver PawnIO está corriendo ahora. Es lo que indica si
+    /// la temperatura del CPU se puede leer, más allá del registro de desinstalación.
+    /// </summary>
+    bool IsServiceRunning();
+
+    /// <summary>
     /// Descarga (o usa la copia local), verifica el SHA-256 y ejecuta el instalador
     /// oficial en silencio. Con <paramref name="force"/> también corre si ya está
     /// instalado, para actualizar o reparar la instalación.

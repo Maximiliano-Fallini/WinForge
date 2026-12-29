@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Vereist door Sensormonitor en Ventilatoren",
     "Falta driver para leer temperatura": "Stuurprogramma ontbreekt om temperatuur te lezen",
     "Abrir Configuración → Drivers": "Instellingen → Stuurprogramma's openen",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "De PawnIO-service draait nog. Herstart de pc om deze te stoppen.",
     "Falta el driver PawnIO": "Het PawnIO-stuurprogramma ontbreekt",
     "Temperatura, reloj y potencia del CPU": "Temperatuur, klok en vermogen van de CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "De monitor heeft PawnIO nodig om temperatuur, klok en vermogen van de CPU te lezen. Het is hetzelfde stuurprogramma dat LibreHardwareMonitor gebruikt en het wordt beheerd via Instellingen → Stuurprogramma's.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "GPU-temperatuur gemiddelde (°C)",
     "CPU temp media (°C)": "CPU-temperatuur gemiddelde (°C)",
     "Escenario": "Scenario",
-    "Resultados": "Resultaten"
+    "Resultados": "Resultaten",
+    "Estilo del footer": "Footer-stijl",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "Kies het behuizingsmateriaal van de footer van de 3D-bibliotheek. De kleur hieronder tint de footer en de cartridges.",
+    "Negro piano": "Pianozwart",
+    "Cepillado": "Geborsteld",
+    "Titanio arenado": "Gestraald titanium",
+    "Carbono forjado": "Gesmeed carbon",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Koolstofvezel · 2×2 keperweefsel",
+    "Carbono forjado · Contorno técnico": "Gesmeed carbon · Technische contour",
+    "Plástico satinado": "Satijnen plastic",
+    "Vidrio ahumado": "Gerookt glas"
   }
 }

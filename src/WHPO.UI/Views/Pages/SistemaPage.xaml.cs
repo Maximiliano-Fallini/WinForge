@@ -455,16 +455,18 @@ public sealed partial class SistemaPage : Page, IBackgroundPausable
     }
 
     /// <summary>
-    /// Muestra la badge de “falta driver” junto al uso del CPU cuando PawnIO no está
-    /// instalado. Es la única forma de leer la temperatura del procesador, así que la
-    /// badge ocupa ese lugar y lleva a Configuración → Drivers.
+    /// Muestra la badge de “falta driver” junto al uso del CPU cuando el servicio de
+    /// PawnIO no está corriendo (sin él no hay temperatura del procesador). Se mira el
+    /// servicio y no el registro de desinstalación: un desinstalador a medias puede
+    /// borrar el registro y dejar el driver cargado, y en ese caso la lectura funciona.
+    /// La badge lleva a Configuración → Drivers.
     /// </summary>
     private void UpdateCpuDriverBadge()
     {
         try
         {
-            bool installed = _pawnIoService.GetStatus().Installed;
-            CpuPawnIoMissingBadge.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
+            bool running = _pawnIoService.IsServiceRunning();
+            CpuPawnIoMissingBadge.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
             ToolTipService.SetToolTip(CpuPawnIoMissingBadge, I18n.T("Abrir Configuración → Drivers"));
             _lastCpuDriverBadgeCheckUtc = DateTime.UtcNow;
         }

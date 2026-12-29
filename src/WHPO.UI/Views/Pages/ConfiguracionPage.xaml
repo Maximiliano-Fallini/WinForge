@@ -613,6 +613,24 @@
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextWrapping="Wrap"/>
 
+                            <!-- Estilo del footer: los materiales de la preview de estilos (los
+                                 fusionados por color y los carbones de la preview geométrica). Cada
+                                 muestra es un tramo de chasis pintado con el MISMO material y el
+                                 color vigente (CartridgeDock.PaintFooterStyleSwatchPng); las arma
+                                 BuildFooterStylePicker. -->
+                            <TextBlock Text="Estilo del footer" FontSize="14" FontWeight="SemiBold" Margin="0,14,0,0"/>
+                            <TextBlock
+                                Text="Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos."
+                                FontSize="13"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap"/>
+                            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                          HorizontalScrollMode="Auto" VerticalScrollMode="Disabled"
+                                          Margin="0,10,0,0" Padding="0">
+                                <StackPanel x:Name="FooterStyleHost" Orientation="Horizontal" Spacing="6"
+                                            HorizontalAlignment="Left"/>
+                            </ScrollViewer>
+
                             <!-- Vista previa EN VIVO: la card REAL de la biblioteca y la consola del
                                  pie REAL (CartridgeDock: chasis, ranura, labio, LED) con el color
                                  elegido. La arma CartridgeDock.CreateAppearancePreview y se rehace
@@ -628,6 +646,10 @@
                                                 IsTabStop="False"/>
                             </Border>
 
+                            <!-- Color del hardware: tiñe los cartuchos, la consola y el material
+                                 elegido para el footer. -->
+                            <TextBlock Text="Color de los cartuchos y la consola" FontSize="14" FontWeight="SemiBold"
+                                       Margin="0,16,0,0"/>
                             <!-- Las muestras las arma BuildCardSkinPicker: una por preset, con el
                                  color real del plástico y la etiqueta traducida por I18n. -->
                             <StackPanel x:Name="CardSkinHost" Orientation="Horizontal" Spacing="2"
@@ -878,6 +900,24 @@
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextWrapping="Wrap"
                                 Margin="0,12,0,0"/>
+
+                            <!-- Desinstalación a medias: el registro ya no está pero el servicio del
+                                 driver sigue cargado, así que la temperatura se sigue leyendo hasta
+                                 reiniciar la PC. Solo se muestra con el servicio corriendo y el driver
+                                 desinstalado (ver RefreshPawnIoCard). -->
+                            <Border x:Name="PawnIoServiceStillRunningWarning"
+                                    CornerRadius="8" Padding="10,8" Margin="0,12,0,0"
+                                    Background="{ThemeResource WarningTintBrush}"
+                                    BorderBrush="{ThemeResource WarningBrush}" BorderThickness="1"
+                                    Visibility="Collapsed">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE7BA;" FontSize="13"
+                                              Foreground="{ThemeResource WarningBrush}"
+                                              VerticalAlignment="Center"/>
+                                    <TextBlock Text="El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC."
+                                               FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
 
 
                             <Grid ColumnSpacing="12" Margin="0,16,0,0">

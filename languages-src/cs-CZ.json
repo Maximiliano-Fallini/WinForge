@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Vyžadováno monitorem senzorů a ventilátory",
     "Falta driver para leer temperatura": "Chybí ovladač pro čtení teploty",
     "Abrir Configuración → Drivers": "Otevřít Nastavení → Ovladače",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "Služba PawnIO stále běží. Chcete-li ji zastavit, restartujte počítač.",
     "Falta el driver PawnIO": "Chybí ovladač PawnIO",
     "Temperatura, reloj y potencia del CPU": "Teplota, takt a výkon CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "Monitor potřebuje PawnIO pro čtení teploty, taktu a výkonu CPU. Je to stejný ovladač, který používá LibreHardwareMonitor, a spravuje se v Nastavení → Ovladače.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "Teplota GPU průměr (°C)",
     "CPU temp media (°C)": "Teplota CPU průměr (°C)",
     "Escenario": "Scénář",
-    "Resultados": "Výsledky"
+    "Resultados": "Výsledky",
+    "Estilo del footer": "Styl zápatí",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "Vyberte materiál rámu zápatí 3D knihovny. Barva níže obarví zápatí a cartridge.",
+    "Negro piano": "Klavírní černá",
+    "Cepillado": "Broušený",
+    "Titanio arenado": "Pískovaný titan",
+    "Carbono forjado": "Kovaný karbon",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Uhlíkové vlákno · Keprová vazba 2×2",
+    "Carbono forjado · Contorno técnico": "Kovaný karbon · Technický obrys",
+    "Plástico satinado": "Satinový plast",
+    "Vidrio ahumado": "Kouřové sklo"
   }
 }

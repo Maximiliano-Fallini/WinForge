@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Management;
+using System.Net.NetworkInformation;
 using System.IO;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
@@ -491,51 +492,73 @@ public class SystemInfoService : ISystemInfoService, IDisposable
         return usageByLuid.Count == 1 ? SumUsageByLuid(usageByLuid) : 0;
     }
 
+    // Datos estáticos del CPU: el WMI (Win32_Processor) se consulta una sola vez; antes
+    // se repetía en cada refresco de 30 s del monitoreo aunque nunca cambian.
+    private readonly object _cpuStaticLock = new();
+    private CpuStaticInfo? _cpuStaticInfo;
+
+    private sealed record CpuStaticInfo(string Name, int LogicalProcessors, int PhysicalCores,
+        double MaxFrequencyMHz, int L2CacheKB, int L3CacheKB, bool VirtualizationEnabled);
+
+    private CpuStaticInfo? GetCpuStaticInfo()
+    {
+        lock (_cpuStaticLock)
+        {
+            if (_cpuStaticInfo != null) return _cpuStaticInfo;
+            try
+            {
+                using var searcher = new ManagementObjectSearcher(
+                    "SELECT Name, NumberOfLogicalProcessors, NumberOfCores, MaxClockSpeed, L2CacheSize, L3CacheSize, VirtualizationFirmwareEnabled FROM Win32_Processor");
+                foreach (ManagementObject obj in searcher.Get())
+                {
+                    var name = obj["Name"]?.ToString()?.Trim() ?? "Unknown";
+                    var logicalProcessors = Convert.ToInt32(obj["NumberOfLogicalProcessors"] ?? 0);
+                    var physicalCores = Convert.ToInt32(obj["NumberOfCores"] ?? 0);
+                    var maxFreq = Convert.ToDouble(obj["MaxClockSpeed"] ?? 0);
+
+                    int l2CacheKB = 0, l3CacheKB = 0;
+                    if (obj["L2CacheSize"] != null) l2CacheKB = Convert.ToInt32(obj["L2CacheSize"]);
+                    if (obj["L3CacheSize"] != null) l3CacheKB = Convert.ToInt32(obj["L3CacheSize"]);
+
+                    bool virtualizationEnabled = false;
+                    if (obj["VirtualizationFirmwareEnabled"] != null)
+                        virtualizationEnabled = Convert.ToBoolean(obj["VirtualizationFirmwareEnabled"]);
+
+                    _cpuStaticInfo = new CpuStaticInfo(name, logicalProcessors, physicalCores,
+                        maxFreq, l2CacheKB, l3CacheKB, virtualizationEnabled);
+                    return _cpuStaticInfo;
+                }
+            }
+            catch (Exception ex)
+            {
+                _loggingService.LogError("Error obteniendo info de CPU", ex);
+            }
+            return null;
+        }
+    }
+
     public CpuInfo GetCpuInfo()
     {
         EnsureInitialized();
-        try
+        var info = GetCpuStaticInfo();
+        if (info != null)
         {
-            using var searcher = new ManagementObjectSearcher("SELECT * FROM Win32_Processor");
-            var results = searcher.Get();
-            foreach (ManagementObject obj in results)
-            {
-                var name = obj["Name"]?.ToString()?.Trim() ?? "Unknown";
-                var logicalProcessors = Convert.ToInt32(obj["NumberOfLogicalProcessors"] ?? 0);
-                var physicalCores = Convert.ToInt32(obj["NumberOfCores"] ?? 0);
-                var maxFreq = Convert.ToDouble(obj["MaxClockSpeed"] ?? 0);
-
-                int l2CacheKB = 0, l3CacheKB = 0;
-                if (obj["L2CacheSize"] != null) l2CacheKB = Convert.ToInt32(obj["L2CacheSize"]);
-                if (obj["L3CacheSize"] != null) l3CacheKB = Convert.ToInt32(obj["L3CacheSize"]);
-
-                bool virtualizationEnabled = false;
-                if (obj["VirtualizationFirmwareEnabled"] != null)
-                    virtualizationEnabled = Convert.ToBoolean(obj["VirtualizationFirmwareEnabled"]);
-
-                var currentFreq = GetCurrentCpuFrequency();
-                var cpuTemp = GetCpuTemperature();
-
-                return new CpuInfo(
-                    Name: name,
-                    LogicalProcessors: logicalProcessors,
-                    PhysicalCores: physicalCores,
-                    CurrentUsagePercent: _cpuCounter?.NextValue() ?? 0,
-                    CurrentFrequencyMHz: currentFreq,
-                    MaxFrequencyMHz: maxFreq,
-                    TemperatureCelsius: cpuTemp,
-                    L2CacheKB: l2CacheKB,
-                    L3CacheKB: l3CacheKB,
-                    VirtualizationEnabled: virtualizationEnabled,
-                    CurrentFreqMHz: currentFreq
-                );
-            }
+            var currentFreq = GetCurrentCpuFrequency();
+            var cpuTemp = GetCpuTemperature();
+            return new CpuInfo(
+                Name: info.Name,
+                LogicalProcessors: info.LogicalProcessors,
+                PhysicalCores: info.PhysicalCores,
+                CurrentUsagePercent: _cpuCounter?.NextValue() ?? 0,
+                CurrentFrequencyMHz: currentFreq,
+                MaxFrequencyMHz: info.MaxFrequencyMHz,
+                TemperatureCelsius: cpuTemp,
+                L2CacheKB: info.L2CacheKB,
+                L3CacheKB: info.L3CacheKB,
+                VirtualizationEnabled: info.VirtualizationEnabled,
+                CurrentFreqMHz: currentFreq
+            );
         }
-        catch (Exception ex)
-        {
-            _loggingService.LogError("Error obteniendo info de CPU", ex);
-        }
-
         return new CpuInfo("Unknown", 0, 0, 0, 0, 0, 0, 0, 0, false, 0);
     }
 
@@ -917,28 +940,101 @@ public class SystemInfoService : ISystemInfoService, IDisposable
     {
         EnsureLhmInitialized();
         if (_computer == null) return Array.Empty<double>();
+        return ReadCpuLhmTemps(includeCores: true).CoreTemps;
+    }
 
-        var temps = new List<double>();
+    public (double Temperature, double[] CoreTemperatures) GetCpuTempsSnapshot()
+    {
+        // Una sola pasada de LHM para temperatura del paquete y temperaturas por
+        // núcleo: misma frescura que leerlas por separado, sin duplicar el Update().
+        EnsureLhmInitialized();
+        double temp = 0;
+        double[] coreTemps = Array.Empty<double>();
+        if (_computer != null)
+        {
+            var lhm = ReadCpuLhmTemps(includeCores: true);
+            temp = lhm.Temp;
+            coreTemps = lhm.CoreTemps;
+            if (temp > 0 && lhm.LogName != null)
+                LogCpuTempSensor(lhm.LogName, temp);
+        }
+        if (temp <= 0)
+            temp = ReadCpuTemperatureFallbacks();
+        return (temp, coreTemps);
+    }
+
+    /// <summary>
+    /// Lee temperatura del paquete y (si includeCores) temperaturas por núcleo con
+    /// un único hardware.Update() por CPU. Devuelve los valores crudos de LHM, sin
+    /// fallbacks WMI.
+    /// </summary>
+    private (double Temp, string? LogName, double[] CoreTemps) ReadCpuLhmTemps(bool includeCores)
+    {
+        double temp = 0;
+        string? tempLogName = null;
+        var cores = includeCores ? new List<double>() : null;
         try
         {
             lock (_lhmLock)
             {
-                foreach (var hardware in _computer.Hardware)
+                foreach (var hardware in _computer!.Hardware)
                 {
                     if (hardware.HardwareType != HardwareType.Cpu) continue;
                     hardware.Update();
-                    // Sensores por núcleo: nombres tipo "Core #1", "Core #2", ...
-                    // (solo los Core #N: excluye "Core (Tctl/Tdie)" y "Core (Tdie)")
-                    var coreSensors = hardware.Sensors
+
+                    var sensors = hardware.Sensors
                         .Where(s => s.SensorType == SensorType.Temperature)
-                        .Where(s => CoreSensorRegex.IsMatch(s.Name))
-                        .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                        .OrderByDescending(s => ScoreCpuTempSensor(s.Name))
                         .ToList();
 
-                    foreach (var sensor in coreSensors)
+                    if (cores != null)
+                    {
+                        // Sensores por núcleo: nombres tipo "Core #1", "Core #2", ...
+                        // (solo los Core #N: excluye "Core (Tctl/Tdie)" y "Core (Tdie)")
+                        foreach (var sensor in sensors
+                                     .Where(s => CoreSensorRegex.IsMatch(s.Name))
+                                     .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase))
+                        {
+                            if (sensor.Value is float f && f > 0 && f < 120)
+                                cores.Add(f);
+                        }
+                    }
+
+                    if (temp > 0) continue;
+
+                    // Preferir el sensor que mejor representa la temperatura real:
+                    // AMD: "Core (Tctl/Tdie)" > "Core (Tdie)" > "Core (Tctl)";
+                    // Intel: "CPU Package" > "CPU Die" > "Core Max" > "Core (Tjmax)".
+                    // 1) Primer sensor principal con lectura válida.
+                    foreach (var sensor in sensors)
                     {
                         if (sensor.Value is float f && f > 0 && f < 120)
-                            temps.Add(f);
+                        {
+                            temp = f;
+                            tempLogName = sensor.Name;
+                            break;
+                        }
+                    }
+
+                    // 2) Si ningún principal leyó (p. ej. Tctl/Tdie en 0), máximo de los
+                    // sensores por núcleo.
+                    if (temp <= 0)
+                    {
+                        double maxCore = 0;
+                        string maxCoreName = "";
+                        foreach (var sensor in sensors)
+                        {
+                            if (sensor.Value is float f && f > 0 && f < 120 && f > maxCore)
+                            {
+                                maxCore = f;
+                                maxCoreName = sensor.Name;
+                            }
+                        }
+                        if (maxCore > 0)
+                        {
+                            temp = maxCore;
+                            tempLogName = $"máx núcleos ({maxCoreName})";
+                        }
                     }
                 }
             }
@@ -951,7 +1047,7 @@ public class SystemInfoService : ISystemInfoService, IDisposable
                 _loggingService.LogWarning($"Error leyendo temperatura por núcleo via LibreHardwareMonitor: {ex.Message}");
             }
         }
-        return temps.ToArray();
+        return (temp, tempLogName, cores != null ? cores.ToArray() : Array.Empty<double>());
     }
 
     /// <summary>
@@ -1066,6 +1162,7 @@ public class SystemInfoService : ISystemInfoService, IDisposable
     private bool _lhmFailed;
     private bool _lhmReadErrorLogged;
     private DateTime _lastLhmAttempt = DateTime.MinValue;
+    private bool _cpuPowerSensorAbsent;
 
     private void EnsureLhmInitialized()
     {
@@ -1129,19 +1226,28 @@ public class SystemInfoService : ISystemInfoService, IDisposable
     {
         EnsureLhmInitialized();
         if (_computer == null) return 0;
+        if (_cpuPowerSensorAbsent) return 0;
         try
         {
             lock (_lhmLock)
             {
-                double power = ReadCpuPowerSensor(_computer);
+                var (power, hasSensor) = ReadCpuPowerSensor(_computer);
                 if (power > 0) return power;
+
+                // El hardware no expone ningún sensor de potencia: no tiene sentido
+                // reintentar (ni actualizar LHM en cada tick del overlay).
+                if (!hasSensor)
+                {
+                    _cpuPowerSensorAbsent = true;
+                    return 0;
+                }
 
                 // En AMD el sensor de potencia viene del SMU, que durante o justo
                 // después de una carga pesada (test de estabilidad) puede estar
                 // ocupado y devolver 0 momentáneamente. Reintentar una vez tras un
                 // breve respiro antes de declarar que no hay lectura.
                 Thread.Sleep(120);
-                power = ReadCpuPowerSensor(_computer);
+                power = ReadCpuPowerSensor(_computer).Power;
                 if (power > 0) return power;
             }
         }
@@ -1159,10 +1265,12 @@ public class SystemInfoService : ISystemInfoService, IDisposable
     /// <summary>
     /// Lee el sensor de potencia del CPU de LHM, prefiriendo el que mejor representa
     /// el consumo total del CPU: "CPU Package Power" > "Package Power" > "CPU Power".
-    /// Devuelve 0 si ningún sensor reporta un valor válido.
+    /// Devuelve 0 si ningún sensor reporta un valor válido, y si el CPU expone al
+    /// menos un sensor de potencia.
     /// </summary>
-    private double ReadCpuPowerSensor(Computer computer)
+    private (double Power, bool HasSensor) ReadCpuPowerSensor(Computer computer)
     {
+        bool hasSensor = false;
         foreach (var hardware in computer.Hardware)
         {
             if (hardware.HardwareType != HardwareType.Cpu) continue;
@@ -1172,14 +1280,15 @@ public class SystemInfoService : ISystemInfoService, IDisposable
                 .Where(s => s.SensorType == SensorType.Power)
                 .OrderByDescending(s => ScoreCpuPowerSensor(s.Name))
                 .ToList();
+            if (sensors.Count > 0) hasSensor = true;
 
             foreach (var sensor in sensors)
             {
                 if (sensor.Value is float f && f > 0 && f < 2000)
-                    return f;
+                    return (f, true);
             }
         }
-        return 0;
+        return (0, hasSensor);
     }
 
     private static int ScoreCpuPowerSensor(string sensorName)
@@ -1232,7 +1341,13 @@ public class SystemInfoService : ISystemInfoService, IDisposable
     {
         double temp = GetCpuTemperatureViaLhm();
         if (temp <= 0)
-            temp = GetCpuTemperatureViaAcpi();
+            temp = ReadCpuTemperatureFallbacks();
+        return temp;
+    }
+
+    private double ReadCpuTemperatureFallbacks()
+    {
+        double temp = GetCpuTemperatureViaAcpi();
         if (temp <= 0)
             temp = ReadPerfThermalZoneTemperature();
         if (temp <= 0)
@@ -1244,68 +1359,10 @@ public class SystemInfoService : ISystemInfoService, IDisposable
     {
         EnsureLhmInitialized();
         if (_computer == null) return 0;
-        try
-        {
-            lock (_lhmLock)
-            {
-                foreach (var hardware in _computer.Hardware)
-                {
-                    if (hardware.HardwareType != HardwareType.Cpu) continue;
-                    hardware.Update();
-
-                    // Preferir el sensor que mejor representa la temperatura real:
-                    // AMD: "Core (Tctl/Tdie)" > "Core (Tdie)" > "Core (Tctl)";
-                    // Intel: "CPU Package" > "CPU Die" > "Core Max" > "Core (Tjmax)".
-                    // Se recorren EN ORDEN de prioridad y se toma el primero con valor
-                    // válido: en algunos CPUs el sensor mejor puntuado viene vacío y el
-                    // segundo (p. ej. "CPU Package") sí tiene lectura.
-                    var sensors = hardware.Sensors
-                        .Where(s => s.SensorType == SensorType.Temperature)
-                        .OrderByDescending(s => ScoreCpuTempSensor(s.Name))
-                        .ToList();
-
-                    // 1) Sensor principal con lectura válida (Tctl/Tdie, Package, Die,
-                    // Core Max, Average, ...). Estable y representativo.
-                    foreach (var sensor in sensors)
-                    {
-                        if (sensor.Value is float f && f > 0 && f < 120)
-                        {
-                            LogCpuTempSensor(sensor.Name, f);
-                            return f;
-                        }
-                    }
-
-                    // 2) Si ningún sensor principal leyó (p. ej. Tctl/Tdie en 0, caso
-                    // conocido en algunos AMD), usar el MÁXIMO de los sensores por
-                    // núcleo: es lo que representa Tctl/Tdie y evita que un solo
-                    // núcleo al azar haga fluctuar el gráfico con la migración de hilos.
-                    double maxCore = 0;
-                    string maxCoreName = "";
-                    foreach (var sensor in sensors)
-                    {
-                        if (sensor.Value is float f && f > 0 && f < 120 && f > maxCore)
-                        {
-                            maxCore = f;
-                            maxCoreName = sensor.Name;
-                        }
-                    }
-                    if (maxCore > 0)
-                    {
-                        LogCpuTempSensor($"máx núcleos ({maxCoreName})", maxCore);
-                        return maxCore;
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            if (!_lhmReadErrorLogged)
-            {
-                _lhmReadErrorLogged = true;
-                _loggingService.LogWarning($"Error leyendo temperatura CPU via LibreHardwareMonitor: {ex.Message}");
-            }
-        }
-        return 0;
+        var lhm = ReadCpuLhmTemps(includeCores: false);
+        if (lhm.Temp > 0 && lhm.LogName != null)
+            LogCpuTempSensor(lhm.LogName, lhm.Temp);
+        return lhm.Temp;
     }
 
     private string? _lastCpuTempSensorName;
@@ -1663,6 +1720,45 @@ public class SystemInfoService : ISystemInfoService, IDisposable
         {
             _loggingService.LogWarning($"Error obteniendo reloj GPU: {ex.Message}");
             return 0;
+        }
+    }
+
+    public (double PowerWatts, double ClockMHz) GetGpuPowerAndClockMHz()
+    {
+        // Una sola pasada de LHM para potencia y reloj: misma frescura que leerlos
+        // por separado, sin actualizar cada GPU dos veces en el mismo tick.
+        try
+        {
+            EnsureLhmInitialized();
+            if (_computer == null) return (0, 0);
+            lock (_lhmLock)
+            {
+                double power = 0, clock = 0;
+                var gpus = _computer.Hardware
+                    .Where(h => h.HardwareType == HardwareType.GpuNvidia ||
+                                h.HardwareType == HardwareType.GpuAmd ||
+                                h.HardwareType == HardwareType.GpuIntel)
+                    .ToList();
+
+                foreach (var gpu in gpus)
+                {
+                    try { gpu.Update(); } catch { continue; }
+                    foreach (var sub in gpu.SubHardware)
+                    {
+                        try { sub.Update(); } catch { }
+                        if (power <= 0) power = ReadBestGpuSensor(sub, SensorType.Power, ScoreGpuPowerSensor);
+                        if (clock <= 0) clock = ReadBestGpuSensor(sub, SensorType.Clock, ScoreGpuClockSensor);
+                    }
+                    if (power <= 0) power = ReadBestGpuSensor(gpu, SensorType.Power, ScoreGpuPowerSensor);
+                    if (clock <= 0) clock = ReadBestGpuSensor(gpu, SensorType.Clock, ScoreGpuClockSensor);
+                }
+                return (power, clock);
+            }
+        }
+        catch (Exception ex)
+        {
+            _loggingService.LogWarning($"Error obteniendo sensores GPU: {ex.Message}");
+            return (0, 0);
         }
     }
 
@@ -2396,6 +2492,7 @@ public class SystemInfoService : ISystemInfoService, IDisposable
         try
         {
             using var searcher = new ManagementObjectSearcher("SELECT DeviceID, Model, MediaType, Size, InterfaceType FROM Win32_DiskDrive");
+            var freeByDisk = GetFreeSpaceByPhysicalDisk();
             foreach (ManagementObject obj in searcher.Get())
             {
                 var deviceId = obj["DeviceID"]?.ToString() ?? "";
@@ -2404,7 +2501,10 @@ public class SystemInfoService : ISystemInfoService, IDisposable
                 var interfaceType = obj["InterfaceType"]?.ToString() ?? "";
                 var totalSize = Convert.ToInt64(obj["Size"] ?? 0);
 
-                var freeSpace = GetDiskFreeSpace(deviceId);
+                var diskNumber = GetPhysicalDiskNumber(deviceId);
+                long freeSpace = diskNumber.HasValue && freeByDisk.TryGetValue(diskNumber.Value, out var nativeFree)
+                    ? nativeFree
+                    : QueryDiskFreeSpaceWmi(deviceId);
                 var usagePercent = totalSize > 0 ? (double)(totalSize - freeSpace) / totalSize * 100 : 0;
 
                 double readSpeed = 0, writeSpeed = 0;
@@ -2439,22 +2539,114 @@ public class SystemInfoService : ISystemInfoService, IDisposable
         return disks;
     }
 
-    private long GetDiskFreeSpace(string deviceId)
+    // Espacio libre por disco físico SIN WMI: se enumera cada volumen montado con
+    // DriveInfo, se pide su número de disco con IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS
+    // (nativo, instantáneo) y se suma el libre de los volúmenes de cada disco. Antes
+    // se hacían 2 consultas WMI asociativas por disco en cada refresco.
+    private const uint IoctlVolumeGetDiskExtents = 0x00560000;
+    private const uint FileShareReadWrite = 0x00000003;
+    private const uint OpenExisting = 3;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DiskExtent
+    {
+        public uint DiskNumber;
+        public long StartingOffset;
+        public long ExtentLength;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct VolumeDiskExtents
+    {
+        public uint NumberOfDiskExtents;
+        public DiskExtent Extents;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateFileW(string lpFileName, uint dwDesiredAccess, uint dwShareMode,
+        IntPtr lpSecurityAttributes, uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(IntPtr hDevice, uint dwIoControlCode,
+        IntPtr lpInBuffer, uint nInBufferSize, IntPtr lpOutBuffer, uint nOutBufferSize,
+        out uint lpBytesReturned, IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    private static Dictionary<int, long> GetFreeSpaceByPhysicalDisk()
+    {
+        var freeByDisk = new Dictionary<int, long>();
+        try
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (!drive.IsReady) continue;
+                    if (drive.DriveType != DriveType.Fixed && drive.DriveType != DriveType.Removable) continue;
+
+                    var root = drive.RootDirectory.FullName;
+                    var devicePath = @"\\.\" + root.TrimEnd('\\');
+                    IntPtr handle = CreateFileW(devicePath, 0, FileShareReadWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+                    if (handle == IntPtr.Zero || handle == new IntPtr(-1)) continue;
+                    try
+                    {
+                        int size = Marshal.SizeOf<VolumeDiskExtents>() + 512;
+                        IntPtr buffer = Marshal.AllocHGlobal(size);
+                        try
+                        {
+                            if (!DeviceIoControl(handle, IoctlVolumeGetDiskExtents, IntPtr.Zero, 0,
+                                    buffer, (uint)size, out _, IntPtr.Zero))
+                                continue;
+
+                            var extents = Marshal.PtrToStructure<VolumeDiskExtents>(buffer);
+                            if (extents.NumberOfDiskExtents == 0) continue;
+
+                            int diskNumber = (int)extents.Extents.DiskNumber;
+                            long free = drive.AvailableFreeSpace;
+                            freeByDisk[diskNumber] = freeByDisk.TryGetValue(diskNumber, out var acc) ? acc + free : free;
+                        }
+                        finally
+                        {
+                            Marshal.FreeHGlobal(buffer);
+                        }
+                    }
+                    finally
+                    {
+                        CloseHandle(handle);
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
+        return freeByDisk;
+    }
+
+    private static int? GetPhysicalDiskNumber(string deviceId)
+    {
+        const string marker = "PHYSICALDRIVE";
+        int idx = deviceId.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (idx >= 0 && int.TryParse(deviceId[(idx + marker.Length)..], out int number))
+            return number;
+        return null;
+    }
+
+    private static long QueryDiskFreeSpaceWmi(string deviceId)
     {
         try
         {
             using var partitionSearcher = new ManagementObjectSearcher(
                 $"ASSOCIATORS OF {{Win32_DiskDrive.DeviceID='{deviceId}'}} WHERE AssocClass = Win32_DiskDriveToDiskPartition");
-            
             foreach (ManagementObject partition in partitionSearcher.Get())
             {
                 using var logicalSearcher = new ManagementObjectSearcher(
                     $"ASSOCIATORS OF {{Win32_DiskPartition.DeviceID='{partition["DeviceID"]}'}} WHERE AssocClass = Win32_LogicalDiskToPartition");
-                
                 foreach (ManagementObject logical in logicalSearcher.Get())
-                {
                     return Convert.ToInt64(logical["FreeSpace"] ?? 0);
-                }
             }
         }
         catch { }
@@ -2548,8 +2740,10 @@ public class SystemInfoService : ISystemInfoService, IDisposable
         var adapters = new List<NetworkAdapterInfo>();
         try
         {
-            // Query sin NetEnabled - más permisiva
-            using var searcher = new ManagementObjectSearcher("SELECT * FROM Win32_NetworkAdapter WHERE PhysicalAdapter = True");
+            // Query sin NetEnabled - más permisiva. Se piden solo los campos usados.
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT Name, Description, NetConnectionID, MACAddress, Speed, NetConnectionStatus FROM Win32_NetworkAdapter WHERE PhysicalAdapter = True");
+            var (nativeIpsByMac, nativeIpsByDescription) = GetNativeIpLookup();
             int adapterIndex = 0;
             
             foreach (ManagementObject obj in searcher.Get())
@@ -2562,28 +2756,19 @@ public class SystemInfoService : ISystemInfoService, IDisposable
                 var speedMbps = speedBps / 1_000_000;
                 var netConnectionStatus = Convert.ToInt32(obj["NetConnectionStatus"] ?? 0);
                 var isConnected = netConnectionStatus == 2;
-                var deviceId = obj["DeviceID"]?.ToString() ?? "";
 
                 // Saltar adaptadores virtuales
                 var descLower = description.ToLowerInvariant();
                 if (descLower.Contains("wsl") || descLower.Contains("virtual") || descLower.Contains("vmware") || descLower.Contains("vpn") || descLower.Contains("bluetooth"))
                     continue;
 
-                // Obtener IP
+                // IP por API nativa (NetworkInterface), sin la consulta WMI asociativa
+                // que antes se hacía por cada adaptador en cada refresco.
                 string ip = "";
-                try
-                {
-                    var configSearcher = new ManagementObjectSearcher(
-                        $"ASSOCIATORS OF {{Win32_NetworkAdapter.DeviceID='{deviceId}'}} WHERE AssocClass = Win32_NetworkAdapterSetting");
-                    foreach (ManagementObject config in configSearcher.Get())
-                    {
-                        var ipArray = config["IPAddress"] as string[];
-                        if (ipArray != null && ipArray.Length > 0)
-                            ip = string.Join(", ", Array.FindAll(ipArray, x => !string.IsNullOrEmpty(x) && !x.StartsWith("fe80::", StringComparison.OrdinalIgnoreCase)));
-                        break;
-                    }
-                }
-                catch { }
+                if (mac.Length > 0 && nativeIpsByMac.TryGetValue(mac, out var nativeIp))
+                    ip = nativeIp;
+                else if (description.Length > 0 && nativeIpsByDescription.TryGetValue(description, out var nativeIp2))
+                    ip = nativeIp2;
 
                 // Velocidad actual
                 double rxSpeed = 0, txSpeed = 0;
@@ -2625,6 +2810,53 @@ public class SystemInfoService : ISystemInfoService, IDisposable
         }
 
         return adapters;
+    }
+
+    /// <summary>
+    /// IPs de los adaptadores activos leídas con NetworkInterface (nativa, sin WMI).
+    /// Se indexan por MAC (formato AA-BB-CC-DD-EE-FF, igual que Win32) y por descripción.
+    /// </summary>
+    private static (Dictionary<string, string> ByMac, Dictionary<string, string> ByDescription) GetNativeIpLookup()
+    {
+        var byMac = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var byDescription = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                string ip = "";
+                try
+                {
+                    var ips = new List<string>();
+                    foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        var addr = unicast.Address.ToString();
+                        if (string.IsNullOrEmpty(addr)) continue;
+                        if (addr.StartsWith("fe80::", StringComparison.OrdinalIgnoreCase)) continue;
+                        ips.Add(addr);
+                    }
+                    ip = string.Join(", ", ips);
+                }
+                catch { }
+                if (ip.Length == 0) continue;
+
+                var description = ni.Description ?? "";
+                if (description.Length > 0)
+                    byDescription[description] = ip;
+                try
+                {
+                    var macBytes = ni.GetPhysicalAddress()?.GetAddressBytes();
+                    if (macBytes != null && macBytes.Length == 6)
+                    {
+                        var mac = string.Join("-", macBytes.Select(b => b.ToString("X2")));
+                        byMac[mac] = ip;
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
+        return (byMac, byDescription);
     }
 
     public BoardInfo GetBoardInfo()
@@ -2957,8 +3189,8 @@ public class SystemInfoService : ISystemInfoService, IDisposable
             double cpuUsage = 0;
             try { cpuUsage = _cpuCounter?.NextValue() ?? 0; } catch { }
 
-            // Memoria: consulta WMI ligera (es rápida)
-            var memoryInfo = await Task.Run(() => GetMemoryInfo());
+            // Memoria: GlobalMemoryStatusEx es nativa (instantánea), sin Task.Run ni WMI.
+            var memoryInfo = GetMemoryInfo();
 
             // GPU: solo leer contadores, sin WMI. La GPU reportada es la seleccionada
  // en el desplegable de la card de GPU de Sistema (SelectedGpuName);

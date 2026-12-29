@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Diperlukan oleh Monitor sensor dan Kipas",
     "Falta driver para leer temperatura": "Driver untuk membaca suhu tidak ada",
     "Abrir Configuración → Drivers": "Buka Pengaturan → Driver",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "Layanan PawnIO masih berjalan. Untuk menghentikannya, mulai ulang komputer.",
     "Falta el driver PawnIO": "Driver PawnIO tidak ada",
     "Temperatura, reloj y potencia del CPU": "Suhu, clock, dan daya CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "Monitor memerlukan PawnIO untuk membaca suhu, clock, dan daya CPU. Ini driver yang sama yang digunakan LibreHardwareMonitor dan dikelola di Pengaturan → Driver.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "Suhu GPU rata-rata (°C)",
     "CPU temp media (°C)": "Suhu CPU rata-rata (°C)",
     "Escenario": "Skenario",
-    "Resultados": "Hasil"
+    "Resultados": "Hasil",
+    "Estilo del footer": "Gaya footer",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "Pilih bahan casing footer pustaka 3D. Warna di bawah mewarnai footer dan kartrid.",
+    "Negro piano": "Hitam piano",
+    "Cepillado": "Disikat",
+    "Titanio arenado": "Titanium disemprot pasir",
+    "Carbono forjado": "Karbon tempa",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Serat karbon · Tenunan 2×2 diagonal",
+    "Carbono forjado · Contorno técnico": "Karbon tempa · Kontur teknis",
+    "Plástico satinado": "Plastik satin",
+    "Vidrio ahumado": "Kaca asap"
   }
 }

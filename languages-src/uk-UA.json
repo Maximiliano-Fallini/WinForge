@@ -1161,6 +1161,7 @@
     "Requerido por Monitor de sensores y Ventiladores": "Потрібно монітору датчиків і вентиляторам",
     "Falta driver para leer temperatura": "Немає драйвера для читання температури",
     "Abrir Configuración → Drivers": "Відкрити Налаштування → Драйвери",
+    "El servicio de PawnIO sigue en ejecución. Para detenerlo, reiniciá la PC.": "Служба PawnIO досі працює. Щоб її зупинити, перезавантажте комп’ютер.",
     "Falta el driver PawnIO": "Бракує драйвера PawnIO",
     "Temperatura, reloj y potencia del CPU": "Температура, частота й потужність CPU",
     "El monitor necesita PawnIO para leer la temperatura, el reloj y la potencia del CPU. Es el mismo driver que usa LibreHardwareMonitor y se administra desde Configuración → Drivers.": "Монітору потрібен PawnIO для читання температури, частоти й потужності CPU. Це той самий драйвер, що використовує LibreHardwareMonitor, і ним керують у Налаштування → Драйвери.",
@@ -3237,6 +3238,16 @@
     "GPU temp media (°C)": "Температура GPU середнє (°C)",
     "CPU temp media (°C)": "Температура ЦП середнє (°C)",
     "Escenario": "Сценарій",
-    "Resultados": "Результати"
+    "Resultados": "Результати",
+    "Estilo del footer": "Стиль нижньої панелі",
+    "Elegí el material del chasis del pie de la biblioteca 3D. El color de abajo tiñe el footer y los cartuchos.": "Виберіть матеріал корпусу нижньої панелі 3D-бібліотеки. Колір нижче забарвлює панель і картриджі.",
+    "Negro piano": "Рояльний чорний",
+    "Cepillado": "Шліфований",
+    "Titanio arenado": "Піскоструминний титан",
+    "Carbono forjado": "Кований карбон",
+    "Fibra de carbono · Tejido 2×2 diagonal": "Вуглецеве волокно · Саржа 2×2",
+    "Carbono forjado · Contorno técnico": "Кований карбон · Технічний контур",
+    "Plástico satinado": "Сатиновий пластик",
+    "Vidrio ahumado": "Тоноване скло"
   }
 }
