@@ -46,6 +46,8 @@ if (-not $Version) {
     if (-not $Version) { $Version = "0.1.0" }
 }
 
+$id = $Component.ToLowerInvariant()
+
 Write-Output "== Compilando $Component v$Version =="
 dotnet build $projectFile -c Release -p:Platform=x64 --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "dotnet build falló ($LASTEXITCODE)" }
@@ -87,7 +89,7 @@ if (-not ($files | Where-Object { $_.Name -eq "WinForge.Component.$Component.dll
 
 $distDir = Join-Path $root "components-dist"
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
-$zipName = "$Component-$Version.zip"
+$zipName = "$id-$Version.zip"
 $zipPath = Join-Path $distDir $zipName
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
@@ -111,7 +113,7 @@ $catalogPath = Join-Path $root "components.json"
 # del bloque "i18n" de un componente se corrompen ("métricas" → "mÃ©tricas").
 $catalog = if (Test-Path $catalogPath) { [System.IO.File]::ReadAllText($catalogPath) | ConvertFrom-Json } else { [pscustomobject]@{ catalogVersion = 1; components = @() } }
 $entry = [pscustomobject]@{
-    id             = $Component
+    id             = $id
     name           = $Component
     description    = "Componente $Component de WinForge."
     icon           = $Icon
@@ -125,7 +127,7 @@ $entry = [pscustomobject]@{
 # Preservar lo que el autor escribió a mano en components.json: el generador arma
 # una entrada nueva y este merge por id descartaría el nombre, la descripción y las
 # traducciones (bloque i18n) que ya estaban publicadas.
-$previous = $catalog.components | Where-Object { $_.id -eq $Component } | Select-Object -First 1
+$previous = $catalog.components | Where-Object { $_.id -eq $id } | Select-Object -First 1
 if ($previous) {
     # Mantener la categoría existente salvo que se haya indicado otra explícitamente.
     if (-not $PSBoundParameters.ContainsKey('Category') -and $previous.PSObject.Properties['category']) {
@@ -158,7 +160,7 @@ if ($previous -and $previous.PSObject.Properties['versions'] -and $previous.vers
 $mergedVersions = @(@($newVersion) + $oldVersions | Select-Object -First 5)
 $entry | Add-Member -NotePropertyName versions -NotePropertyValue $mergedVersions -Force
 
-$components = @($catalog.components | Where-Object { $_.id -ne $Component }) + @($entry)
+$components = @($catalog.components | Where-Object { $_.id -ne $id }) + @($entry)
 $catalog | Add-Member -NotePropertyName components -NotePropertyValue $components -Force
 [System.IO.File]::WriteAllText($catalogPath, ($catalog | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
 Write-Output "== components.json actualizado (entrada '$Component' v$Version) =="

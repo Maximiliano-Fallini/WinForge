@@ -1,13 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.System;
+using WHPO.Core.Components;
 using WHPO.Core.Services.Interfaces;
 
 namespace WinForge.Component.Autoclicker;
@@ -23,10 +27,17 @@ internal sealed class AutoclickerPage : Page
     private bool _limitReached;
     private bool _unloaded;
     private bool _loading;
+    private bool _capturingToggleHotkey;
 
     private VirtualKey _hkKey = VirtualKey.F6;
     private bool _hkAlt, _hkCtrl, _hkShift, _hkWin;
 
+    private readonly ToggleSwitch _enabledToggle;
+    private readonly TextBlock _disabledHint;
+    private readonly ToggleHotkey _toggleHotkey;
+    private readonly Button _toggleHotkeyButton, _toggleHotkeyClear;
+    private readonly TextBlock _toggleHotkeyStatus;
+    private readonly StackPanel _settingsRoot;
     private readonly NumberBox _hoursBox, _minutesBox, _secondsBox, _millisecondsBox;
     private readonly NumberBox _durationHoursBox, _durationMinutesBox, _durationSecondsBox, _durationMillisecondsBox;
     private readonly NumberBox _limitBox;
@@ -43,6 +54,8 @@ internal sealed class AutoclickerPage : Page
         _clicker = (services.GetService(typeof(IAutoClickerService)) as IAutoClickerService)!;
         _settings = (services.GetService(typeof(ISettingsService)) as ISettingsService)!;
         _logging = (services.GetService(typeof(ILoggingService)) as ILoggingService)!;
+        _toggleHotkey = AutoclickerToggle.GetOrCreate(services);
+        _toggleHotkey.EnsureStarted();
 
         Bridge.Resolve();
         var accent = AccentBrush;
@@ -212,12 +225,76 @@ internal sealed class AutoclickerPage : Page
         _statusText = new TextBlock { Text = "", FontSize = 13, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
         hkStack.Children.Add(_statusText);
 
+        // ===== Encabezado (como Macros y el resto de componentes) =====
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        titleRow.Children.Add(new FontIcon
+        {
+            Glyph = "\uE962", FontSize = 20, Foreground = accent, VerticalAlignment = VerticalAlignment.Center
+        });
+        titleRow.Children.Add(new TextBlock
+        {
+            Text = Bridge.T("Autoclicker"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 22,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        var header = new StackPanel { Spacing = 2, Margin = new Thickness(0, 12, 0, 4) };
+        header.Children.Add(titleRow);
+
+        // ===== Barra de activación (switch general + atajo, igual a Macros) =====
+        _enabledToggle = new ToggleSwitch
+        {
+            OnContent = Bridge.T("Activado"), OffContent = Bridge.T("Desactivado"),
+            MinWidth = 0, VerticalAlignment = VerticalAlignment.Center
+        };
+        var stateLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        stateLeft.Children.Add(_enabledToggle);
+        _toggleHotkeyButton = new Button
+        {
+            Content = Bridge.T("Atajo: {0}", Bridge.T("Sin atajo")),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7), FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        _toggleHotkeyClear = new Button
+        {
+            Content = Bridge.T("Quitar atajo"), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7),
+            FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
+        };
+        _toggleHotkeyStatus = new TextBlock { Text = "", FontSize = 11, Foreground = secondary, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+        var toggleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        toggleButtons.Children.Add(new TextBlock
+        {
+            Text = Bridge.T("Atajo para activar o desactivar"), FontSize = 12, Foreground = secondary,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        toggleButtons.Children.Add(_toggleHotkeyButton);
+        toggleButtons.Children.Add(_toggleHotkeyClear);
+        var actRow = new Grid { ColumnSpacing = 16 };
+        actRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actRow.Children.Add(stateLeft);
+        Grid.SetColumn(toggleButtons, 1);
+        actRow.Children.Add(toggleButtons);
+        _disabledHint = Hint("El autoclicker está desactivado. Activá el interruptor para usarlo.");
+        _disabledHint.Visibility = Visibility.Collapsed;
+        var actStack = new StackPanel { Spacing = 6 };
+        actStack.Children.Add(actRow);
+        actStack.Children.Add(_toggleHotkeyStatus);
+        actStack.Children.Add(_disabledHint);
+        var actBar = new Border
+        {
+            Background = cardBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Child = actStack
+        };
+
+        _settingsRoot = new StackPanel { Spacing = 16 };
+        _settingsRoot.Children.Add(Card(intervalStack));
+        _settingsRoot.Children.Add(Card(optionsStack));
+        _settingsRoot.Children.Add(Card(limitStack));
+        _settingsRoot.Children.Add(Card(posStack));
+        _settingsRoot.Children.Add(Card(hkStack));
+
         var root = new StackPanel { Spacing = 16, Margin = new Thickness(24) };
-        root.Children.Add(Card(intervalStack));
-        root.Children.Add(Card(optionsStack));
-        root.Children.Add(Card(limitStack));
-        root.Children.Add(Card(posStack));
-        root.Children.Add(Card(hkStack));
+        root.Children.Add(header);
+        root.Children.Add(actBar);
+        root.Children.Add(_settingsRoot);
         Content = new ScrollViewer { Background = Bridge.Brush("AppBackgroundBrush"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = root };
 
         // La configuración se guarda al cambiarla: así la hotkey global arranca al abrir
@@ -238,10 +315,26 @@ internal sealed class AutoclickerPage : Page
         _posXBox.TextChanged += (s, e) => SaveConfig();
         _posYBox.TextChanged += (s, e) => SaveConfig();
 
+        _enabledToggle.Toggled += (s, e) =>
+        {
+            if (_loading) return;
+            bool on = _enabledToggle.IsOn;
+            _settings.Set("autoclicker.enabled", on);
+            _settings.Save();
+            ApplyEnabledState(on);
+            if (on) RegisterHotkey();
+            UpdateStartStopUi();
+        };
+
+        _toggleHotkeyButton.Click += (s, e) => _ = CaptureToggleHotkeyAsync();
+        _toggleHotkeyClear.Click += (s, e) => { _toggleHotkey.ClearHotkey(); UpdateToggleHotkeyDisplay(); };
+
         _clicker.StateChanged += OnClickerStateChanged;
         Loaded += (s, e) =>
         {
             if (_unloaded) { _unloaded = false; _clicker.StateChanged += OnClickerStateChanged; }
+            _toggleHotkey.StateChanged -= OnToggleHotkeyStateChanged;
+            _toggleHotkey.StateChanged += OnToggleHotkeyStateChanged;
             if (!_loaded)
             {
                 _loaded = true;
@@ -265,10 +358,19 @@ internal sealed class AutoclickerPage : Page
                     _durationHoursBox.IsEnabled = _durationMinutesBox.IsEnabled = _durationSecondsBox.IsEnabled = _durationMillisecondsBox.IsEnabled = _durationSwitch.IsOn;
                     _posXBox.Text = _settings.Get("autoclicker.posX", "") ?? "";
                     _posYBox.Text = _settings.Get("autoclicker.posY", "") ?? "";
+                    _enabledToggle.IsOn = _settings.Get("autoclicker.enabled", true);
                 }
                 finally { _loading = false; }
             }
-            RegisterHotkey();
+            else
+            {
+                _loading = true;
+                try { _enabledToggle.IsOn = _settings.Get("autoclicker.enabled", true); }
+                finally { _loading = false; }
+            }
+            UpdateToggleHotkeyDisplay();
+            ApplyEnabledState(_enabledToggle.IsOn);
+            if (_enabledToggle.IsOn) RegisterHotkey();
             UpdateHotkeyUi();
             UpdateStartStopUi();
         };
@@ -277,6 +379,7 @@ internal sealed class AutoclickerPage : Page
             if (_unloaded) return;
             _unloaded = true;
             _clicker.StateChanged -= OnClickerStateChanged;
+            _toggleHotkey.StateChanged -= OnToggleHotkeyStateChanged;
             // La hotkey y el autoclicker siguen activos sin la página abierta: es una
             // herramienta global. Se detienen al cerrar la app (MainWindow_Closed).
         };
@@ -524,8 +627,20 @@ internal sealed class AutoclickerPage : Page
     private void UpdateHotkeyUi()
         => _hotkeyStatusText.Text = Bridge.T("Hotkey activa: {0} — funciona desde cualquier aplicación", HotkeyName());
 
+    private void ApplyEnabledState(bool on)
+    {
+        _settingsRoot.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        _disabledHint.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        if (!on)
+        {
+            _clicker.Stop();
+            _clicker.UnregisterHotKey();
+        }
+    }
+
     private void RegisterHotkey()
     {
+        if (!_enabledToggle.IsOn) return;
         bool ok = _clicker.RegisterHotKey((uint)_hkKey, _hkAlt, _hkCtrl, _hkShift, _hkWin);
         if (!ok)
         {
@@ -551,6 +666,109 @@ internal sealed class AutoclickerPage : Page
 
     private void FeedbackError(string message) => ShowStatus("✗ " + Bridge.T(message), Bridge.Solid("ErrorBrush"));
 
+    // ===================== Atajo de activar/desactivar =====================
+
+    private void OnToggleHotkeyStateChanged(bool enabled)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_unloaded) return;
+            if (_enabledToggle.IsOn != enabled)
+            {
+                _loading = true;
+                try { _enabledToggle.IsOn = enabled; }
+                finally { _loading = false; }
+            }
+            ApplyEnabledState(enabled);
+            UpdateStartStopUi();
+        });
+    }
+
+    private void UpdateToggleHotkeyDisplay()
+    {
+        _toggleHotkeyButton.Content = Bridge.T("Atajo: {0}",
+            _toggleHotkey.Vk == 0 ? Bridge.T("Sin atajo") : HotkeyText.Label(_toggleHotkey.Vk, _toggleHotkey.Mods, Bridge.T));
+        _toggleHotkeyClear.Visibility = _toggleHotkey.Vk == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async System.Threading.Tasks.Task CaptureToggleHotkeyAsync()
+    {
+        if (XamlRoot == null || _capturingToggleHotkey) return;
+        _capturingToggleHotkey = true;
+        _toggleHotkeyButton.Content = Bridge.T("Cancelar captura");
+        _toggleHotkeyStatus.Text = Bridge.T("Capturando atajo... presioná una tecla o un botón del mouse. Esc para cancelar.");
+        _toggleHotkeyStatus.Visibility = Visibility.Visible;
+        try
+        {
+            var status = new TextBlock
+            {
+                Text = Bridge.T("Presioná la nueva tecla... Esc para cancelar."),
+                TextWrapping = TextWrapping.Wrap, FontSize = 12
+            };
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = Bridge.T("Atajo de teclado"),
+                Content = status,
+                CloseButtonText = Bridge.T("Cancelar")
+            };
+            var tcs = new System.Threading.Tasks.TaskCompletionSource<(int Vk, int Mods)>();
+            var heldAtStart = new HashSet<int>();
+            foreach (int vk in HotkeyText.CaptureCandidates)
+            {
+                if (RawKeyDown(vk)) heldAtStart.Add(vk);
+            }
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(40);
+            timer.Tick += (_, _) =>
+            {
+                foreach (int held in heldAtStart.ToList())
+                    if (!RawKeyDown(held)) heldAtStart.Remove(held);
+                if (RawKeyDown(0x1B))
+                {
+                    timer.Stop();
+                    tcs.TrySetResult((0, 0));
+                    dialog.Hide();
+                    return;
+                }
+                foreach (int vk in HotkeyText.CaptureCandidates)
+                {
+                    if (heldAtStart.Contains(vk) || !RawKeyDown(vk)) continue;
+                    int mods = 0;
+                    if (RawKeyDown(0x11)) mods |= ToggleHotkey.ModCtrl;
+                    if (RawKeyDown(0x10)) mods |= ToggleHotkey.ModShift;
+                    if (RawKeyDown(0x12)) mods |= ToggleHotkey.ModAlt;
+                    if (RawKeyDown(0x5B) || RawKeyDown(0x5C)) mods |= ToggleHotkey.ModWin;
+                    timer.Stop();
+                    tcs.TrySetResult((vk, mods));
+                    dialog.Hide();
+                    return;
+                }
+            };
+            timer.Start();
+            await dialog.ShowAsync();
+            timer.Stop();
+            (int Vk, int Mods) chosen = tcs.Task.IsCompleted ? tcs.Task.Result : (0, 0);
+            if (chosen.Vk > 0)
+            {
+                _toggleHotkey.SetHotkey(chosen.Vk, chosen.Mods);
+                UpdateToggleHotkeyDisplay();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logging.LogWarning($"Autoclicker: no se pudo capturar el atajo de activación: {ex.Message}");
+        }
+        finally
+        {
+            _capturingToggleHotkey = false;
+            _toggleHotkeyStatus.Visibility = Visibility.Collapsed;
+            UpdateToggleHotkeyDisplay();
+        }
+    }
+
+    private static bool RawKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
     // ===================== P/Invoke =====================
 
     [StructLayout(LayoutKind.Sequential)]
@@ -558,4 +776,7 @@ internal sealed class AutoclickerPage : Page
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 }

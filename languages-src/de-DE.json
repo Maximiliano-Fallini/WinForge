@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "Carbonfaser · 2×2-Köperbindung",
     "Carbono forjado · Contorno técnico": "Schmiedekohlenstoff · Technische Kontur",
     "Plástico satinado": "Satinierter Kunststoff",
-    "Vidrio ahumado": "Rauchglas"
+    "Vidrio ahumado": "Rauchglas",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "Der Autoclicker ist deaktiviert. Schalten Sie den Schalter ein, um ihn zu verwenden.",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "Die Lüftersteuerung ist deaktiviert. Schalten Sie den Schalter ein, um die Kurven zu verwenden.",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "Das Metriken-Overlay ist deaktiviert. Schalten Sie den Schalter ein, um es zu verwenden."
   }
 }

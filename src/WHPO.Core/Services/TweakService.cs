@@ -1247,7 +1247,7 @@ public class TweakService : ITweakService
     /// Desinstala el paquete de la barra de juegos (Microsoft.XboxGamingOverlay),
     /// cerrando antes sus procesos: no se puede quitar un paquete que está en uso.
     /// </summary>
-    private Task<TweakResult> UninstallGameBarAsync()
+    private async Task<TweakResult> UninstallGameBarAsync()
     {
         // El estado del paquete cambió: invalidar la caché del check para que el
         // badge refleje el estado nuevo sin esperar a que expire (10 s). Sin esto,
@@ -1255,8 +1255,19 @@ public class TweakService : ITweakService
         // presente" y el refresco posterior seguía mostrando el badge oculto.
         _gameBarCheckStamp = DateTime.MinValue;
         _gameBarPackageMissing = false;
-        return RunCommandAsync("powershell",
-            "-Command \"Stop-Process -Name GameBar,GameBarPresenceWriter,GameDVR -Force -ErrorAction SilentlyContinue; $pkg = Get-AppxPackage Microsoft.XboxGamingOverlay; if ($pkg) { $pkg | Remove-AppxPackage }\"");
+        var result = await RunCommandAsync("powershell",
+            "-Command \"Stop-Process -Name GameBar,GameBarPresenceWriter,GameDVR -Force -ErrorAction SilentlyContinue; $pkg = Get-AppxPackage Microsoft.XboxGamingOverlay; if ($pkg) { $pkg | Remove-AppxPackage }\"").ConfigureAwait(false);
+
+        // Sin Game Bar, el protocolo ms-gamingoverlay queda huérfano y Windows
+        // muestra «No existe aplicación para abrir...» al pedir el overlay.
+        // Dejar el catch silencioso puesto ya mismo (sin tocar GameDVR/Modo Juego).
+        if (result.Success)
+        {
+            try { GameBarProtocolCatch.EnsureApplied(_loggingService); }
+            catch (Exception ex) { _loggingService.LogWarning($"GameBarProtocolCatch: {ex.Message}"); }
+        }
+
+        return result;
     }
 
     // ====== DEBLOAT: helpers de desinstalación de apps (Appx) ======

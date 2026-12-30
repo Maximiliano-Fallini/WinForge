@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "เส้นใยคาร์บอน · ทอลายทแยง 2×2",
     "Carbono forjado · Contorno técnico": "คาร์บอนฟอร์จ · เส้นโครงทางเทคนิค",
     "Plástico satinado": "พลาสติกซาติน",
-    "Vidrio ahumado": "กระจกรมดำ"
+    "Vidrio ahumado": "กระจกรมดำ",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "ตัวคลิกอัตโนมัติปิดอยู่ เปิดสวิตช์เพื่อใช้งาน",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "ควบคุมพัดลมปิดอยู่ เปิดสวิตช์เพื่อใช้เส้นโค้ง",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "โอเวอร์เลย์ตัววัดปิดอยู่ เปิดสวิตช์เพื่อใช้งาน"
   }
 }

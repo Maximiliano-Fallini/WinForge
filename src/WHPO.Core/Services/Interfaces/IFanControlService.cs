@@ -228,6 +228,19 @@ public interface IFanControlService : IDisposable
     void RestoreAll();
 
     /// <summary>
+    /// True si el control de ventiladores está activado (switch general del
+    /// componente, persistido en "fancontrol.enabled").
+    /// </summary>
+    bool IsEnabled();
+
+    /// <summary>
+    /// Switch general del componente. Al desactivar devuelve todos los canales al
+    /// BIOS y pausa las curvas sin borrar su configuración ni el autostart; al
+    /// activar reaplica las curvas que estaban activas.
+    /// </summary>
+    void SetEnabled(bool enabled);
+
+    /// <summary>
     /// Reaplica las curvas que quedaron activas cuando se cerró la app (el apagado
     /// devuelve los canales al BIOS a propósito, así que el recuerdo vive en un flag
     /// aparte que sí sobrevive). Se llama una vez al arrancar y devuelve cuántas

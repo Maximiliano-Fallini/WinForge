@@ -386,6 +386,7 @@ public class FanControlService : IFanControlService
     {
         try
         {
+            if (!IsEnabled()) return false;
             foreach (var key in _settingsService.GetKeys(CurveAutoStartPrefix))
             {
                 var fanId = key.Substring(CurveAutoStartPrefix.Length);
@@ -420,6 +421,7 @@ public class FanControlService : IFanControlService
     /// </summary>
     public int ReapplyCurvesOnStartup()
     {
+        if (!IsEnabled()) return 0;
         // El hardware puede tardar en levantar al arrancar (driver recién cargado,
         // bus ISA ocupado): se reintenta un rato antes de darse por vencido. Los
         // flags quedan intactos, así que el próximo arranque vuelve a intentar.
@@ -517,6 +519,58 @@ public class FanControlService : IFanControlService
         }
         if (disabledCurves.Count > 0)
             _settingsService.Save();
+    }
+
+    public bool IsEnabled()
+    {
+        try { return _settingsService.Get(EnabledSettingKey, true); }
+        catch { return true; }
+    }
+
+    public void SetEnabled(bool enabled)
+    {
+        if (enabled)
+        {
+            _settingsService.Set(EnabledSettingKey, true);
+            _settingsService.Save();
+            _loggingService.LogInfo($"{LogTag} control de ventiladores activado");
+            if (HasCurvesToReapply())
+                ReapplyCurvesOnStartup();
+            return;
+        }
+
+        // Primero el flag: el motor de curvas frena en el próximo tick.
+        _settingsService.Set(EnabledSettingKey, false);
+        _settingsService.Save();
+
+        // El índice de canales se arma antes de tomar el lock (GetFans usa el lock).
+        bool needIndex;
+        lock (_lock) needIndex = _controlsById.Count == 0;
+        if (needIndex)
+        {
+            try { GetFans(); } catch { }
+        }
+
+        lock (_lock)
+        {
+            foreach (var id in _controlsById.Keys.ToList())
+            {
+                try { _controlsById[id].Control.SetDefault(); } catch { }
+            }
+
+            // Las curvas quedan pausadas sin perder puntos ni el flag de autoStart:
+            // al reactivar el switch, SetEnabled(true) las reaplica.
+            foreach (var state in _curves.Values)
+            {
+                if (state.Enabled) ResetCurveTracking(state);
+            }
+
+            try { _curveTimer?.Dispose(); } catch { }
+            _curveTimer = null;
+            _touchedChannels = false;
+        }
+
+        _loggingService.LogInfo($"{LogTag} control de ventiladores desactivado; canales devueltos al BIOS");
     }
 
     /// <summary>
@@ -1341,7 +1395,7 @@ public class FanControlService : IFanControlService
             .OrderBy(p => p.TemperatureC)
             .ToList();
 
-        bool effectiveEnabled = enabled && clean.Count >= 2;
+        bool effectiveEnabled = enabled && clean.Count >= 2 && IsEnabled();
 
         // Para escribir el duty hace falta el índice de canales, que lo arma
         // GetFans(): si nadie abrió todavía la página (arranque, reaplicación
@@ -1398,6 +1452,7 @@ public class FanControlService : IFanControlService
     /// </summary>
     private void EnsureCurveEngine()
     {
+        if (!IsEnabled()) return;
         lock (_lock)
         {
             if (_curveTimer != null) return;
@@ -1412,6 +1467,15 @@ public class FanControlService : IFanControlService
         if (Interlocked.Exchange(ref _curveBusy, 1) == 1) return;
         try
         {
+            if (!IsEnabled())
+            {
+                lock (_lock)
+                {
+                    try { _curveTimer?.Dispose(); } catch { }
+                    _curveTimer = null;
+                }
+                return;
+            }
             EnsureInitialized();
 
             // Sin índice de canales el motor no puede escribirle a nadie: lo
@@ -1511,6 +1575,7 @@ public class FanControlService : IFanControlService
 
             foreach (var plan in toApply)
             {
+                if (!IsEnabled()) break;
                 try
                 {
                     // Traza de la curva aplicada: sin esto no hay forma de reconstruir
@@ -1820,6 +1885,7 @@ public class FanControlService : IFanControlService
     // Persistencia de curvas en settings.json ("temp:duty;temp:duty…")
     // =====================================================================
 
+    private const string EnabledSettingKey = "fancontrol.enabled";
     private const string CurvePrefix = "fan.curve.";
     private const string CurveEnabledPrefix = "fan.curve.enabled.";
     private const string CurveHysteresisPrefix = "fan.curve.hysteresis.";

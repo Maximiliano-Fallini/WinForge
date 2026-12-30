@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "碳纤维 · 2×2 斜纹编织",
     "Carbono forjado · Contorno técnico": "锻造碳纤维 · 技术轮廓",
     "Plástico satinado": "缎面塑料",
-    "Vidrio ahumado": "烟熏玻璃"
+    "Vidrio ahumado": "烟熏玻璃",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "自动点击器已禁用。打开开关即可使用。",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "风扇控制已禁用。打开开关即可使用曲线。",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "指标叠加已禁用。打开开关即可使用。"
   }
 }

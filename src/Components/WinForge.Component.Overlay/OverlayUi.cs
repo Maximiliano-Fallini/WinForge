@@ -88,6 +88,10 @@ internal sealed partial class OverlayPage
 {
     private TextBlock OverlayStatusText = null!;
     private ToggleSwitch OverlayEnabledToggle = null!;
+    private Button OverlayToggleHotkeyButton = null!;
+    private Button OverlayToggleHotkeyClear = null!;
+    private TextBlock OverlayToggleHotkeyStatus = null!;
+    private TextBlock OverlayDisabledHint = null!;
     private Button ShowHotkeyButton = null!;
     private Button LockHotkeyButton = null!;
     private ToggleSwitch ShowOverlayOnlyWithGameToggle = null!;
@@ -195,18 +199,60 @@ internal sealed partial class OverlayPage
             FontSize = 13, Foreground = secondary, TextWrapping = TextWrapping.Wrap
         });
 
-        // ===== Activar =====
+        // ===== Activar (misma barra que Macros) =====
         OverlayStatusText = new TextBlock { Text = "", FontSize = 13, Foreground = secondary, TextWrapping = TextWrapping.Wrap };
-        var enableText = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        enableText.Children.Add(new TextBlock { Text = Bridge.T("Activar overlay"), FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        enableText.Children.Add(OverlayStatusText);
-        OverlayEnabledToggle = new ToggleSwitch { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MinWidth = 0 };
-        var enableCard = Card(SettingRow(enableText, OverlayEnabledToggle));
+        OverlayEnabledToggle = new ToggleSwitch
+        {
+            OnContent = Bridge.T("Activado"), OffContent = Bridge.T("Desactivado"),
+            MinWidth = 0, VerticalAlignment = VerticalAlignment.Center
+        };
+        var stateLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        stateLeft.Children.Add(OverlayEnabledToggle);
+        OverlayToggleHotkeyButton = new Button
+        {
+            Content = Bridge.T("Atajo: {0}", Bridge.T("Sin atajo")),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7), FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        OverlayToggleHotkeyClear = new Button
+        {
+            Content = Bridge.T("Quitar atajo"), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7),
+            FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
+        };
+        OverlayToggleHotkeyStatus = new TextBlock { Text = "", FontSize = 11, Foreground = secondary, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+        var toggleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        toggleButtons.Children.Add(new TextBlock
+        {
+            Text = Bridge.T("Atajo para activar o desactivar"), FontSize = 12, Foreground = secondary,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        toggleButtons.Children.Add(OverlayToggleHotkeyButton);
+        toggleButtons.Children.Add(OverlayToggleHotkeyClear);
+        var actRow = new Grid { ColumnSpacing = 16 };
+        actRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actRow.Children.Add(stateLeft);
+        Grid.SetColumn(toggleButtons, 1);
+        actRow.Children.Add(toggleButtons);
+        OverlayDisabledHint = new TextBlock
+        {
+            Text = Bridge.T("El overlay está desactivado. Activá el interruptor para usarlo."),
+            FontSize = 12, Foreground = secondary, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed
+        };
+        var actStack = new StackPanel { Spacing = 6 };
+        actStack.Children.Add(actRow);
+        actStack.Children.Add(OverlayToggleHotkeyStatus);
+        actStack.Children.Add(OverlayDisabledHint);
+        var enableCard = new Border
+        {
+            Background = cardBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10), Child = actStack
+        };
 
         // ===== Atajos =====
         ShowHotkeyButton = new Button { MinWidth = 150, Padding = new Thickness(14, 8, 14, 8), VerticalAlignment = VerticalAlignment.Center };
         LockHotkeyButton = new Button { MinWidth = 150, Padding = new Thickness(14, 8, 14, 8), VerticalAlignment = VerticalAlignment.Center };
         var hotkeyStack = new StackPanel { Spacing = 14 };
+        hotkeyStack.Children.Add(OverlayStatusText);
         hotkeyStack.Children.Add(SettingRow(SettingText("Mostrar/ocultar overlay", "Muestra u oculta la superposición desde cualquier aplicación."), ShowHotkeyButton));
         hotkeyStack.Children.Add(Divider());
         hotkeyStack.Children.Add(SettingRow(SettingText("Bloquear/desbloquear overlay", "Desbloqueado: podés arrastrar la superposición con el mouse. Bloqueado: los clics pasan al juego."), LockHotkeyButton));

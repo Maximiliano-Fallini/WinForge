@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "カーボンファイバー · 2×2 ツイル織り",
     "Carbono forjado · Contorno técnico": "鍛造カーボン · テクニカルアウトライン",
     "Plástico satinado": "サテンプラスチック",
-    "Vidrio ahumado": "スモークガラス"
+    "Vidrio ahumado": "スモークガラス",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "オートクリッカーは無効です。スイッチをオンにすると使用できます。",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "ファン制御は無効です。スイッチをオンにするとカーブを使用できます。",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "メトリクス オーバーレイは無効です。スイッチをオンにすると使用できます。"
   }
 }

@@ -181,7 +181,6 @@ public sealed partial class MainWindow : Window
             ns.RegisterPage("panelwindows", typeof(PanelWindowsPage));
             ns.RegisterPage("reparacion", typeof(ReparacionPage));
             ns.RegisterPage("actualizaciones", typeof(ActualizacionesPage));
-            ns.RegisterPage("limpieza", typeof(LimpiezaPage));
             ns.RegisterPage("arranque", typeof(AdministracionInicioPage));
             ns.RegisterPage("guia", typeof(GuiaPage));
             ns.RegisterPage("configuracion", typeof(ConfiguracionPage));
@@ -232,6 +231,7 @@ public sealed partial class MainWindow : Window
         // se captura y se traduce al idioma guardado.
         TranslateNavbar();
         MarkStartup("navbar traducido");
+        StartNavLedTimer();
 
         // Barra de título PROPIA, más alta que la nativa. Se engancha acá, temprano en el
         // constructor: si se hace más tarde, Windows muestra primero la barra nativa y
@@ -1129,6 +1129,7 @@ public sealed partial class MainWindow : Window
 
     private void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        _navLedTimer?.Stop();
         _trayTooltipTimer?.Stop();
         _notifyIcon?.Dispose();
         _cpuCounter?.Dispose();
@@ -2061,8 +2062,17 @@ public sealed partial class MainWindow : Window
             item.Visibility = Visibility.Visible;
             return;
         }
-        // Sin instalar (nunca instalado o desinstalado desde el Workshop) no se
-        // muestra NUNCA: el estado de instalación es la única fuente de verdad.
+        // Los componentes descargados solo existen en el navbar mientras están en el
+        // registro (instalados). El setting "builtin.removed.<id>" es solo para los
+        // integrados de fábrica: si un id pasó de integrado a componente (Limpieza del
+        // dispositivo), un valor viejo no debe ocultar la pestaña recién instalada.
+        if (!_componentRegistry.IsBuiltin(tag))
+        {
+            item.Visibility = Visibility.Visible;
+            return;
+        }
+        // Integrado de fábrica: sin instalar (nunca instalado o desinstalado desde el
+        // Workshop) no se muestra nunca; el estado de instalación es la única verdad.
         bool removed = _settingsService.Get("builtin.removed." + tag, _componentRegistry.RequiresInstall(tag));
         item.Visibility = removed ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -2150,6 +2160,7 @@ public sealed partial class MainWindow : Window
                 if (comp is not BuiltinComponent && _navigationService is NavigationService ns)
                     ns.RegisterPage(comp.Id, typeof(ComponentHostPage));
             }
+            PruneNavLeds();
 
             // Las pestañas recién insertadas nacen con Content de texto plano: hay que
             // pasarles el mismo armado del arranque (nombre + botón ⋮ y traducción); si
@@ -2287,19 +2298,225 @@ public sealed partial class MainWindow : Window
         return menu.Count;
     }
 
-    private NavigationViewItem CreateNavItem(WHPO.Core.Components.IWinForgeComponent comp) => new()
+    private NavigationViewItem CreateNavItem(WHPO.Core.Components.IWinForgeComponent comp)
     {
-        Content = comp.Name,
-        Tag = comp.Id,
-        Icon = string.Equals(comp.Id, "ventiladores", StringComparison.OrdinalIgnoreCase)
-            ? FanIcon.CreateIcon(16)
-            : new FontIcon
+        var item = new NavigationViewItem
+        {
+            Content = comp.Name,
+            Tag = comp.Id,
+            Icon = string.Equals(comp.Id, "ventiladores", StringComparison.OrdinalIgnoreCase)
+                ? FanIcon.CreateIcon(16)
+                : new FontIcon
+                {
+                    Glyph = comp.IconGlyph,
+                    FontFamily = SymbolFontFamily(),
+                    FontSize = 16
+                }
+        };
+        if (comp is WHPO.Core.Components.IWinForgeActiveState)
+        {
+            // El LED se cuelga del ContentGrid interno del ítem cuando el template
+            // está realizado; Loaded y SizeChanged cubren la creación y el reciclado.
+            item.Loaded += (_, _) => EnsureNavLedAttached(item);
+            item.SizeChanged += (_, _) => EnsureNavLedAttached(item);
+        }
+        return item;
+    }
+
+    // =====================================================================
+    // LED de estado en el navbar (01 LED directo: punto verde/gris en la esquina
+    // inferior derecha del icono). Solo los componentes que implementan
+    // IWinForgeActiveState llevan indicador.
+    // =====================================================================
+
+    private sealed class NavLedVisual
+    {
+        public required Grid Host { get; init; }
+        public required Border Halo { get; init; }
+        public required Border Dot { get; init; }
+        public required Microsoft.UI.Xaml.Media.Brush OnBrush { get; init; }
+        public required Microsoft.UI.Xaml.Media.Brush OffBrush { get; init; }
+        public required Microsoft.UI.Xaml.Media.Brush HaloBrush { get; init; }
+    }
+
+    private readonly Dictionary<NavigationViewItem, NavLedVisual> _navLeds = new();
+    private DispatcherQueueTimer? _navLedTimer;
+    private bool _navLedWarned;
+
+    private void StartNavLedTimer()
+    {
+        if (_navLedTimer != null) return;
+        _navLedTimer = DispatcherQueue.CreateTimer();
+        _navLedTimer.Interval = TimeSpan.FromMilliseconds(350);
+        _navLedTimer.Tick += (_, _) => RefreshNavLeds();
+        _navLedTimer.Start();
+    }
+
+    private void PruneNavLeds()
+    {
+        try
+        {
+            var live = new HashSet<NavigationViewItem>(NavigationViewControl.MenuItems.OfType<NavigationViewItem>());
+            foreach (var item in _navLeds.Keys.Where(k => !live.Contains(k)).ToList())
+                _navLeds.Remove(item);
+        }
+        catch { }
+    }
+
+    private static NavLedVisual CreateNavLedVisual()
+    {
+        static Microsoft.UI.Xaml.Media.LinearGradientBrush Gradient(
+            Windows.UI.Color c0, Windows.UI.Color c1, Windows.UI.Color c2, Windows.UI.Color c3)
+            => new()
             {
-                Glyph = comp.IconGlyph,
-                FontFamily = SymbolFontFamily(),
-                FontSize = 16
+                StartPoint = new Windows.Foundation.Point(0.28, 0.22),
+                EndPoint = new Windows.Foundation.Point(0.78, 0.85),
+                GradientStops =
+                {
+                    new Microsoft.UI.Xaml.Media.GradientStop { Color = c0, Offset = 0.0 },
+                    new Microsoft.UI.Xaml.Media.GradientStop { Color = c1, Offset = 0.42 },
+                    new Microsoft.UI.Xaml.Media.GradientStop { Color = c2, Offset = 0.82 },
+                    new Microsoft.UI.Xaml.Media.GradientStop { Color = c3, Offset = 1.0 }
+                }
+            };
+
+        // Colores del LED directo (preview 01): verde con brillo y apagado gris.
+        var onBrush = Gradient(
+            Windows.UI.Color.FromArgb(255, 214, 249, 217),
+            Windows.UI.Color.FromArgb(255, 127, 224, 136),
+            Windows.UI.Color.FromArgb(255, 76, 175, 80),
+            Windows.UI.Color.FromArgb(255, 58, 138, 62));
+        var offBrush = Gradient(
+            Windows.UI.Color.FromArgb(255, 86, 90, 95),
+            Windows.UI.Color.FromArgb(255, 72, 76, 81),
+            Windows.UI.Color.FromArgb(255, 53, 56, 60),
+            Windows.UI.Color.FromArgb(255, 43, 46, 50));
+        var haloBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(42, 88, 200, 96));
+
+        var halo = new Border
+        {
+            Width = 13.5, Height = 13.5, CornerRadius = new CornerRadius(6.75),
+            Background = haloBrush,
+            HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed
+        };
+        var ring = new Border
+        {
+            Width = 9.6, Height = 9.6, CornerRadius = new CornerRadius(4.8),
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(242, 12, 12, 14)),
+            HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        var dot = new Border
+        {
+            Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5),
+            Background = offBrush,
+            HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        var host = new Grid
+        {
+            Width = 13.5, Height = 13.5,
+            HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            RenderTransform = new Microsoft.UI.Xaml.Media.TranslateTransform { X = 8.5, Y = 8.5 }
+        };
+        host.Children.Add(halo);
+        host.Children.Add(ring);
+        host.Children.Add(dot);
+        return new NavLedVisual
+        {
+            Host = host, Halo = halo, Dot = dot,
+            OnBrush = onBrush, OffBrush = offBrush, HaloBrush = haloBrush
+        };
+    }
+
+    private static void ApplyNavLed(NavLedVisual led, bool active)
+    {
+        led.Halo.Background = led.HaloBrush;
+        led.Halo.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        led.Dot.Background = active ? led.OnBrush : led.OffBrush;
+    }
+
+    private static Grid? FindNavContentGrid(DependencyObject root)
+    {
+        int count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is Grid g && string.Equals(g.Name, "ContentGrid", StringComparison.Ordinal))
+                return g;
+            var nested = FindNavContentGrid(child);
+            if (nested != null) return nested;
+        }
+        return null;
+    }
+
+    private bool ReadNavActiveState(WHPO.Core.Components.IWinForgeComponent comp)
+    {
+        if (comp is not WHPO.Core.Components.IWinForgeActiveState state) return false;
+        try { return state.IsActive(App.Services); }
+        catch { return false; }
+    }
+
+    private void EnsureNavLedAttached(NavigationViewItem item)
+    {
+        try
+        {
+            if (item.Tag is not string tag) return;
+            var comp = _componentRegistry.Find(tag);
+            if (comp is not WHPO.Core.Components.IWinForgeActiveState) return;
+
+            var grid = FindNavContentGrid(item);
+            if (grid == null) return;
+
+            if (_navLeds.TryGetValue(item, out var existing))
+            {
+                if (ReferenceEquals(existing.Host.Parent, grid)) return;
+                if (existing.Host.Parent is Microsoft.UI.Xaml.Controls.Panel oldParent)
+                    oldParent.Children.Remove(existing.Host);
+                _navLeds.Remove(item);
             }
-    };
+
+            var led = CreateNavLedVisual();
+            Grid.SetColumn(led.Host, 0);
+            grid.Children.Add(led.Host);
+            _navLeds[item] = led;
+            ApplyNavLed(led, ReadNavActiveState(comp));
+        }
+        catch (Exception ex)
+        {
+            if (_navLedWarned) return;
+            _navLedWarned = true;
+            _loggingService.LogWarning($"Navbar LED: no se pudo adjuntar el indicador: {ex.Message}");
+        }
+    }
+
+    private void RefreshNavLeds()
+    {
+        try
+        {
+            foreach (var item in NavigationViewControl.MenuItems.OfType<NavigationViewItem>())
+            {
+                if (item.Tag is not string tag) continue;
+                if (!_navLeds.TryGetValue(item, out var led)) continue;
+                var comp = _componentRegistry.Find(tag);
+                if (comp is not WHPO.Core.Components.IWinForgeActiveState) continue;
+                ApplyNavLed(led, ReadNavActiveState(comp));
+            }
+        }
+        catch (Exception ex)
+        {
+            if (_navLedWarned) return;
+            _navLedWarned = true;
+            _loggingService.LogWarning($"Navbar LED: falló la actualización del indicador: {ex.Message}");
+        }
+    }
 
     // =====================================================================
     // Reordenamiento del navbar por arrastre (drag & drop manual)
@@ -3540,7 +3757,8 @@ public sealed partial class MainWindow : Window
         var menu = new MenuFlyout();
         // No instalado (nunca instalado o desinstalado): el único sentido es
         // mandarlo al Workshop. Desinstalar no aplica.
-        bool removed = _settingsService.Get("builtin.removed." + tag, _componentRegistry.RequiresInstall(tag));
+        bool removed = _componentRegistry.IsBuiltin(tag)
+            && _settingsService.Get("builtin.removed." + tag, _componentRegistry.RequiresInstall(tag));
         if (removed)
         {
             var go = new MenuFlyoutItem { Text = I18n.T("Ir al Workshop") };

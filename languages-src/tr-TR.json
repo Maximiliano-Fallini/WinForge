@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "Karbon fiber · 2×2 diyagonal dokuma",
     "Carbono forjado · Contorno técnico": "Dövme karbon · Teknik kontur",
     "Plástico satinado": "Saten plastik",
-    "Vidrio ahumado": "Füme cam"
+    "Vidrio ahumado": "Füme cam",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "Otomatik tıklayıcı devre dışı. Kullanmak için anahtarı açın.",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "Fan kontrolü devre dışı. Eğrileri kullanmak için anahtarı açın.",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "Metrik katmanı devre dışı. Kullanmak için anahtarı açın."
   }
 }

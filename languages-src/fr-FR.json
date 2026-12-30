@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "Fibre de carbone · Armure sergé 2×2",
     "Carbono forjado · Contorno técnico": "Carbone forgé · Contour technique",
     "Plástico satinado": "Plastique satiné",
-    "Vidrio ahumado": "Verre fumé"
+    "Vidrio ahumado": "Verre fumé",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "L'autoclic est désactivé. Activez l'interrupteur pour l'utiliser.",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "Le contrôle des ventilateurs est désactivé. Activez l'interrupteur pour utiliser les courbes.",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "La superposition de métriques est désactivée. Activez l'interrupteur pour l'utiliser."
   }
 }

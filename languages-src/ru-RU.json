@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "Углеродное волокно · Саржа 2×2",
     "Carbono forjado · Contorno técnico": "Кованый карбон · Технический контур",
     "Plástico satinado": "Сатиновый пластик",
-    "Vidrio ahumado": "Тонированное стекло"
+    "Vidrio ahumado": "Тонированное стекло",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "Автокликер отключён. Включите переключатель, чтобы использовать его.",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "Управление вентилятором отключено. Включите переключатель, чтобы использовать кривые.",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "Оверлей метрик отключён. Включите переключатель, чтобы использовать его."
   }
 }

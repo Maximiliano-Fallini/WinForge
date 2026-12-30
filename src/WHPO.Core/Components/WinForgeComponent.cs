@@ -77,6 +77,18 @@ public interface IWinForgeBackgroundComponent
     void StartBackground(IServiceProvider services);
 }
 
+/// <summary>
+/// Contrato OPCIONAL para componentes con indicador LED en el navbar. El navbar
+/// consulta <see cref="IsActive"/> para pintar el punto (verde = función activa,
+/// gris = inactiva). Se consulta periódicamente: puede leer settings o el estado
+/// de un servicio de la app.
+/// </summary>
+public interface IWinForgeActiveState
+{
+    /// <summary>True si la función del componente está activa en este momento.</summary>
+    bool IsActive(IServiceProvider services);
+}
+
 /// <summary>Entrada del catálogo de componentes (components.json en el repo).</summary>
 public sealed class ComponentCatalogEntry
 {

@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using WHPO.Core.Components;
 using WHPO.Core.Services.Interfaces;
 
 namespace WinForge.Component.Overlay;
@@ -28,6 +29,7 @@ internal sealed partial class OverlayPage : Page
     private readonly ISettingsService _settings;
     private readonly ILoggingService _log;
     private readonly OverlayService _overlay;
+    private readonly ToggleHotkey _toggleHotkey;
 
     private bool _loading;
     private DispatcherQueueTimer? _saveTimer;
@@ -45,8 +47,13 @@ internal sealed partial class OverlayPage : Page
         _settings = Bridge.GetService<ISettingsService>()!;
         _log = Bridge.GetService<ILoggingService>()!;
         _overlay = OverlayServiceHost.Get(_settings, _log);
+        _toggleHotkey = OverlayToggle.GetOrCreate(Bridge.Services!);
+        _toggleHotkey.EnsureStarted();
+        _toggleHotkey.StateChanged += OnToggleHotkeyStateChanged;
 
         OverlayEnabledToggle.Toggled += OverlayEnabledToggle_Toggled;
+        OverlayToggleHotkeyButton.Click += (_, _) => _ = CaptureToggleHotkeyAsync();
+        OverlayToggleHotkeyClear.Click += (_, _) => { _toggleHotkey.ClearHotkey(); UpdateToggleHotkeyDisplay(); };
         ShowHotkeyButton.Click += ShowHotkeyButton_Click;
         LockHotkeyButton.Click += LockHotkeyButton_Click;
         OpacitySlider.ValueChanged += OpacitySlider_ValueChanged;
@@ -97,6 +104,7 @@ internal sealed partial class OverlayPage : Page
         try
         {
             OverlayEnabledToggle.IsOn = _settings.Get("overlay.enabled", false);
+            UpdateToggleHotkeyDisplay();
             ShowHotkeyButton.Content = HotkeyLabel("overlay.showHotkeyVk", 0x58, "overlay.showHotkeyMods", ModCtrl | ModAlt);
             LockHotkeyButton.Content = HotkeyLabel("overlay.lockHotkeyVk", 0x43, "overlay.lockHotkeyMods", ModCtrl | ModAlt);
 
@@ -164,6 +172,7 @@ internal sealed partial class OverlayPage : Page
     {
         UpdateMetricHint();
         bool enabled = OverlayEnabledToggle.IsOn;
+        OverlayDisabledHint.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         if (enabled)
         {
             var show = HotkeyLabel("overlay.showHotkeyVk", 0x58, "overlay.showHotkeyMods", ModCtrl | ModAlt);
@@ -364,6 +373,46 @@ internal sealed partial class OverlayPage : Page
         }
     }
 
+    // ===== Atajo de activar/desactivar =====
+
+    private void OnToggleHotkeyStateChanged(bool enabled)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (OverlayEnabledToggle.IsOn != enabled)
+            {
+                _loading = true;
+                try { OverlayEnabledToggle.IsOn = enabled; }
+                finally { _loading = false; }
+            }
+            UpdateStatusText();
+        });
+    }
+
+    private void UpdateToggleHotkeyDisplay()
+    {
+        OverlayToggleHotkeyButton.Content = Bridge.T("Atajo: {0}",
+            _toggleHotkey.Vk == 0 ? Bridge.T("Sin atajo") : HotkeyText.Label(_toggleHotkey.Vk, _toggleHotkey.Mods, I18n.T));
+        OverlayToggleHotkeyClear.Visibility = _toggleHotkey.Vk == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async Task CaptureToggleHotkeyAsync()
+    {
+        OverlayToggleHotkeyStatus.Text = Bridge.T("Capturando atajo... presioná una tecla o un botón del mouse. Esc para cancelar.");
+        OverlayToggleHotkeyStatus.Visibility = Visibility.Visible;
+        try
+        {
+            var chosen = await PickHotkeyAsync();
+            if (chosen.Vk <= 0) return;
+            _toggleHotkey.SetHotkey(chosen.Vk, chosen.Mods);
+            UpdateToggleHotkeyDisplay();
+        }
+        finally
+        {
+            OverlayToggleHotkeyStatus.Visibility = Visibility.Collapsed;
+        }
+    }
+
     // ===== Atajos =====
 
     private void ShowHotkeyButton_Click(object sender, RoutedEventArgs e)
@@ -386,7 +435,21 @@ internal sealed partial class OverlayPage : Page
     /// </summary>
     private async Task CaptureHotkeyAsync(string vkKey, string modsKey, Button button, Action? after)
     {
-        if (XamlRoot == null) return;
+        var chosen = await PickHotkeyAsync();
+        if (chosen.Vk <= 0) return;
+
+        _settings.Set(vkKey, chosen.Vk);
+        _settings.Set(modsKey, chosen.Mods);
+        _settings.Save();
+        button.Content = HotkeyLabel(vkKey, chosen.Vk, modsKey, chosen.Mods);
+        // Re-registrar el atajo global (RegisterHotKey) con la combinación nueva.
+        _overlay.ApplyWindowConfig();
+        after?.Invoke();
+    }
+
+    private async Task<(int Vk, int Mods)> PickHotkeyAsync()
+    {
+        if (XamlRoot == null) return (0, 0);
         var status = new TextBlock
         {
             Text = I18n.T("Presioná la nueva tecla... Esc para cancelar."),
@@ -430,17 +493,7 @@ internal sealed partial class OverlayPage : Page
         timer.Start();
         await dialog.ShowAsync();
         timer.Stop();
-
-        (int Vk, int Mods) chosen = tcs.Task.IsCompleted ? tcs.Task.Result : (0, 0);
-        if (chosen.Vk <= 0) return;
-
-        _settings.Set(vkKey, chosen.Vk);
-        _settings.Set(modsKey, chosen.Mods);
-        _settings.Save();
-        button.Content = HotkeyLabel(vkKey, chosen.Vk, modsKey, chosen.Mods);
-        // Re-registrar el atajo global (RegisterHotKey) con la combinación nueva.
-        _overlay.ApplyWindowConfig();
-        after?.Invoke();
+        return tcs.Task.IsCompleted ? tcs.Task.Result : (0, 0);
     }
 
     [DllImport("user32.dll")]

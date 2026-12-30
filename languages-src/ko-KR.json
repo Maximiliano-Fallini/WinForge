@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "탄소 섬유 · 2×2 대각 트윌",
     "Carbono forjado · Contorno técnico": "단조 카본 · 테크니컬 아웃라인",
     "Plástico satinado": "새틴 플라스틱",
-    "Vidrio ahumado": "스모크 글라스"
+    "Vidrio ahumado": "스모크 글라스",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "자동 클릭이 비활성화되어 있습니다. 스위치를 켜면 사용할 수 있습니다.",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "팬 제어가 비활성화되어 있습니다. 스위치를 켜면 커브를 사용할 수 있습니다.",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "지표 오버레이가 비활성화되어 있습니다. 스위치를 켜면 사용할 수 있습니다."
   }
 }

@@ -62,7 +62,7 @@ public sealed class ComponentRegistry
     /// usuario no haya instalado nada).
     /// </summary>
     public static readonly HashSet<string> HubIntegratedIds = new(StringComparer.OrdinalIgnoreCase)
-    { "tcp", "debloat", "sistematweaks", "herramientas", "panelwindows", "reparacion", "actualizaciones", "limpieza", "arranque" };
+    { "tcp", "debloat", "sistematweaks", "herramientas", "panelwindows", "reparacion", "actualizaciones", "arranque" };
 
     private readonly List<IWinForgeComponent> _items = new();
 
@@ -292,12 +292,8 @@ public sealed class ComponentRegistry
             Description = "Perfiles de Windows Update: predeterminado de Windows, recomendado o desactivar actualizaciones.",
             PageType = typeof(ActualizacionesPage)
         };
-        yield return new BuiltinComponent
-        {
-            Id = "limpieza", Name = "Limpieza del dispositivo", IconGlyph = "\uEA99", Category = ComponentCategory.Sistema,
-            Description = "Liberá espacio en el disco (caché, archivos temporales, etc.): chequeo del sistema y buscador de archivos duplicados.",
-            PageType = typeof(LimpiezaPage)
-        };
+        // «Limpieza del dispositivo» pasó a ser componente descargable (catálogo:
+        // src/Components/WinForge.Component.Limpieza). Ya no se registra acá.
         yield return new BuiltinComponent
         {
             Id = "arranque", Name = "Administración de inicio", IconGlyph = "\uE823", Category = ComponentCategory.Sistema,

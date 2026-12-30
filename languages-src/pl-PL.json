@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "Włókno węglowe · Splot skośny 2×2",
     "Carbono forjado · Contorno técnico": "Kuty węgiel · Techniczny kontur",
     "Plástico satinado": "Plastik satynowy",
-    "Vidrio ahumado": "Przyciemnione szkło"
+    "Vidrio ahumado": "Przyciemnione szkło",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "Autoklikier jest wyłączony. Włącz przełącznik, aby z niego korzystać.",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "Sterowanie wentylatorami jest wyłączone. Włącz przełącznik, aby korzystać z krzywych.",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "Overlay metryk jest wyłączony. Włącz przełącznik, aby z niego korzystać."
   }
 }

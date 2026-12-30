@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
+using WHPO.Core.Components;
 using WHPO.Core.Services.Interfaces;
 
 namespace WinForge.Component.Ventiladores;
@@ -34,6 +36,7 @@ internal sealed partial class VentiladoresPage : Page
     private readonly DispatcherQueue _dispatcherQueue;
     private DispatcherQueueTimer? _pollTimer;
     private bool _polling;
+    private bool _loadingEnabled;
 
     // Rango fijo del editor de curvas (ejes).
     private const double CurveTempMin = 20;
@@ -266,6 +269,12 @@ internal sealed partial class VentiladoresPage : Page
         NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Disabled;
         _fanService = App.Services.GetRequiredService<IFanControlService>();
         _loggingService = App.Services.GetRequiredService<ILoggingService>();
+        _toggleHotkey = VentiladoresToggle.GetOrCreate(App.Services);
+        _toggleHotkey.EnsureStarted();
+        EnabledToggle.Toggled += EnabledToggle_Toggled;
+        ToggleHotkeyButton.Click += (s, e) => _ = CaptureToggleHotkeyAsync();
+        ToggleHotkeyClear.Click += (s, e) => { _toggleHotkey.ClearHotkey(); UpdateToggleHotkeyDisplay(); };
+        UpdateToggleHotkeyDisplay();
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         // El icono del TÍTULO va con el ACENTO del tema, igual que los títulos de las otras páginas
         // (Sensores, Overclock USB, Memoria). Se dibujaba con el color de texto principal, así que
@@ -349,19 +358,184 @@ internal sealed partial class VentiladoresPage : Page
 
     private void ActivatePage()
     {
+        _toggleHotkey.StateChanged -= OnToggleHotkeyStateChanged;
+        _toggleHotkey.StateChanged += OnToggleHotkeyStateChanged;
         // Cargar columnas preferidas (3 por defecto).
         var settings = App.Services.GetService<ISettingsService>();
         _columns = Math.Clamp(settings?.Get(ColumnsSettingsKey, 3) ?? 3, 3, 4);
         ApplyColumnLayout();
 
+        bool enabled = _fanService.IsEnabled();
+        _loadingEnabled = true;
+        EnabledToggle.IsOn = enabled;
+        _loadingEnabled = false;
+        ApplyEnabledState(enabled);
+
+        if (!enabled) return;
         _ = RefreshAsync(firstLoad: true);
         StartPolling();
     }
 
+    private void ApplyEnabledState(bool on)
+    {
+        FansContent.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        DisabledHint.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async void EnabledToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loadingEnabled) return;
+        bool on = EnabledToggle.IsOn;
+        EnabledToggle.IsEnabled = false;
+        try
+        {
+            if (!on)
+            {
+                PauseBackgroundTimers();
+                ApplyEnabledState(false);
+                await Task.Run(() => _fanService.SetEnabled(false));
+            }
+            else
+            {
+                await Task.Run(() => _fanService.SetEnabled(true));
+                ApplyEnabledState(true);
+                ApplyColumnLayout();
+                _ = RefreshAsync(firstLoad: true);
+                StartPolling();
+            }
+        }
+        catch (Exception ex)
+        {
+            _loggingService.LogWarning($"FanControlPage: cambiar activación falló: {ex.Message}");
+            _loadingEnabled = true;
+            EnabledToggle.IsOn = _fanService.IsEnabled();
+            _loadingEnabled = false;
+            ApplyEnabledState(EnabledToggle.IsOn);
+        }
+        finally
+        {
+            EnabledToggle.IsEnabled = true;
+        }
+    }
+
     private void DeactivatePage()
     {
+        _toggleHotkey.StateChanged -= OnToggleHotkeyStateChanged;
         PauseBackgroundTimers();
     }
+
+    private void OnToggleHotkeyStateChanged(bool enabled)
+    {
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            if (EnabledToggle.IsOn != enabled)
+            {
+                _loadingEnabled = true;
+                try { EnabledToggle.IsOn = enabled; }
+                finally { _loadingEnabled = false; }
+            }
+            if (!enabled)
+            {
+                PauseBackgroundTimers();
+                ApplyEnabledState(false);
+            }
+            else
+            {
+                ApplyEnabledState(true);
+                ApplyColumnLayout();
+                _ = RefreshAsync(firstLoad: true);
+                StartPolling();
+            }
+        });
+    }
+
+    private void UpdateToggleHotkeyDisplay()
+    {
+        ToggleHotkeyButton.Content = Bridge.T("Atajo: {0}",
+            _toggleHotkey.Vk == 0 ? Bridge.T("Sin atajo") : HotkeyText.Label(_toggleHotkey.Vk, _toggleHotkey.Mods, Bridge.T));
+        ToggleHotkeyClear.Visibility = _toggleHotkey.Vk == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private async Task CaptureToggleHotkeyAsync()
+    {
+        if (XamlRoot == null || _capturingToggleHotkey) return;
+        _capturingToggleHotkey = true;
+        ToggleHotkeyButton.Content = Bridge.T("Cancelar captura");
+        ToggleHotkeyStatus.Text = Bridge.T("Capturando atajo... presioná una tecla o un botón del mouse. Esc para cancelar.");
+        ToggleHotkeyStatus.Visibility = Visibility.Visible;
+        try
+        {
+            var status = new TextBlock
+            {
+                Text = Bridge.T("Presioná la nueva tecla... Esc para cancelar."),
+                TextWrapping = TextWrapping.Wrap, FontSize = 12
+            };
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = Bridge.T("Atajo de teclado"),
+                Content = status,
+                CloseButtonText = Bridge.T("Cancelar")
+            };
+            var tcs = new TaskCompletionSource<(int Vk, int Mods)>();
+            var heldAtStart = new HashSet<int>();
+            foreach (int vk in HotkeyText.CaptureCandidates)
+            {
+                if (RawKeyDown(vk)) heldAtStart.Add(vk);
+            }
+            var timer = DispatcherQueue.CreateTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(40);
+            timer.Tick += (_, _) =>
+            {
+                foreach (int held in heldAtStart.ToList())
+                    if (!RawKeyDown(held)) heldAtStart.Remove(held);
+                if (RawKeyDown(0x1B))
+                {
+                    timer.Stop();
+                    tcs.TrySetResult((0, 0));
+                    dialog.Hide();
+                    return;
+                }
+                foreach (int vk in HotkeyText.CaptureCandidates)
+                {
+                    if (heldAtStart.Contains(vk) || !RawKeyDown(vk)) continue;
+                    int mods = 0;
+                    if (RawKeyDown(0x11)) mods |= ToggleHotkey.ModCtrl;
+                    if (RawKeyDown(0x10)) mods |= ToggleHotkey.ModShift;
+                    if (RawKeyDown(0x12)) mods |= ToggleHotkey.ModAlt;
+                    if (RawKeyDown(0x5B) || RawKeyDown(0x5C)) mods |= ToggleHotkey.ModWin;
+                    timer.Stop();
+                    tcs.TrySetResult((vk, mods));
+                    dialog.Hide();
+                    return;
+                }
+            };
+            timer.Start();
+            await dialog.ShowAsync();
+            timer.Stop();
+            (int Vk, int Mods) chosen = tcs.Task.IsCompleted ? tcs.Task.Result : (0, 0);
+            if (chosen.Vk > 0)
+            {
+                _toggleHotkey.SetHotkey(chosen.Vk, chosen.Mods);
+                UpdateToggleHotkeyDisplay();
+            }
+        }
+        catch (Exception ex)
+        {
+            _loggingService.LogWarning($"Ventiladores: no se pudo capturar el atajo de activación: {ex.Message}");
+        }
+        finally
+        {
+            _capturingToggleHotkey = false;
+            ToggleHotkeyStatus.Visibility = Visibility.Collapsed;
+            UpdateToggleHotkeyDisplay();
+        }
+    }
+
+    private static bool RawKeyDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 
     /// <summary>
     /// Pausa de bandeja (IBackgroundPausable): Stop real del sondeo de 2 s
@@ -391,7 +565,7 @@ internal sealed partial class VentiladoresPage : Page
     /// <summary>Reanudación desde bandeja: solo con ventana visible.</summary>
     public void ResumeBackgroundTimers()
     {
-        if (App.MainWindowInstance?.IsWindowVisible == true)
+        if (App.MainWindowInstance?.IsWindowVisible == true && _fanService.IsEnabled())
             StartPolling();
     }
 
@@ -401,6 +575,7 @@ internal sealed partial class VentiladoresPage : Page
 
     private async Task RefreshAsync(bool firstLoad = false)
     {
+        if (!_fanService.IsEnabled()) return;
         try
         {
             // El acceso al hardware (Update de registros SuperIO) es I/O lenta:

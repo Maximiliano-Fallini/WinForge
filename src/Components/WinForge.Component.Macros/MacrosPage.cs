@@ -137,7 +137,7 @@ internal sealed class MacrosPage : Page
         // ===== Barra de activación: el interruptor de macros + el atajo global =====
         _enabledToggle = new ToggleSwitch
         {
-            OnContent = Bridge.T("Activadas"), OffContent = Bridge.T("Desactivadas"),
+            OnContent = Bridge.T("Activado"), OffContent = Bridge.T("Desactivado"),
             MinWidth = 0, VerticalAlignment = VerticalAlignment.Center
         };
         var stateLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };

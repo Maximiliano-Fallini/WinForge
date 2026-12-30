@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using WHPO.Core.Components;
 
 namespace WinForge.Component.Ventiladores;
 
@@ -74,6 +75,14 @@ internal sealed partial class VentiladoresPage
     private Button Columns4Button = null!;
     private Button RestoreAllButton = null!;
     private WrapPanel FansList = null!;
+    private ToggleSwitch EnabledToggle = null!;
+    private TextBlock DisabledHint = null!;
+    private ToggleHotkey _toggleHotkey = null!;
+    private Button ToggleHotkeyButton = null!;
+    private Button ToggleHotkeyClear = null!;
+    private TextBlock ToggleHotkeyStatus = null!;
+    private bool _capturingToggleHotkey;
+    private StackPanel FansContent = null!;
 
     private void SetupVisualTree()
     {
@@ -87,6 +96,56 @@ internal sealed partial class VentiladoresPage
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 0, 0, 6) };
         header.Children.Add(PageFanIcon);
         header.Children.Add(new TextBlock { Text = Bridge.T("Control de ventiladores"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 18, VerticalAlignment = VerticalAlignment.Center });
+
+        // Barra de activación: switch general + atajo, igual a Macros.
+        EnabledToggle = new ToggleSwitch
+        {
+            OnContent = Bridge.T("Activado"), OffContent = Bridge.T("Desactivado"),
+            MinWidth = 0, VerticalAlignment = VerticalAlignment.Center
+        };
+        var stateLeft = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+        stateLeft.Children.Add(EnabledToggle);
+        ToggleHotkeyButton = new Button
+        {
+            Content = Bridge.T("Atajo: {0}", Bridge.T("Sin atajo")),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7), FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ToggleHotkeyClear = new Button
+        {
+            Content = Bridge.T("Quitar atajo"), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7),
+            FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed
+        };
+        ToggleHotkeyStatus = new TextBlock { Text = "", FontSize = 11, Foreground = secondary, Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+        var toggleButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        toggleButtons.Children.Add(new TextBlock
+        {
+            Text = Bridge.T("Atajo para activar o desactivar"), FontSize = 12, Foreground = secondary,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        toggleButtons.Children.Add(ToggleHotkeyButton);
+        toggleButtons.Children.Add(ToggleHotkeyClear);
+        var actRow = new Grid { ColumnSpacing = 16 };
+        actRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actRow.Children.Add(stateLeft);
+        Grid.SetColumn(toggleButtons, 1);
+        actRow.Children.Add(toggleButtons);
+        DisabledHint = new TextBlock
+        {
+            Text = Bridge.T("El control de ventiladores está desactivado. Activá el interruptor para usar las curvas."),
+            FontSize = 12, Foreground = secondary, TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed
+        };
+        var actStack = new StackPanel { Spacing = 6 };
+        actStack.Children.Add(actRow);
+        actStack.Children.Add(ToggleHotkeyStatus);
+        actStack.Children.Add(DisabledHint);
+        var actBar = new Border
+        {
+            Background = cardBg, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10, 14, 10),
+            Margin = new Thickness(0, 0, 0, 10), Child = actStack
+        };
 
         // Banner PawnIO
         PawnBannerTitle = new TextBlock { Text = Bridge.T("Driver PawnIO no instalado"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontSize = 13 };
@@ -153,11 +212,15 @@ internal sealed partial class VentiladoresPage
 
         FansList = new WrapPanel { Spacing = 18, HorizontalAlignment = HorizontalAlignment.Stretch };
 
+        FansContent = new StackPanel { Spacing = 0 };
+        FansContent.Children.Add(PawnBanner);
+        FansContent.Children.Add(controlRow);
+        FansContent.Children.Add(FansList);
+
         var root = new StackPanel { Spacing = 0, Margin = new Thickness(24, 16, 24, 24), HorizontalAlignment = HorizontalAlignment.Stretch };
         root.Children.Add(header);
-        root.Children.Add(PawnBanner);
-        root.Children.Add(controlRow);
-        root.Children.Add(FansList);
+        root.Children.Add(actBar);
+        root.Children.Add(FansContent);
 
         FanScroll = new ScrollViewer
         {

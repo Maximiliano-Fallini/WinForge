@@ -347,8 +347,7 @@ public sealed partial class GuiaPage : Page
                 {
                     "Abrí Optimizaciones y elegí una categoría.",
                     "Leé qué hace cada ajuste y activá los que te sirvan; el perfil Recomendado propone un conjunto.",
-                    "Tocá Aplicar cambios. Al desactivar un ajuste vuelve a su valor original.",
-                    "Desde la misma página abrís las herramientas del sistema: TCP / Red avanzado, Debloat, Ajustes del sistema, Herramientas y funciones, Panel de Windows, Reparación, Windows Update, Limpieza del dispositivo y Administración de inicio."
+                    "Tocá Aplicar cambios. Al desactivar un ajuste vuelve a su valor original."
                 }),
             ["sensores"] = (
                 "Monitor de sensores: lecturas en vivo de temperaturas, frecuencias, voltajes y consumo. La GPU, la memoria y los discos se leen sin driver; la temperatura, el reloj y la potencia del CPU necesitan PawnIO.",
@@ -473,7 +472,7 @@ public sealed partial class GuiaPage : Page
                 "Hacé el chequeo del disco y limpiá lo que te marque. El buscador de duplicados te muestra qué va a borrar antes de borrarlo.",
                 new[]
                 {
-                    "Abrí Optimizaciones y elegí «Limpieza del dispositivo».",
+                    "Instalá el componente desde el Workshop",
                     "Analizá el disco y revisá qué ocupa espacio.",
                     "Marcá lo que quieras borrar y confirmá; en duplicados, la vista previa muestra qué se va a borrar."
                 }),
@@ -1521,7 +1520,10 @@ public sealed partial class GuiaPage : Page
             // disponibles. Sin esto la Guía los mostraba como «No instalado» y ofrecía
             // instalarlos donde ni siquiera aparecen.
             bool hubIntegrated = ComponentRegistry.HubIntegratedIds.Contains(component.Id);
+            // Los descargados solo están en el registro cuando están instalados; el
+            // setting "builtin.removed.<id>" es solo para los integrados de fábrica.
             bool installed = hubIntegrated
+                || !_registry.IsBuiltin(component.Id)
                 || !_settings.Get("builtin.removed." + component.Id, _registry.RequiresInstall(component.Id));
 
             ComponentGuides.TryGetValue(component.Id, out var guide);

@@ -95,6 +95,7 @@ _ReSharper*/
 *.msixbundle
 *.msixupload
 *.msi
+*.msi.sha256
 *.wixobj
 *.wixpdb
 .wix/

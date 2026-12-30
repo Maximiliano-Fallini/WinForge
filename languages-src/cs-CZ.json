@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "Uhlíkové vlákno · Keprová vazba 2×2",
     "Carbono forjado · Contorno técnico": "Kovaný karbon · Technický obrys",
     "Plástico satinado": "Satinový plast",
-    "Vidrio ahumado": "Kouřové sklo"
+    "Vidrio ahumado": "Kouřové sklo",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "Autoklikání je vypnuté. Zapněte přepínač, abyste ho mohli používat.",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "Ovládání ventilátorů je vypnuté. Zapněte přepínač, abyste mohli používat křivky.",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "Překryv metrik je vypnutý. Zapněte přepínač, abyste ho mohli používat."
   }
 }

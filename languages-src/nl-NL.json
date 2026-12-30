@@ -3248,6 +3248,9 @@
     "Fibra de carbono · Tejido 2×2 diagonal": "Koolstofvezel · 2×2 keperweefsel",
     "Carbono forjado · Contorno técnico": "Gesmeed carbon · Technische contour",
     "Plástico satinado": "Satijnen plastic",
-    "Vidrio ahumado": "Gerookt glas"
+    "Vidrio ahumado": "Gerookt glas",
+    "El autoclicker está desactivado. Activá el interruptor para usarlo.": "De autoclicker is uitgeschakeld. Zet de schakelaar aan om hem te gebruiken.",
+    "El control de ventiladores está desactivado. Activá el interruptor para usar las curvas.": "De ventilatorregeling is uitgeschakeld. Zet de schakelaar aan om de curves te gebruiken.",
+    "El overlay está desactivado. Activá el interruptor para usarlo.": "De metrieken-overlay is uitgeschakeld. Zet de schakelaar aan om hem te gebruiken."
   }
 }

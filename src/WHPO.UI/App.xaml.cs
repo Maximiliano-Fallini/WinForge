@@ -65,6 +65,8 @@ public partial class App : Application
         services.AddWHPOServices(settingsDirectory);
 
         // Registrar implementaciones de UI
+        var uiDispatcher = new UiDispatcher();
+        services.AddSingleton<IUiDispatcher>(uiDispatcher);
         services.AddSingleton<IThemeApplier, ThemeApplier>();
         // Singleton: el keep-alive del bloqueo de escaneo Wi-Fi debe sobrevivir a
         // la navegación entre pestañas (RedPage se recrea al salir/entrar).
@@ -151,6 +153,23 @@ public partial class App : Application
         // las tareas no deben quedar colgados hasta reiniciar Windows.
         if (gameBoost != null)
             _ = gameBoost.RecoverPendingJournalAsync();
+
+        // Catch de Game Bar: si la app Xbox Game Bar no está instalada, Windows
+        // muestra «No existe aplicación para abrir ms-gamingoverlay» cuando un
+        // juego, Win+G o el botón Xbox piden el overlay. Se registra un manejador
+        // silencioso sin tocar GameDVR ni el Modo Juego; si Game Bar está
+        // instalada, se retira el catch. En segundo plano para no demorar el arranque.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await WHPO.Core.Services.GameBarProtocolCatch.SyncWithPackageAsync(logService);
+            }
+            catch (Exception ex)
+            {
+                try { logService.LogWarning($"GameBarProtocolCatch: {ex.Message}"); } catch { }
+            }
+        });
 
         // Manejo de excepciones no controladas en UI thread
         this.UnhandledException += (s, e) =>

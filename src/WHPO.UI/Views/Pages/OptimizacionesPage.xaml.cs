@@ -3750,7 +3750,6 @@ internal static class UtilityPageTypes
         ["panelwindows"] = typeof(PanelWindowsPage),
         ["reparacion"] = typeof(ReparacionPage),
         ["actualizaciones"] = typeof(ActualizacionesPage),
-        ["limpieza"] = typeof(LimpiezaPage),
         ["arranque"] = typeof(AdministracionInicioPage),
     };
 }

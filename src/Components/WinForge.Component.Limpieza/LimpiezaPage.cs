@@ -20,7 +20,7 @@ using WinBrush = Microsoft.UI.Xaml.Media.Brush;
 using WinColor = Windows.UI.Color;
 using WinImage = Microsoft.UI.Xaml.Controls.Image;
 
-namespace WHPO_UI.Views.Pages;
+namespace WinForge.Component.Limpieza;
 
 /// <summary>
 /// Limpieza del dispositivo (estilo CCleaner):
@@ -29,7 +29,7 @@ namespace WHPO_UI.Views.Pages;
 /// - Limpieza personalizada: categorías (Sistema, Multimedia, Utilidades,
 /// Descargas de Windows, Avanzado) con cada elemento marcable.
 /// </summary>
-public sealed partial class LimpiezaPage : Page, IBackgroundPausable
+public sealed partial class LimpiezaPage : Page
 {
     private readonly ICleanupService _cleanup;
     private readonly IDuplicateFinderService _dupFinder;
@@ -140,7 +140,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         badgeHost.Child = new FontIcon
         {
             Glyph = "\uE774", FontSize = 18,
-            Foreground = ThemeBrushes.Get("AccentBrush"),
+            Foreground = Bridge.Brush("AccentBrush"),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
         };
 
@@ -226,31 +226,24 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         "Archivos temporales de internet", "Cookies", "Historial de navegación"
     ];
 
-    public LimpiezaPage()
+    public LimpiezaPage(IServiceProvider services)
     {
-        InitializeComponent();
+        _services = services;
+        BuildUi();
         NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
-        _cleanup = App.Services.GetRequiredService<ICleanupService>();
-        _dupFinder = App.Services.GetRequiredService<IDuplicateFinderService>();
-        _settings = App.Services.GetService<ISettingsService>();
-        _startupMgr = App.Services.GetRequiredService<IStartupManagerService>();
-        _logging = App.Services.GetRequiredService<ILoggingService>();
-        _driveWatcher = App.Services.GetService<IDriveWatcherService>();
+        _cleanup = _services.GetRequiredService<ICleanupService>();
+        _dupFinder = _services.GetRequiredService<IDuplicateFinderService>();
+        _settings = _services.GetService<ISettingsService>();
+        _startupMgr = _services.GetRequiredService<IStartupManagerService>();
+        _logging = _services.GetRequiredService<ILoggingService>();
+        _driveWatcher = _services.GetService<IDriveWatcherService>();
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
 
-        // El navbar INTERNO se pinta a mano (ver PaintNavBar): su {ThemeResource} no sigue al ajuste
-        // de apariencia —WinUI no lo vuelve a resolver cuando el relleno cambia de TIPO al encender o
-        // apagar el vidrio—, así que la franja se quedaba plana mientras las cards ya tenían vidrio.
-        // La baja va antes del alta: la página puede cargarse más de una vez (caché de navegación).
-        Loaded += (_, _) =>
-        {
-            PanelAppearance.Applied -= PaintNavBar;
-            PanelAppearance.Applied += PaintNavBar;
-            PaintNavBar();
-        };
-        Unloaded += (_, _) => PanelAppearance.Applied -= PaintNavBar;
+        // El navbar interno usa el pincel live del tema de la app (se repinta solo
+        // cuando cambia el tema o la apariencia).
+        Loaded += (_, _) => PaintNavBar();
 
         // Velocímetros de progreso: el MISMO dial de la pantalla de arranque
         // (SpeedometerGauge) muestra el % completado durante el análisis/escaneo.
@@ -269,7 +262,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         }
 
         // La página vive con caché de navegación: re-aplicar el idioma al cambiar.
-        I18n.LanguageChanged += OnLanguageChanged;
+        Bridge.OnLanguageChanged(OnLanguageChanged);
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -298,7 +291,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     {
         try
         {
-            _navBarFill = PanelAppearance.PaneBarFill(_navBarFill);
+            _navBarFill = Bridge.Brush("NavigationViewDefaultPaneBackground");
             LimpiezaNavBar.Background = _navBarFill;
         }
         catch { /* arranque temprano */ }
@@ -318,8 +311,8 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         {
             // "Limpieza" es UNA pantalla: chequeo y limpieza personalizada juntos.
             // La administración de inicio es un componente aparte.
-            ((SelectorBarItem)LimpiezaTabs.Items[0]).Text = I18n.T("Limpieza");
-            ((SelectorBarItem)LimpiezaTabs.Items[1]).Text = I18n.T("Buscador de duplicados");
+            ((SelectorBarItem)LimpiezaTabs.Items[0]).Text = Bridge.T("Limpieza");
+            ((SelectorBarItem)LimpiezaTabs.Items[1]).Text = Bridge.T("Buscador de duplicados");
         }
     }
 
@@ -362,7 +355,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         var selectedGroups = _customGroupChecks.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key).ToList();
         if (selectedGroups.Count == 0)
         {
-            Feedback.Warning(CustomStartFeedback, I18n.T("Elegí al menos un grupo de carpetas para analizar."));
+            Feedback.Warning(CustomStartFeedback, Bridge.T("Elegí al menos un grupo de carpetas para analizar."));
             return;
         }
 
@@ -384,7 +377,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
 
             // Mostrar el velocímetro de progreso con el porcentaje central.
             ChequeoRing.Progress = 0;
-            UpdateChequeoProgress(2, I18n.T("Preparando..."));
+            UpdateChequeoProgress(2, Bridge.T("Preparando..."));
             ChequeoProgressPanel.Visibility = Visibility.Visible;
 
             long totalBytes = 0;
@@ -397,7 +390,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             // =====================================================================
             // FASE 1/3 · Limpieza de archivos (navegadores + categorías elegidas)
             // =====================================================================
-            UpdateChequeoProgress(4, I18n.T("Fase {0} de {1}: {2}...", 1, 3, I18n.T("Limpieza de archivos")));
+            UpdateChequeoProgress(4, Bridge.T("Fase {0} de {1}: {2}...", 1, 3, Bridge.T("Limpieza de archivos")));
 
             if (scanBrowsers)
             {
@@ -436,7 +429,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                     ct.ThrowIfCancellationRequested();
                     var info = browsers[i];
                     if (openBrowserIds.Contains(info.Id)) continue;
-                    UpdateChequeoProgress(5 + (int)(20.0 * i / Math.Max(1, totalBrowsers)), I18n.T("Escaneando {0}...", info.DisplayName));
+                    UpdateChequeoProgress(5 + (int)(20.0 * i / Math.Max(1, totalBrowsers)), Bridge.T("Escaneando {0}...", info.DisplayName));
 
                     try
                     {
@@ -478,7 +471,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                     ct.ThrowIfCancellationRequested();
                     UpdateChequeoProgress(
                         25 + (int)(35.0 * (i + 1) / chunks.Length),
-                        I18n.T("Analizando {0}...", I18n.T(chunks[i][0].Target.Name)));
+                        Bridge.T("Analizando {0}...", Bridge.T(chunks[i][0].Target.Name)));
 
                     var cb = await _cleanup.ScanCustomAsync(chunks[i].Select(c => c.Target.Id).ToList(), null, ct);
                     totalBytes += cb.TotalBytes;
@@ -496,7 +489,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                         ci.Size.Text = item.FileCount < 0
                             ? "—"
                             : item.FileCount > 0 && item.Bytes == 0
-                                ? I18n.T("{0} entradas", item.FileCount)
+                                ? Bridge.T("{0} entradas", item.FileCount)
                                 : FormatBytes(item.Bytes);
 
                         if (_customTargetCategory.TryGetValue(item.Id, out var catId))
@@ -519,17 +512,17 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                     if (bytes > 0)
                         SetChequeoSectionTotal(tb, bytes);
                     else if (catEntries.TryGetValue(catId, out var entries) && entries > 0)
-                        tb.Text = I18n.T("{0} entradas", entries);
+                        tb.Text = Bridge.T("{0} entradas", entries);
                     else
                         tb.Text = "—";
                 }
             }
-            UpdateChequeoProgress(60, I18n.T("Limpieza de archivos") + " ✓");
+            UpdateChequeoProgress(60, Bridge.T("Limpieza de archivos") + " ✓");
 
             // =====================================================================
             // FASE 2/3 · Aplicaciones en segundo plano (procesos con ventana)
             // =====================================================================
-            UpdateChequeoProgress(64, I18n.T("Fase {0} de {1}: {2}...", 2, 3, I18n.T("Aplicaciones en segundo plano")));
+            UpdateChequeoProgress(64, Bridge.T("Fase {0} de {1}: {2}...", 2, 3, Bridge.T("Aplicaciones en segundo plano")));
             var runningApps = await Task.Run(EnumerateBackgroundApps, ct);
             foreach (var app in runningApps)
             {
@@ -552,7 +545,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                     Child = new FontIcon
                     {
                         Glyph = "\uE7B5", FontSize = 16,
-                        Foreground = ThemeBrushes.Get("AccentBrush"),
+                        Foreground = Bridge.Brush("AccentBrush"),
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
                     }
                 };
@@ -565,7 +558,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 {
                     Text = FormatRam(app.WorkingSetMB),
                     FontSize = 12,
-                    Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+                    Foreground = Bridge.Brush("SecondaryTextBrush"),
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     MinWidth = 64,
@@ -585,16 +578,16 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 ChequeoAppsSection.Visibility = Visibility.Visible;
                 if (ChequeoAppsTotal != null)
                 {
-                    ChequeoAppsTotal.Text = I18n.T("{0} detectadas", totalApps);
+                    ChequeoAppsTotal.Text = Bridge.T("{0} detectadas", totalApps);
                     ChequeoAppsTotal.Visibility = Visibility.Visible;
                 }
             }
-            UpdateChequeoProgress(78, I18n.T("Aplicaciones en segundo plano") + " ✓");
+            UpdateChequeoProgress(78, Bridge.T("Aplicaciones en segundo plano") + " ✓");
 
             // =====================================================================
             // FASE 3/3 · Aplicaciones de inicio
             // =====================================================================
-            UpdateChequeoProgress(82, I18n.T("Fase {0} de {1}: {2}...", 3, 3, I18n.T("Aplicaciones de inicio")));
+            UpdateChequeoProgress(82, Bridge.T("Fase {0} de {1}: {2}...", 3, 3, Bridge.T("Aplicaciones de inicio")));
             IReadOnlyList<StartupEntry> startupEntries;
             try { startupEntries = _startupMgr.GetEntries(); }
             catch { startupEntries = []; }
@@ -617,9 +610,9 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 ToolTipService.SetToolTip(cb, entry.Command);
                 var badge = new TextBlock
                 {
-                    Text = I18n.T("Inicio automático"),
+                    Text = Bridge.T("Inicio automático"),
                     FontSize = 12,
-                    Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+                    Foreground = Bridge.Brush("SecondaryTextBrush"),
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Right
                 };
@@ -635,11 +628,11 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 ChequeoStartupSection.Visibility = Visibility.Visible;
                 if (ChequeoStartupTotal != null)
                 {
-                    ChequeoStartupTotal.Text = I18n.T("{0} detectadas", totalStartup);
+                    ChequeoStartupTotal.Text = Bridge.T("{0} detectadas", totalStartup);
                     ChequeoStartupTotal.Visibility = Visibility.Visible;
                 }
             }
-            UpdateChequeoProgress(95, I18n.T("Aplicaciones de inicio") + " ✓");
+            UpdateChequeoProgress(95, Bridge.T("Aplicaciones de inicio") + " ✓");
 
             // ---- Terminado ----
             _logging.LogDebug(
@@ -652,7 +645,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             if (detalles.Count > 0)
                 _logging.LogDebug("[Limpieza] Detalle: " + string.Join(", ", detalles));
 
-            UpdateChequeoProgress(100, I18n.T("¡Análisis completado!"));
+            UpdateChequeoProgress(100, Bridge.T("¡Análisis completado!"));
             await Task.Delay(300, ct);
 
             // Guardar estado y mostrar resultados en vistas por fase (fase 1 activa).
@@ -670,7 +663,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             if (ChequeoFeedbackText != null)
             {
                 ChequeoFeedbackText.Visibility = Visibility.Visible;
-                Feedback.Success(ChequeoFeedbackText, I18n.T("Análisis completado: {0} en archivos, {1} apps en segundo plano y {2} de inicio.",
+                Feedback.Success(ChequeoFeedbackText, Bridge.T("Análisis completado: {0} en archivos, {1} apps en segundo plano y {2} de inicio.",
                     FormatBytes(totalBytes), totalApps, totalStartup));
             }
         }
@@ -687,7 +680,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             if (ChequeoFeedbackText != null)
             {
                 ChequeoFeedbackText.Visibility = Visibility.Visible;
-                Feedback.Error(ChequeoFeedbackText, I18n.T("Error: {0}", ex.Message));
+                Feedback.Error(ChequeoFeedbackText, Bridge.T("Error: {0}", ex.Message));
             }
         }
         finally
@@ -700,7 +693,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     private static void SetChequeoSectionTotal(TextBlock? total, long bytes)
     {
         if (total == null) return;
-        total.Text = I18n.T("Total: {0}", FormatBytes(bytes));
+        total.Text = Bridge.T("Total: {0}", FormatBytes(bytes));
         total.Visibility = Visibility.Visible;
     }
 
@@ -935,7 +928,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         badgeHost.Child = new FontIcon
         {
             Glyph = "\uE7B5", FontSize = 16,
-            Foreground = ThemeBrushes.Get("AccentBrush"),
+            Foreground = Bridge.Brush("AccentBrush"),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -1178,8 +1171,8 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     {
         int selected = _chequeoApps.Count(c => c.Check.IsChecked == true);
         ChequeoPhaseActionButton.Content = selected > 0
-            ? I18n.T("Cerrar seleccionadas ({0})", selected)
-            : I18n.T("Cerrar seleccionadas");
+            ? Bridge.T("Cerrar seleccionadas ({0})", selected)
+            : Bridge.T("Cerrar seleccionadas");
         ChequeoPhaseActionButton.IsEnabled = selected > 0;
     }
 
@@ -1187,8 +1180,8 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     {
         int selected = _chequeoStartup.Count(c => c.Check.IsChecked == true);
         ChequeoPhaseActionButton.Content = selected > 0
-            ? I18n.T("Desactivar seleccionadas ({0})", selected)
-            : I18n.T("Desactivar seleccionadas");
+            ? Bridge.T("Desactivar seleccionadas ({0})", selected)
+            : Bridge.T("Desactivar seleccionadas");
         ChequeoPhaseActionButton.IsEnabled = selected > 0;
     }
 
@@ -1206,8 +1199,8 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         int selected = _chequeoItems.Count(c => c.Check.IsChecked == true)
                      + _custom.Count(c => c.Check.IsChecked == true);
         ChequeoPhaseActionButton.Content = selected > 0
-            ? I18n.T("Limpiar ({0})", selected)
-            : I18n.T("Limpiar");
+            ? Bridge.T("Limpiar ({0})", selected)
+            : Bridge.T("Limpiar");
         ChequeoPhaseActionButton.IsEnabled = selected > 0;
     }
 
@@ -1258,7 +1251,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             Width = ChequeoPhaseTrackWidth,
             Height = 6,
             CornerRadius = new CornerRadius(3),
-            Background = ThemeBrushes.Get("CardBorderBrush")
+            Background = Bridge.Brush("CardBorderBrush")
         };
         Canvas.SetLeft(track, trackLeft);
         Canvas.SetTop(track, trackTop);
@@ -1269,7 +1262,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             Width = ChequeoPhaseTrackWidth / 3,
             Height = 6,
             CornerRadius = new CornerRadius(3),
-            Background = ThemeBrushes.Get("AccentBrush")
+            Background = Bridge.Brush("AccentBrush")
         };
         Canvas.SetLeft(_chequeoPhaseFill, trackLeft);
         Canvas.SetTop(_chequeoPhaseFill, trackTop);
@@ -1282,7 +1275,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 Width = 9,
                 Height = 9,
                 CornerRadius = new CornerRadius(4.5),
-                Background = ThemeBrushes.Get("MutedBrush"),
+                Background = Bridge.Brush("MutedBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 IsHitTestVisible = false
@@ -1298,7 +1291,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             int phase = i;
             hit.Tapped += (_, _) => JumpToChequeoPhase(phase);
             ToolTipService.SetToolTip(hit,
-                I18n.T("Fase {0} de {1}", i + 1, 3) + " · " + I18n.T(ChequeoPhaseNames[i]));
+                Bridge.T("Fase {0} de {1}", i + 1, 3) + " · " + Bridge.T(ChequeoPhaseNames[i]));
             Canvas.SetLeft(hit, trackLeft + (i + 1) * pinGap - 13);
             Canvas.SetTop(hit, 0);
             _chequeoPhaseDots.Add(dot);
@@ -1314,8 +1307,8 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     /// </summary>
     private void UpdateChequeoPhaseDots()
     {
-        var done = ThemeBrushes.Get("AccentBrush");
-        var inactive = ThemeBrushes.Get("MutedBrush");
+        var done = Bridge.Brush("AccentBrush");
+        var inactive = Bridge.Brush("MutedBrush");
 
         for (int i = 0; i < _chequeoPhaseDots.Count; i++)
         {
@@ -1331,7 +1324,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             _chequeoPhaseFill.Width = (_chequeoPhase + 1) * (ChequeoPhaseTrackWidth / 3);
 
         if (ChequeoPhaseTitle != null)
-            ChequeoPhaseTitle.Text = I18n.T("Fase {0} de {1}", _chequeoPhase + 1, 3) + " · " + I18n.T(ChequeoPhaseNames[_chequeoPhase]);
+            ChequeoPhaseTitle.Text = Bridge.T("Fase {0} de {1}", _chequeoPhase + 1, 3) + " · " + Bridge.T(ChequeoPhaseNames[_chequeoPhase]);
     }
 
     /// <summary>Salta a la fase indicada (0-2) desde el stepper de puntos.</summary>
@@ -1430,7 +1423,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         if (ChequeoStartupTotal != null) ChequeoStartupTotal.Visibility = Visibility.Collapsed;
         if (ChequeoPhaseActionButton != null)
         {
-            ChequeoPhaseActionButton.Content = I18n.T("Limpiar");
+            ChequeoPhaseActionButton.Content = Bridge.T("Limpiar");
             ChequeoPhaseActionButton.IsEnabled = false;
         }
     }
@@ -1454,10 +1447,10 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = I18n.T("Cerrar aplicaciones"),
-            Content = I18n.T("Se cerrarán {0} aplicaciones en segundo plano. Guardá tu trabajo antes de continuar.", selected.Count),
-            PrimaryButtonText = I18n.T("Cerrar"),
-            CloseButtonText = I18n.T("Cancelar"),
+            Title = Bridge.T("Cerrar aplicaciones"),
+            Content = Bridge.T("Se cerrarán {0} aplicaciones en segundo plano. Guardá tu trabajo antes de continuar.", selected.Count),
+            PrimaryButtonText = Bridge.T("Cerrar"),
+            CloseButtonText = Bridge.T("Cancelar"),
             DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
@@ -1478,12 +1471,12 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 closed++;
                 app.Check.IsChecked = false;
                 app.Check.IsEnabled = false;
-                app.Check.Content = I18n.T("{0} (cerrada)", originalLabel);
+                app.Check.Content = Bridge.T("{0} (cerrada)", originalLabel);
             }
             catch { }
         }
         UpdateChequeoAppsButton();
-        Feedback.Success(ChequeoFeedbackText, I18n.T("Aplicaciones cerradas: {0}.", closed));
+        Feedback.Success(ChequeoFeedbackText, Bridge.T("Aplicaciones cerradas: {0}.", closed));
         _logging.LogInfo($"[Chequeo] Fase 2: apps cerradas={closed} de {selected.Count} solicitadas.");
         if (closed > 0) ScheduleChequeoPhaseAdvance();
     }
@@ -1496,10 +1489,10 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = I18n.T("Desactivar inicio"),
-            Content = I18n.T("Se desactivarán {0} aplicaciones de inicio. Podés volver a activarlas desde Administración de inicio.", selected.Count),
-            PrimaryButtonText = I18n.T("Desactivar"),
-            CloseButtonText = I18n.T("Cancelar"),
+            Title = Bridge.T("Desactivar inicio"),
+            Content = Bridge.T("Se desactivarán {0} aplicaciones de inicio. Podés volver a activarlas desde Administración de inicio.", selected.Count),
+            PrimaryButtonText = Bridge.T("Desactivar"),
+            CloseButtonText = Bridge.T("Cancelar"),
             DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
@@ -1516,7 +1509,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             catch { }
         }
         UpdateChequeoStartupButton();
-        Feedback.Success(ChequeoFeedbackText, I18n.T("Aplicaciones de inicio desactivadas: {0}.", disabled));
+        Feedback.Success(ChequeoFeedbackText, Bridge.T("Aplicaciones de inicio desactivadas: {0}.", disabled));
         _logging.LogInfo($"[Chequeo] Fase 3: apps de inicio desactivadas={disabled} de {selected.Count} solicitadas.");
         if (disabled > 0) ScheduleChequeoPhaseAdvance();
     }
@@ -1534,16 +1527,16 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         if (checkedCount == 0) return;
 
         if (XamlRoot == null) return;
-        var dialogContent = I18n.T("Se limpiarán {0} elementos seleccionados. Esta acción no se puede deshacer.", checkedCount);
+        var dialogContent = Bridge.T("Se limpiarán {0} elementos seleccionados. Esta acción no se puede deshacer.", checkedCount);
         if (checkedBrowsers.Any(c => c.SubItem == BrowserSubItem.Cookies))
-            dialogContent += "\n" + I18n.T("Incluiste Cookies: se cerrarán las sesiones iniciadas en los sitios web.");
+            dialogContent += "\n" + Bridge.T("Incluiste Cookies: se cerrarán las sesiones iniciadas en los sitios web.");
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = I18n.T("Limpiar elementos"),
+            Title = Bridge.T("Limpiar elementos"),
             Content = dialogContent,
-            PrimaryButtonText = I18n.T("Limpiar"),
-            CloseButtonText = I18n.T("Cancelar"),
+            PrimaryButtonText = Bridge.T("Limpiar"),
+            CloseButtonText = Bridge.T("Cancelar"),
             DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
@@ -1604,7 +1597,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 // "Total a limpiar" queda en 0 B solo (los checks se desmarcan arriba);
                 // el resultado de la limpieza se anuncia en el texto de feedback.
                 UpdateChequeoPhaseView();
-                Feedback.Success(ChequeoFeedbackText, I18n.T("Limpieza completada: {0} liberados.", FormatBytes(totalFreed)));
+                Feedback.Success(ChequeoFeedbackText, Bridge.T("Limpieza completada: {0} liberados.", FormatBytes(totalFreed)));
                 _logging.LogInfo($"[Chequeo] Limpieza completada: {FormatBytes(totalFreed)} liberados.");
                 ScheduleChequeoPhaseAdvance();
             });
@@ -1613,7 +1606,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         {
             _logging.LogWarning($"LimpiezaPage: limpiar chequeo: {ex.Message}");
             dq.TryEnqueue(() =>
-                Feedback.Error(ChequeoFeedbackText, I18n.T("No se pudo completar la limpieza: {0}", ex.Message)));
+                Feedback.Error(ChequeoFeedbackText, Bridge.T("No se pudo completar la limpieza: {0}", ex.Message)));
         }
         finally
         {
@@ -1639,7 +1632,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         // de sección que la contiene (mismo estilo en la app).
         var card = new Border
         {
-            Background = ThemeBrushes.Get("CardBackgroundFillColorSecondaryBrush"),
+            Background = Bridge.Brush("CardBackgroundFillColorSecondaryBrush"),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12),
             HorizontalAlignment = HorizontalAlignment.Stretch
@@ -1657,7 +1650,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             Child = new FontIcon
             {
                 Glyph = "\uE774", FontSize = 16,
-                Foreground = ThemeBrushes.Get("AccentBrush"),
+                Foreground = Bridge.Brush("AccentBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
             }
         };
@@ -1665,7 +1658,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         header.Children.Add(badgeBg);
         header.Children.Add(new TextBlock
         {
-            Text = I18n.T(info.DisplayName),
+            Text = Bridge.T(info.DisplayName),
             FontSize = 14,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
@@ -1693,7 +1686,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             });
             var warnText = new TextBlock
             {
-                Text = I18n.T("Navegador no cerrado"),
+                Text = Bridge.T("Navegador no cerrado"),
                 FontSize = 12,
                 Foreground = Feedback.WarningBrush,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
@@ -1733,7 +1726,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                     };
                     labelPanel.Children.Add(new TextBlock
                     {
-                        Text = I18n.T(BrowserItemLabels[i]),
+                        Text = Bridge.T(BrowserItemLabels[i]),
                         VerticalAlignment = VerticalAlignment.Center
                     });
                     labelPanel.Children.Add(new FontIcon
@@ -1745,7 +1738,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                     });
                     labelPanel.Children.Add(new TextBlock
                     {
-                        Text = I18n.T("Cierra las sesiones iniciadas"),
+                        Text = Bridge.T("Cierra las sesiones iniciadas"),
                         FontSize = 11,
                         Foreground = Feedback.WarningBrush,
                         VerticalAlignment = VerticalAlignment.Center
@@ -1754,7 +1747,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 }
                 else
                 {
-                    cb = new CheckBox { Content = I18n.T(BrowserItemLabels[i]), MinHeight = 26, IsChecked = true };
+                    cb = new CheckBox { Content = Bridge.T(BrowserItemLabels[i]), MinHeight = 26, IsChecked = true };
                 }
                 cb.Checked += OnChequeoItemCheckChanged;
                 cb.Unchecked += OnChequeoItemCheckChanged;
@@ -1762,7 +1755,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 {
                     Text = "…",
                     FontSize = 12,
-                    Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+                    Foreground = Bridge.Brush("SecondaryTextBrush"),
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     MinWidth = 64,
@@ -1881,19 +1874,19 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         {
             Width = 40, Height = 40,
             CornerRadius = new CornerRadius(12),
-            Background = ThemeBrushes.Get("AccentTintBrush"),
+            Background = Bridge.Brush("AccentTintBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new FontIcon
             {
                 Glyph = "\uE774", FontSize = 20,
-                Foreground = ThemeBrushes.Get("AccentBrush"),
+                Foreground = Bridge.Brush("AccentBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             }
         };
         var titleBlock = new TextBlock
         {
-            Text = I18n.T("Cerrá los navegadores en uso"),
+            Text = Bridge.T("Cerrá los navegadores en uso"),
             FontSize = 18,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
@@ -1903,9 +1896,9 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         header.Children.Add(headerRow);
         header.Children.Add(new TextBlock
         {
-            Text = I18n.T("Cerrá tu navegador para continuar u omitilo."),
+            Text = Bridge.T("Cerrá tu navegador para continuar u omitilo."),
             FontSize = 13,
-            Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+            Foreground = Bridge.Brush("SecondaryTextBrush"),
             TextWrapping = TextWrapping.Wrap
         });
         content.Children.Add(header);
@@ -1917,7 +1910,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         {
             var card = new Border
             {
-                Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
+                Background = Bridge.Brush("CardBackgroundBrush"),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(12, 6, 12, 6)
             };
@@ -1938,14 +1931,14 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 Child = new FontIcon
                 {
                     Glyph = "\uE774", FontSize = 16,
-                    Foreground = ThemeBrushes.Get("AccentBrush"),
+                    Foreground = Bridge.Brush("AccentBrush"),
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
                 }
             };
             EnsureBrowserIcon(info.Id, info.ProcessName, badge);
             var cb = new CheckBox
             {
-                Content = I18n.T(info.DisplayName),
+                Content = Bridge.T(info.DisplayName),
                 MinHeight = 28,
                 IsChecked = true,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -1965,7 +1958,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         var countText = new TextBlock
         {
             FontSize = 12,
-            Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+            Foreground = Bridge.Brush("SecondaryTextBrush"),
             TextWrapping = TextWrapping.Wrap
         };
         content.Children.Add(countText);
@@ -1975,7 +1968,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             XamlRoot = XamlRoot,
             Title = null,
             Content = content,
-            CloseButtonText = I18n.T("Cancelar"),
+            CloseButtonText = Bridge.T("Cancelar"),
             DefaultButton = ContentDialogButton.Primary,
             PrimaryButtonStyle = (Style)Application.Current.Resources["AccentButtonStyle"]
         };
@@ -1986,13 +1979,13 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         {
             int n = checks.Count(c => c.IsChecked == true);
             dialog.PrimaryButtonText = n > 0
-                ? I18n.T("Cerrar y continuar")
-                : I18n.T("Continuar sin cerrar");
+                ? Bridge.T("Cerrar y continuar")
+                : Bridge.T("Continuar sin cerrar");
             countText.Text = n == 0
-                ? I18n.T("Ningún navegador se cerrará. El análisis continuará igual.")
+                ? Bridge.T("Ningún navegador se cerrará. El análisis continuará igual.")
                 : n == 1
-                    ? I18n.T("Se cerrará {0} navegador y continuará el análisis.", n)
-                    : I18n.T("Se cerrarán {0} navegadores y continuará el análisis.", n);
+                    ? Bridge.T("Se cerrará {0} navegador y continuará el análisis.", n)
+                    : Bridge.T("Se cerrarán {0} navegadores y continuará el análisis.", n);
         }
         foreach (var c in checks)
         {
@@ -2141,12 +2134,12 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     {
         var cb = new CheckBox
         {
-            Content = I18n.T(name),
+            Content = Bridge.T(name),
             MinHeight = 30,
             IsChecked = true,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        ToolTipService.SetToolTip(cb, I18n.T(description));
+        ToolTipService.SetToolTip(cb, Bridge.T(description));
         _customGroupChecks[id] = cb;
         return cb;
     }
@@ -2174,7 +2167,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
     {
         var card = new Border
         {
-            Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
+            Background = Bridge.Brush("CardBackgroundBrush"),
             CornerRadius = new CornerRadius(12),
             Padding = new Thickness(16),
             HorizontalAlignment = HorizontalAlignment.Stretch
@@ -2197,20 +2190,20 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         {
             Width = 26, Height = 26,
             CornerRadius = new CornerRadius(8),
-            Background = ThemeBrushes.Get("AccentTintBrush"),
+            Background = Bridge.Brush("AccentTintBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             Child = new FontIcon
             {
                 Glyph = CustomCategoryGlyph(category.Id),
                 FontSize = 12,
-                Foreground = ThemeBrushes.Get("AccentBrush"),
+                Foreground = Bridge.Brush("AccentBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             }
         };
         var title = new TextBlock
         {
-            Text = I18n.T(category.Name),
+            Text = Bridge.T(category.Name),
             FontSize = 14,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
@@ -2219,7 +2212,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         {
             Text = "—",
             FontSize = 12,
-            Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+            Foreground = Bridge.Brush("SecondaryTextBrush"),
             VerticalAlignment = VerticalAlignment.Center
         };
         header.Children.Add(badge);
@@ -2232,9 +2225,9 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
 
         var desc = new TextBlock
         {
-            Text = I18n.T(category.Description),
+            Text = Bridge.T(category.Description),
             FontSize = 11.5,
-            Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+            Foreground = Bridge.Brush("SecondaryTextBrush"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 4)
         };
@@ -2253,18 +2246,18 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             };
             var cb = new CheckBox
             {
-                Content = I18n.T(target.Name) + (target.AnalysisOnly ? " (" + I18n.T("solo análisis") + ")" : ""),
+                Content = Bridge.T(target.Name) + (target.AnalysisOnly ? " (" + Bridge.T("solo análisis") + ")" : ""),
                 MinHeight = 28,
                 IsChecked = target.DefaultChecked
             };
             cb.Checked += OnChequeoItemCheckChanged;
             cb.Unchecked += OnChequeoItemCheckChanged;
-            ToolTipService.SetToolTip(cb, I18n.T(target.Description));
+            ToolTipService.SetToolTip(cb, Bridge.T(target.Description));
             var size = new TextBlock
             {
                 Text = "—",
                 FontSize = 12,
-                Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+                Foreground = Bridge.Brush("SecondaryTextBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 MinWidth = 64,
@@ -2324,16 +2317,16 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 if (drive.DriveType == DriveType.CDRom) continue;
 
                 string label = string.IsNullOrWhiteSpace(drive.VolumeLabel)
-                    ? I18n.T("Disco local")
+                    ? Bridge.T("Disco local")
                     : drive.VolumeLabel;
                 string type = drive.DriveType switch
                 {
                     DriveType.Fixed => "",                // no hace falta aclarar
                     DriveType.Removable => " (USB)",
-                    DriveType.Network => I18n.T(" (Red)"),
+                    DriveType.Network => Bridge.T(" (Red)"),
                     _ => ""
                 };
-                string free = I18n.T("{0} libre", FormatBytes(drive.AvailableFreeSpace));
+                string free = Bridge.T("{0} libre", FormatBytes(drive.AvailableFreeSpace));
 
                 // Formato: "C: (Windows) — 120 GB libre"
                 string display = drive.DriveType == DriveType.Fixed
@@ -2393,7 +2386,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         }
 
         // Ítem especial: "Examinar carpeta..." (abre el diálogo nativo).
-        DupDrivePicker.Items.Add($"📂  {I18n.T("Examinar carpeta...")}");
+        DupDrivePicker.Items.Add($"📂  {Bridge.T("Examinar carpeta...")}");
     }
 
     /// <summary>
@@ -2411,7 +2404,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 if (!Directory.Exists(driveRoot)) return;
 
                 PopulateDrivePicker(driveRoot);
-                Feedback.Info(DupFeedbackText, I18n.T("Nueva unidad detectada: {0}", driveRoot), persistent: true);
+                Feedback.Info(DupFeedbackText, Bridge.T("Nueva unidad detectada: {0}", driveRoot), persistent: true);
                 _logging.LogInfo($"LimpiezaPage: unidad nueva detectada ({driveRoot}), lista actualizada.");
             }
             catch { }
@@ -2431,14 +2424,14 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
 
         // ¿Es el ítem "Examinar carpeta..."? (comparado traducido: el ítem se
         // agrega con I18n.T en PopulateDrivePicker).
-        if (selected.Contains(I18n.T("Examinar carpeta...")))
+        if (selected.Contains(Bridge.T("Examinar carpeta...")))
         {
             // Restaurar selección anterior para que el ComboBox no quede en blanco.
             _ = DispatcherQueue.TryEnqueue(async () =>
             {
                 await Task.Delay(50); // dejar que se cierre el dropdown
                 var path = BrowseForFolder(
-                    I18n.T("Elegí una carpeta para buscar duplicados"),
+                    Bridge.T("Elegí una carpeta para buscar duplicados"),
                     DupPathBox.Text);
                 if (!string.IsNullOrEmpty(path))
                 {
@@ -2490,9 +2483,9 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 ShowNewFolderButton = false
             };
-            if (App.MainWindowInstance != null)
+            if (Bridge.MainWindowInstance != null)
             {
-                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindowInstance);
+                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(Bridge.MainWindowInstance);
                 var owner = WinForms.NativeWindow.FromHandle(hwnd);
                 if (dlg.ShowDialog(owner) == WinForms.DialogResult.OK)
                     return dlg.SelectedPath;
@@ -2529,7 +2522,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         ResetDupResults();
         DupProgressPanel.Visibility = Visibility.Visible;
         DupRing.Progress = 0;
-        DupProgressText.Text = I18n.T("Enumerando archivos...");
+        DupProgressText.Text = Bridge.T("Enumerando archivos...");
         DupFeedbackText.Visibility = Visibility.Collapsed;
 
         try
@@ -2570,7 +2563,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         catch (Exception ex)
         {
             DupProgressPanel.Visibility = Visibility.Collapsed;
-            Feedback.Error(DupFeedbackText, I18n.T("Error al escanear: {0}", ex.Message));
+            Feedback.Error(DupFeedbackText, Bridge.T("Error al escanear: {0}", ex.Message));
         }
         finally
         {
@@ -2665,11 +2658,11 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         }
 
         int totalGroups = _dupGroupUis.Count + _dupPendingGroups.Count;
-        string summary = I18n.T("{0} grupos de duplicados encontrados", totalGroups);
+        string summary = Bridge.T("{0} grupos de duplicados encontrados", totalGroups);
         if (_dupPendingGroups.Count > 0)
-            summary += I18n.T(" · mostrando {0}", _dupGroupUis.Count);
+            summary += Bridge.T(" · mostrando {0}", _dupGroupUis.Count);
         DupSummaryText.Text = summary;
-        DupDetailText.Text = I18n.T("{0} archivos duplicados · {1} que podés liberar", files, FormatBytes(bytes));
+        DupDetailText.Text = Bridge.T("{0} archivos duplicados · {1} que podés liberar", files, FormatBytes(bytes));
     }
 
     /// <summary>
@@ -2718,7 +2711,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         };
         var badge = new Border
         {
-            Background = ThemeBrushes.Get("AccentTintBrush"),
+            Background = Bridge.Brush("AccentTintBrush"),
             CornerRadius = new CornerRadius(4),
             Padding = new Thickness(5, 1, 5, 1),
             VerticalAlignment = VerticalAlignment.Center,
@@ -2727,7 +2720,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                 Text = "×" + group.Files.Count,
                 FontSize = 11,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = ThemeBrushes.Get("AccentBrush")
+                Foreground = Bridge.Brush("AccentBrush")
             }
         };
         header.Children.Add(badge);
@@ -2743,9 +2736,9 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         header.Children.Add(nameTb);
         var sizeTb = new TextBlock
         {
-            Text = I18n.T("{0} c/u", FormatBytes(group.Length)),
+            Text = Bridge.T("{0} c/u", FormatBytes(group.Length)),
             FontSize = 11.5,
-            Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+            Foreground = Bridge.Brush("SecondaryTextBrush"),
             VerticalAlignment = VerticalAlignment.Center,
             TextAlignment = TextAlignment.Right
         };
@@ -2771,7 +2764,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
 
         var card = new Border
         {
-            Background = ThemeBrushes.GetSurface("CardBackgroundBrush"),
+            Background = Bridge.Brush("CardBackgroundBrush"),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12),
             Child = stack
@@ -2803,17 +2796,17 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             {
                 Glyph = "\uE73E", // Marca de verificación
                 FontSize = 12,
-                Foreground = ThemeBrushes.Get("AccentBrush"),
+                Foreground = Bridge.Brush("AccentBrush"),
                 VerticalAlignment = VerticalAlignment.Center
             };
             row.Children.Add(icon);
             row.Tag = "original";
             var label = new TextBlock
             {
-                Text = I18n.T("Original"),
+                Text = Bridge.T("Original"),
                 FontSize = 11,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = ThemeBrushes.Get("AccentBrush"),
+                Foreground = Bridge.Brush("AccentBrush"),
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
@@ -2827,7 +2820,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             {
                 Text = path,
                 FontSize = 11,
-                Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+                Foreground = Bridge.Brush("SecondaryTextBrush"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -2839,7 +2832,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         {
             Text = FormatBytes(length),
             FontSize = 11,
-            Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+            Foreground = Bridge.Brush("SecondaryTextBrush"),
             HorizontalAlignment = HorizontalAlignment.Right,
             MinWidth = 56,
             TextAlignment = TextAlignment.Right,
@@ -2863,8 +2856,8 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
                     selected++;
 
         DupDeleteButton.Content = selected > 0
-            ? I18n.T("Borrar seleccionados ({0})", selected)
-            : I18n.T("Borrar seleccionados");
+            ? Bridge.T("Borrar seleccionados ({0})", selected)
+            : Bridge.T("Borrar seleccionados");
         DupDeleteButton.IsEnabled = selected > 0;
     }
 
@@ -2890,12 +2883,12 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = I18n.T("Borrar duplicados"),
+            Title = Bridge.T("Borrar duplicados"),
             Content = toRecycleBin
-                ? I18n.T("¿Enviar {0} archivos a la papelera de reciclaje?", toDelete.Count)
-                : I18n.T("¿Borrar {0} archivos permanentemente? Esta acción no se puede deshacer.", toDelete.Count),
-            PrimaryButtonText = I18n.T("Limpiar"),
-            CloseButtonText = I18n.T("Cancelar"),
+                ? Bridge.T("¿Enviar {0} archivos a la papelera de reciclaje?", toDelete.Count)
+                : Bridge.T("¿Borrar {0} archivos permanentemente? Esta acción no se puede deshacer.", toDelete.Count),
+            PrimaryButtonText = Bridge.T("Limpiar"),
+            CloseButtonText = Bridge.T("Cancelar"),
             DefaultButton = ContentDialogButton.Close
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
@@ -2929,11 +2922,11 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             }
 
             int fallados = toDelete.Count - deletedList.Count;
-            string msg = I18n.T(
+            string msg = Bridge.T(
                 toRecycleBin ? "{0} archivos enviados a la papelera." : "{0} archivos borrados.", deletedList.Count);
             if (fallados > 0)
                 Feedback.Warning(DupFeedbackText,
-                    msg + " " + I18n.T("{0} no se pudieron borrar (en uso o sin permisos).", fallados));
+                    msg + " " + Bridge.T("{0} no se pudieron borrar (en uso o sin permisos).", fallados));
             else
                 Feedback.Success(DupFeedbackText, msg);
 
@@ -2953,7 +2946,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
         }
         catch (Exception ex)
         {
-            Feedback.Error(DupFeedbackText, I18n.T("No se pudo completar el borrado: {0}", ex.Message));
+            Feedback.Error(DupFeedbackText, Bridge.T("No se pudo completar el borrado: {0}", ex.Message));
         }
     }
     // =====================================================================
@@ -2986,7 +2979,7 @@ public sealed partial class LimpiezaPage : Page, IBackgroundPausable
             ChequeoProgressPanel.Visibility = Visibility.Visible;
         }
         ChequeoRing.Progress = totalUnits > 0 ? Math.Clamp((double)doneUnits / totalUnits, 0, 1) : 0;
-        ChequeoProgressText.Text = I18n.T("Limpiando...");
+        ChequeoProgressText.Text = Bridge.T("Limpiando...");
     }
 
     /// <summary>
