@@ -30,13 +30,13 @@ internal static class NeonStyle
         // No hay luna visible: la luz que llega es la de la ciudad rebotada en las nubes. Un halo
         // amplio y muy tenue en el cenit evita que el cielo quede en un plano sin lectura.
         SunGlowColor = new Vector3(0.34f, 0.43f, 0.62f),
-        SunGlowStrength = 0.06f,
-        SunGlowPower = 12.0f,
+        SunGlowStrength = 0.035f,
+        SunGlowPower = 16.0f,
         // Luna: es la luz DIRECCIONAL de la escena. Antes el disco y la luz eran tan débiles que no
         // se veía ni la luna ni su sombra; ahora hay una luna fría entre las nubes (halo + disco +
         // núcleo) y su reflejo cae en los charcos, que devuelven el cielo procedural.
         SunDiskColor = new Vector3(0.62f, 0.72f, 0.92f),
-        SunDiskStrength = 0.14f,
+        SunDiskStrength = 0.10f,
         SunDiskPower = 900.0f,
         SunCoreColor = new Vector3(0.80f, 0.86f, 0.95f),
         SunCoreStrength = 0.9f,
@@ -84,8 +84,8 @@ internal static class NeonStyle
         CloudFadeOut = 420f,
         CloudShapeWeight = 0.72f,
         CloudDetailWeight = 0.28f,
-        CloudThreshold = 0.52f,
-        CloudContrast = 4.4f,
+        CloudThreshold = 0.50f,
+        CloudContrast = 3.4f,
         // La nube NO se enciende con el ambiente del cielo (que es de noche) sino apenas con el
         // resplandor de la ciudad: con los pesos altos que tenía —pensados para un cielo de día— la
         // sábana salía a 200 de luminancia y el cielo nocturno quedaba más claro que la calle.
@@ -93,8 +93,8 @@ internal static class NeonStyle
         CloudPhaseBias = 0.06f,
         CloudAmbientWeight = 0.20f,
         CloudAbsorption = 0.0078f,
-        CloudNoiseScale = 0.00048f,
-        CloudDetailScale = 3.4f,
+        CloudNoiseScale = 0.00115f,
+        CloudDetailScale = 3.0f,
         CloudDetailYScale = 0.0013f,
 
         // El asfalto mojado refleja el cielo con nubes: es la mitad del look de una calle bajo lluvia.

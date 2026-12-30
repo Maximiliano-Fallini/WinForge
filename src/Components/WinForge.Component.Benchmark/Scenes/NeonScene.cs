@@ -208,7 +208,12 @@ public static class NeonScene
         // Si el kit NO está (una instalación que todavía no bajó el pack de assets), el frente quedaría
         // ABIERTO —la masa no lleva esa cara, la pone el kit— y cada manzana se vería hueca por dentro:
         // por eso el camino de emergencia cierra el frente con un plano de ladrillo.
-        var facades = NeonFacade.Build(root, rows, FacadeOffset, bays, rng, Note, materials.BuildingWalls);
+        var interior = new NeonFacade.InteriorMaterials(
+            materials.Curtain, materials.RoomWarm, materials.RoomCool, materials.RoomTv,
+            materials.RoomFurniture, materials.RoomLamp, materials.TvScreen,
+            materials.RoomFloor, materials.Goods);
+        var airCons = new List<NeonFacade.AirConSpot>();
+        var facades = NeonFacade.Build(root, rows, FacadeOffset, bays, rng, Note, materials.BuildingWalls, interior, airCons);
         if (facades.Count == 0)
         {
             AddFlatFronts(street, rows);
@@ -221,6 +226,7 @@ public static class NeonScene
             BuildShopfronts(street, rows, bays);
         }
         foreach (var mesh in facades) meshes.Add(mesh);
+        BuildAirConditioners(street, airCons);
 
         // ---- Superficie ----
         // Vereda MOJADA: usa el mismo shader que la calzada (charcos, reflejo de faroles y luna) con la
@@ -244,18 +250,26 @@ public static class NeonScene
         Add(meshes, "vidrieras cálidas", street.ShopGlassWarm, materials.ShopWarm);
         Add(meshes, "vidrieras frías", street.ShopGlassCool, materials.ShopCool);
         Add(meshes, "maderas de local y azotea", street.ShopWood, materials.Wood);
+        Add(meshes, "interiores de local cálidos", street.ShopInteriorWarm, materials.ShopInteriorWarm);
+        Add(meshes, "interiores de local fríos", street.ShopInteriorCool, materials.ShopInteriorCool);
+        Add(meshes, "laterales de local cálidos", street.ShopSideWarm, materials.ShopSideWarm);
+        Add(meshes, "laterales de local fríos", street.ShopSideCool, materials.ShopSideCool);
+        Add(meshes, "pisos de local", street.ShopFloor, materials.ShopFloor);
+        for (int g = 0; g < street.Goods.Length; g++)
+            Add(meshes, $"mercadería {g}", street.Goods[g], materials.Goods[g]);
 
         // Los MUROS DE MANZANA (medianiles, fondo, azotea y cornisas) van en UNA malla de ladrillo: son
         // la masa que sostiene la fachada y, al no coincidir los cortes de una vereda con los de la
-        // otra, los medianiles quedan a la vista entre dos alturas distintas. En tinta oscura esos
-        // tramos se leían como agujeros negros sobre el cielo; en ladrillo son paredes.
-        Add(meshes, "muros de manzana", street.Walls[3], materials.Brick2);
+        // otra, los medianiles quedan a la vista entre dos alturas distintas. Con el ladrillo claro
+        // (Brick2) se lee la textura también en esos tramos y en las pilastras de unión.
+        Add(meshes, "muros de manzana", street.Walls[3], materials.MassBrick);
 
-        // ---- Carteles: una malla local y N colocaciones (un draw call por forma). No hay modelos de
-        // cartel de neón en el catálogo de assets, así que siguen siendo geometría propia: son quads
-        // emisivos con su cuerpo de chapa y su ménsula, no "bloques" — ver SignLayout/BuildSigns. ----
-        Add(meshes, "paneles de cartel", SignPanelVertices(horizontal: true), street.Signs, materials.Sign);
-        Add(meshes, "paneles de cartel verticales", SignPanelVertices(horizontal: false), street.SignsVertical, materials.Sign);
+        // ---- Carteles: cuerpo de chapa oscuro + TUBOS DE NEÓN con letras (geometría emisiva).
+        // Antes el panel era un rectángulo de color liso y se leía como una pantalla; ahora cada
+        // cartel arma sus glifos con trazos de tubo (ver AddSignNeon) y van en una malla por color.
+        Add(meshes, "letras de neón magenta", street.SignNeon[0], materials.SignNeon[0]);
+        Add(meshes, "letras de neón cian", street.SignNeon[1], materials.SignNeon[1]);
+        Add(meshes, "letras de neón ámbar", street.SignNeon[2], materials.SignNeon[2]);
         Add(meshes, "cuerpos de cartel", SignBodyVertices(horizontal: true), street.SignBodies, materials.Metal);
         Add(meshes, "cuerpos de cartel verticales", SignBodyVertices(horizontal: false), street.SignBodiesVertical, materials.Metal);
 
@@ -279,9 +293,32 @@ public static class NeonScene
         AddModel(meshes, root, "industrial_wall_lamp", "apliques de pared", WallSconcePlacements());
         AddModel(meshes, root, "street_lamp_01", "farol", PostLampPlacements());
         AddModel(meshes, root, "street_lamp_02", "farol de pared", WallLampPlacements());
+        // Props del mismo set que estaban sin usar: lo que se junta en una vereda de verdad.
+        AddModel(meshes, root, "old_tyre", "gomas viejas", TyrePlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "plastic_crate_01", "cajones plásticos", CratePlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "cardboard_box_01", "cajas de cartón", CardboardPlacements(), groundOnRoad: true);
+        AddModel(meshes, root, "concrete_road_barrier_02", "barrera de hormigón", BarrierPlacements(), groundOnRoad: true);
         // La escalera de incendio es del kit y estaba sin usar: es la pieza que le faltaba a la
         // fachada para leerse como una cuadra de departamentos y no como una pared con ventanas.
         AddModel(meshes, root, "modular_fire_escape", "escalera de incendio", FireEscapePlacements(rows), groundOnRoad: true);
+
+        // ---- HALOS: resplandor blando de faroles y carteles (van con mezcla, después de lo opaco) ----
+        meshes.Add(new SceneMesh
+        {
+            Name = "halos de luz",
+            Vertices = HaloVertices(),
+            Instances = HaloInstances(street.Halos).ToArray(),
+            Blend = true
+        });
+
+        // ---- VAPOR: columnas que suben de dos rejillas de la calle ----
+        meshes.Add(new SceneMesh
+        {
+            Name = "vapor de la calle",
+            Vertices = SteamVertices(),
+            Instances = SteamInstances().ToArray(),
+            Blend = true
+        });
 
         // ---- LLUVIA: la ÚLTIMA y con MEZCLA, después de todo lo opaco ----
         meshes.Add(new SceneMesh
@@ -331,7 +368,7 @@ public static class NeonScene
             float dz = (float)(rng.NextDouble() * 2.0 - 1.0) * RainBoxRadius;
             float phase = (float)rng.NextDouble();
             float speed = (float)rng.NextDouble();
-            float length = 0.26f + (float)rng.NextDouble() * 0.48f;
+            float length = 0.17f + (float)rng.NextDouble() * 0.40f;
 
             drops.Add(new SceneInstance(
                 new Vector4(dx, 0f, dz, length),
@@ -395,6 +432,7 @@ public static class NeonScene
         SceneMaterial Brick1,
         SceneMaterial Brick2,
         SceneMaterial Brick3,
+        SceneMaterial MassBrick,
         SceneMaterial[] Brick,
         SceneMaterial[] BuildingWalls,
         SceneMaterial Recess,
@@ -405,7 +443,22 @@ public static class NeonScene
         SceneMaterial Hydrant,
         SceneMaterial ShopWarm,
         SceneMaterial ShopCool,
-        SceneMaterial ShopFrame);
+        SceneMaterial ShopFrame,
+        SceneMaterial ShopInteriorWarm,
+        SceneMaterial ShopInteriorCool,
+        SceneMaterial ShopSideWarm,
+        SceneMaterial ShopSideCool,
+        SceneMaterial ShopFloor,
+        SceneMaterial RoomFloor,
+        SceneMaterial[] Goods,
+        SceneMaterial[] SignNeon,
+        SceneMaterial Curtain,
+        SceneMaterial RoomWarm,
+        SceneMaterial RoomCool,
+        SceneMaterial RoomTv,
+        SceneMaterial RoomFurniture,
+        SceneMaterial RoomLamp,
+        SceneMaterial TvScreen);
 
     private static MaterialSet BuildMaterials(string root)
     {
@@ -420,6 +473,9 @@ public static class NeonScene
         var brickAlbedo = Texture(root, "brick_wall_001", "diff");
         var brickNormal = Texture(root, "brick_wall_001", "nor_gl");
         var brickArm = Texture(root, "brick_wall_001", "arm");
+        var plasterAlbedo = Texture(root, "white_plaster_02", "diff");
+        var plasterNormal = Texture(root, "white_plaster_02", "nor_gl");
+        var plasterArm = Texture(root, "white_plaster_02", "arm");
 
         var asphalt = new SceneMaterial
         {
@@ -474,7 +530,26 @@ public static class NeonScene
         };
 
         var brick1 = Brick("ladrillo", new Vector3(0.47f, 0.42f, 0.40f));
-        var brick2 = Brick("ladrillo", new Vector3(0.38f, 0.36f, 0.39f));
+        // Ladrillo de remates de fachada (zócalo, pilastras y bandas): con la tinta oscura de antes
+        // (0.38) la textura no se leía y las uniones entre edificios parecían paños planos sin
+        // material. Ahora es un ladrillo claro que mantiene el dibujo del muro.
+        var brick2 = Brick("ladrillo", new Vector3(0.72f, 0.64f, 0.60f));
+        // Muros de manzana (medianeras, azoteas, cornisas): mismo ladrillo, un poco más claro y con
+        // una luz propia mínima. Las medianeras que dan al fondo de la calle no reciben luz de las
+        // luminarias y se leían como un bloque plano sin pared; así se ve el ladrillo y el volumen
+        // del piso aunque no le dé ningún farol.
+        var massBrick = new SceneMaterial
+        {
+            Name = "medianera",
+            Albedo = brickAlbedo,
+            Normal = brickNormal,
+            Arm = brickArm,
+            Tint = new Vector3(0.92f, 0.80f, 0.72f),
+            RoughnessScale = 0.95f,
+            NormalStrength = 1.0f,
+            Emissive = new Vector3(0.92f, 0.80f, 0.72f),
+            EmissiveStrength = 0.045f
+        };
         var brick3 = Brick("ladrillo", new Vector3(0.52f, 0.43f, 0.35f));
 
         // Variantes de revestimiento de los EDIFICIOS (ver NeonFacade): todas las fachadas usaban el
@@ -516,7 +591,8 @@ public static class NeonScene
         }
         AddWallVariant("fachada de ladrillo ocre", "brick_wall_003", 2.2f);
         AddWallVariant("fachada de ladrillo lavado", "whitewashed_brick", 2.2f);
-        AddWallVariant("fachada de revoque claro", "white_plaster_02", 2.6f);
+        // El revoque liso (white_plaster_02) se sacó de las fachadas: a la luz de la calle se leía
+        // como una pared sin textura, a medio terminar. Todas las fachadas van con mampostería.
 
         // Cantos de los vanos: el mismo ladrillo, mucho más oscuro. Es el truco más barato de todos
         // y el que más se ve: la jamba y el dintel en sombra hacen que la ventana sea un AGUJERO.
@@ -597,11 +673,130 @@ public static class NeonScene
             MetallicScale = 0f
         };
 
+        // ---- Neón con letras: un material por color (el tubo emite su propio color) ----
+        SceneMaterial Neon(string name, Vector3 color) => new()
+        {
+            Name = name,
+            Tint = color,
+            RoughnessScale = 0.35f,
+            MetallicScale = 0f,
+            Emissive = color,
+            EmissiveStrength = 0.92f
+        };
+        var signNeon = new[]
+        {
+            Neon("neón magenta", SignColors[0]),
+            Neon("neón cian", SignColors[1]),
+            Neon("neón ámbar", SignColors[2])
+        };
+        // Paredes de los locales abiertos: el mismo hormigón como revoque, teñido y con emisión
+        // propia. Es la luz que sale de la vidriera y contra la que se recortan estantes y mercadería.
+        var shopInteriorWarm = Room("interior de local cálido", new Vector3(0.92f, 0.62f, 0.38f), 0.30f);
+        var shopInteriorCool = Room("interior de local frío", new Vector3(0.62f, 0.64f, 0.70f), 0.26f);
+        // Laterales y techo del local: más oscuros y con poca emisión. Antes emitían igual que el
+        // fondo y, mirada la vidriera de costado, todo el hueco era un panel liso de luz.
+        var shopSideWarm = Room("lateral de local cálido", new Vector3(0.50f, 0.38f, 0.28f), 0.14f);
+        var shopSideCool = Room("lateral de local frío", new Vector3(0.38f, 0.41f, 0.47f), 0.13f);
+        var shopFloor = Room("piso de local", new Vector3(0.36f, 0.30f, 0.25f), 0.16f);
+
+        // Mercadería, telas y acentos de habitación: cinco tintas sobre el hormigón (mismo juego de
+        // texturas que la vereda, así que no gastan ranuras nuevas del atlas). Emiten apenas para
+        // leerse adentro de locales y piezas, donde no hay luces puntuales propias.
+        SceneMaterial Good(string name, Vector3 tint, float glow) => new()
+        {
+            Name = name,
+            Albedo = concreteAlbedo,
+            Normal = concreteNormal,
+            Arm = concreteArm,
+            Tint = tint,
+            NormalStrength = 0.45f,
+            RoughnessScale = 0.90f,
+            MetallicScale = 0f,
+            Emissive = tint,
+            EmissiveStrength = glow
+        };
+        var goods = new[]
+        {
+            Good("mercadería crema", new Vector3(0.80f, 0.72f, 0.56f), 0.16f),
+            Good("mercadería roja", new Vector3(0.62f, 0.15f, 0.12f), 0.14f),
+            Good("mercadería azul", new Vector3(0.17f, 0.32f, 0.54f), 0.14f),
+            Good("mercadería verde", new Vector3(0.20f, 0.40f, 0.22f), 0.14f),
+            Good("mercadería ocre", new Vector3(0.68f, 0.46f, 0.16f), 0.15f)
+        };
+        var roomFloor = Room("piso de habitación", new Vector3(0.38f, 0.26f, 0.17f), 0.14f);
+
+        // ---- Interiores de ventana (ver NeonFacade.InteriorBuilder) ----
+        // Cortina: tela mate con el grano y el relieve suave del yeso (mismo set de texturas que
+        // ya está en el atlas). La tinta del material compensa el gris de la textura: el color de
+        // cada cortina lo pone la instancia. Antes era un color plano y parecía un rectángulo.
+        var curtain = new SceneMaterial
+        {
+            Name = "cortina",
+            Albedo = plasterAlbedo,
+            Normal = plasterNormal,
+            Arm = plasterArm,
+            Tint = new Vector3(1.85f, 1.80f, 1.65f),
+            RoughnessScale = 0.95f,
+            NormalStrength = 0.75f,
+            MetallicScale = 0f,
+            Emissive = Vector3.One,
+            EmissiveStrength = 1f
+        };
+        // Paredes de habitación: el mismo hormigón de la vereda como revoque, teñido y con emisión
+        // propia (la luz de la habitación sale de la pared: no hay luces puntuales adentro).
+        SceneMaterial Room(string name, Vector3 tint, float glow) => new()
+        {
+            Name = name,
+            Albedo = concreteAlbedo,
+            Normal = concreteNormal,
+            Arm = concreteArm,
+            Tint = tint,
+            NormalStrength = 0.55f,
+            RoughnessScale = 0.90f,
+            MetallicScale = 0f,
+            Emissive = tint,
+            EmissiveStrength = glow
+        };
+        var roomWarm = Room("habitación cálida", new Vector3(0.95f, 0.62f, 0.34f), 0.44f);
+        var roomCool = Room("habitación fría", new Vector3(0.52f, 0.64f, 0.88f), 0.32f);
+        var roomTv = Room("habitación con TV", new Vector3(0.42f, 0.55f, 0.85f), 0.24f);
+        var roomFurniture = new SceneMaterial
+        {
+            Name = "muebles",
+            Albedo = concreteAlbedo,
+            Normal = concreteNormal,
+            Arm = concreteArm,
+            Tint = new Vector3(0.22f, 0.18f, 0.14f),
+            NormalStrength = 0.5f,
+            RoughnessScale = 0.88f,
+            MetallicScale = 0f
+        };
+        var roomLamp = new SceneMaterial
+        {
+            Name = "lámpara de habitación",
+            Tint = new Vector3(1.00f, 0.88f, 0.66f),
+            RoughnessScale = 0.4f,
+            MetallicScale = 0f,
+            Emissive = new Vector3(1.00f, 0.88f, 0.66f),
+            EmissiveStrength = 2.2f
+        };
+        var tvScreen = new SceneMaterial
+        {
+            Name = "pantalla de TV",
+            Tint = new Vector3(0.42f, 0.60f, 1.00f),
+            RoughnessScale = 0.3f,
+            MetallicScale = 0f,
+            Emissive = new Vector3(0.42f, 0.60f, 1.00f),
+            EmissiveStrength = 1.6f
+        };
+
         return new MaterialSet(
             asphalt, cement, metal,
-            brick1, brick2, brick3, new[] { brick1, brick2, brick3 },
+            brick1, brick2, brick3, massBrick, new[] { brick1, brick2, brick3 },
             buildingWalls.ToArray(),
-            recess, glass, wood, fabric, sign, hydrant, shopWarm, shopCool, shopFrame);
+            recess, glass, wood, fabric, sign, hydrant, shopWarm, shopCool, shopFrame,
+            shopInteriorWarm, shopInteriorCool, shopSideWarm, shopSideCool, shopFloor, roomFloor, goods,
+            signNeon, curtain, roomWarm, roomCool, roomTv, roomFurniture, roomLamp, tvScreen);
     }
 
     // =========================================================================================
@@ -627,8 +822,15 @@ public static class NeonScene
         internal readonly List<SceneVertex> ShopBrick = new();      // pilastras y dinteles de ladrillo
         internal readonly List<SceneVertex> ShopFrame = new();      // marcos de acero de las vidrieras
         internal readonly List<SceneVertex> ShopWood = new();       // zócalos y hojas de puerta
-        internal readonly List<SceneVertex> ShopGlassWarm = new();  // vidrieras encendidas
+        internal readonly List<SceneVertex> ShopGlassWarm = new();  // puertas y portales encendidos
         internal readonly List<SceneVertex> ShopGlassCool = new();
+        internal readonly List<SceneVertex> ShopInteriorWarm = new(); // paredes de locales abiertos (cálidos)
+        internal readonly List<SceneVertex> ShopInteriorCool = new();
+        internal readonly List<SceneVertex> ShopSideWarm = new();   // laterales y techo de locales (cálidos)
+        internal readonly List<SceneVertex> ShopSideCool = new();
+        internal readonly List<SceneVertex> ShopFloor = new();      // piso de los locales
+        /// <summary>Mercadería y telas por color (ver MaterialSet.Goods): 5 listas.</summary>
+        internal readonly List<SceneVertex>[] Goods = { new(), new(), new(), new(), new() };
         internal readonly List<SceneVertex> FacadeBase = new();     // zócalo que cierra el pie de fachada
 
         /// <summary>Tres tintas de ladrillo (0-2) y los cantos de los vanos (3).</summary>
@@ -638,6 +840,10 @@ public static class NeonScene
         internal readonly List<SceneInstance> SignsVertical = new();
         /// <summary>Bombillas de las guirnaldas: instancias de una malla chica, material emisivo.</summary>
         internal readonly List<SceneInstance> Bulbs = new();
+        /// <summary>Letras de neón (tubos) por color: magenta, cian y ámbar. Geometría de mundo.</summary>
+        internal readonly List<SceneVertex>[] SignNeon = { new(), new(), new() };
+        /// <summary>Halos de faroles y carteles (ver KindHalo): se suman a los de las luminarias.</summary>
+        internal readonly List<SceneInstance> Halos = new();
         // El CUERPO del cartel (el marco oscuro que lo sostiene): el panel de neón va montado adentro.
         internal readonly List<SceneInstance> SignBodies = new();
         internal readonly List<SceneInstance> SignBodiesVertical = new();
@@ -723,6 +929,10 @@ public static class NeonScene
         for (float z = StreetStart + 12f; z < StreetStart + StreetLength - 10f; z += 31f)
         {
             float x = (float)(rng.NextDouble() * 6.0 - 3.0);
+            // Ninguna tapa en el tramo 21,2–28,0: una caía justo en el medio del paso peatonal y se
+            // leía como un cuadrado gris pegado sobre las franjas. La tirada de x se hace igual
+            // para no correr el resto del RNG.
+            if (z > 21.2f && z < 28.0f) continue;
             AddSlab(street.Metal,
                 new Vector3(x - 0.42f, 0.004f, z - 0.42f), new Vector3(x + 0.42f, 0.026f, z + 0.42f), FittingRepeat);
         }
@@ -740,6 +950,19 @@ public static class NeonScene
             }
         }
 
+        // Rejillas de las que sube el vapor (ver SteamInstances): una tapa oscura en la calzada.
+        foreach (var vent in SteamSources)
+        {
+            // Marco oscuro de hierro y duelas apenas más claras: se lee como rejilla de calle y no
+            // como una placa clara apoyada en el asfalto.
+            AddSlab(street.ShopFrame,
+                new Vector3(vent.X - 0.42f, 0.003f, vent.Z - 0.42f), new Vector3(vent.X + 0.42f, 0.016f, vent.Z + 0.42f), FittingRepeat);
+            for (float dz = -0.32f; dz <= 0.321f; dz += 0.08f)
+            {
+                AddSlab(street.Metal,
+                    new Vector3(vent.X - 0.36f, 0.016f, vent.Z + dz - 0.016f), new Vector3(vent.X + 0.36f, 0.024f, vent.Z + dz + 0.016f), FittingRepeat);
+            }
+        }
     }
 
     /// <summary>Elementos urbanos deterministas para vestir las fachadas y las veredas del recorrido.</summary>
@@ -749,8 +972,6 @@ public static class NeonScene
         foreach (var row in rows)
         {
             if (row.Z1 < HeroCarZ - 12f || row.Z0 > HeroCarZ + 70f) continue;
-            float width = row.Z1 - row.Z0;
-            float x = row.Side * (FacadeOffset - 0.18f);
 
             // Los gabinetes van junto al medianil, fuera del paso del local.
             float serviceZ = row.Z0 + 0.62f;
@@ -764,23 +985,6 @@ public static class NeonScene
 
             // Los toldos NO se cuelgan por edificio: van por local y los arma BuildShopfronts. Un toldo
             // sobre una ventana de departamento era justamente el negocio sin puerta que se veía.
-
-            // Equipos de aire sobre soportes; su distribución es fija para que dos corridas coincidan.
-            for (int floor = 1; floor < row.Floors; floor++)
-            {
-                if (rng.NextDouble() >= 0.42) continue;
-                float z = row.Z0 + 1.5f + (float)rng.NextDouble() * Math.Max(0f, width - 3f);
-                float y = floor * NeonFacade.Cell + 0.65f;
-                AddBox(street.Furniture, new Vector3(x, y, z), new Vector3(0.18f, 0.24f, 0.42f), FittingRepeat);
-                for (int slat = 0; slat < 4; slat++)
-                {
-                    float sy = y - 0.15f + slat * 0.10f;
-                    AddTube(street.Metal, new Vector3(x - row.Side * 0.19f, sy, z - 0.32f),
-                        new Vector3(x - row.Side * 0.19f, sy, z + 0.32f), 0.012f);
-                }
-                AddTube(street.Furniture, new Vector3(x, y - 0.24f, z - 0.3f),
-                    new Vector3(row.Side * FacadeOffset, y - 0.42f, z - 0.3f), 0.025f);
-            }
         }
 
         // Hidrantes de varias secciones y bocas laterales, junto al cordón.
@@ -793,6 +997,38 @@ public static class NeonScene
                 basePoint + Vector3.UnitY * 0.50f + Vector3.UnitZ * 0.22f, 0.075f, 10);
         }
 
+    }
+
+    /// <summary>
+    /// Equipos de aire acondicionado de fachada. Las posiciones las anota el generador de fachadas
+    /// (ver <see cref="NeonFacade.AirConSpot"/>): caen siempre en un paño de pared libre al costado
+    /// de una ventana, a la altura del vidrio, nunca encima del marco ni tapando el hueco.
+    /// </summary>
+    private static void BuildAirConditioners(StreetBuilder street, IReadOnlyList<NeonFacade.AirConSpot> spots)
+    {
+        const float halfDepth = 0.17f, halfHeight = 0.21f, halfWidth = 0.36f;
+        foreach (var spot in spots)
+        {
+            if (spot.Z < HeroCarZ - 12f || spot.Z > HeroCarZ + 70f) continue;
+            float side = spot.Side;
+            float cx = side * (FacadeOffset - halfDepth);
+            float frontX = side * (FacadeOffset - halfDepth * 2f - 0.012f);
+            float armY = spot.Y - halfHeight - 0.02f;
+            AddBox(street.Furniture, new Vector3(cx, spot.Y, spot.Z), new Vector3(halfDepth, halfHeight, halfWidth), FittingRepeat);
+            // Rejilla frontal: cuatro barritas horizontales en la cara que mira a la calle.
+            for (int slat = 0; slat < 4; slat++)
+            {
+                float sy = spot.Y - 0.13f + slat * 0.085f;
+                AddTube(street.Metal, new Vector3(frontX, sy, spot.Z - halfWidth + 0.07f),
+                    new Vector3(frontX, sy, spot.Z + halfWidth - 0.07f), 0.010f);
+            }
+            // Ménsulas: dos apoyos horizontales bajo el equipo, contra la pared.
+            foreach (float dz in new[] { -0.24f, 0.24f })
+            {
+                AddTube(street.Furniture, new Vector3(side * (FacadeOffset - halfDepth * 2f), armY, spot.Z + dz),
+                    new Vector3(side * FacadeOffset, armY, spot.Z + dz), 0.022f);
+            }
+        }
     }
 
     // =========================================================================================
@@ -954,7 +1190,7 @@ public static class NeonScene
             (10f, 7.10f, 6.85f, true),
             (16f, 6.90f, 7.20f, false),
             (27f, 7.25f, 6.95f, true),
-            (44f, 6.85f, 7.15f, true),
+            (51f, 6.85f, 7.15f, true),
             (57f, 7.15f, 6.80f, false),
             (70f, 6.95f, 7.20f, true)
         };
@@ -1246,6 +1482,18 @@ public static class NeonScene
                 AddSpan(street.ShopFrame, xOut, xBack, KerbHeight, ShopCellTop, z - 0.07f, z + 0.07f, FittingRepeat);
             }
 
+            // Tipo de local por hash de la celda inicial (no toca el RNG): 0 almacén, 1 ropa,
+            // 2 electrónica, 3 panadería.
+            uint baySeed = MixSign((uint)(shop.Row * 73856093) ^ (uint)(shop.FirstColumn * 19349663) ^
+                                   (uint)(shop.Columns * 83492791) ^ (side > 0f ? 0x9E3779B9u : 0u));
+            int kind = (int)(baySeed % 4u);
+
+            // UN solo ambiente por local, continuo detrás de todas las celdas. Antes cada celda era
+            // una cajita de 1,4 m con sus propias paredes laterales a la vista y la puerta eran
+            // paneles emisivos lisos: se veía como un local a medio construir.
+            BuildShopInterior(street, shop.Style, kind, side, xGlass, zLeft, zRight,
+                new Random((int)(baySeed & 0x7FFFFFFFu)));
+
             for (int cell = 0; cell < shop.Columns; cell++)
             {
                 float czA = side > 0f
@@ -1253,11 +1501,13 @@ public static class NeonScene
                     : row.Z1 - (shop.FirstColumn + cell) * NeonFacade.Cell;
                 float czB = side > 0f ? czA + NeonFacade.Cell : czA - NeonFacade.Cell;
                 float czMin = MathF.Min(czA, czB), czMax = MathF.Max(czA, czB);
+                uint cellSeed = MixSign(baySeed ^ (uint)(cell * 2654435761u));
+                var cellRng = new Random((int)(cellSeed & 0x7FFFFFFFu));
 
                 if (cell == shop.DoorColumn)
-                    BuildShopDoor(street, shop.Style, side, xOut, xGlass, xBack, czMin, czMax, rng);
+                    BuildShopDoor(street, shop.Style, side, xOut, xGlass, xBack, czMin, czMax, cellRng);
                 else
-                    BuildShopWindow(street, shop.Style, side, xOut, xGlass, czMin, czMax, rng);
+                    BuildShopWindow(street, shop.Style, kind, side, xOut, xGlass, czMin, czMax, cellRng);
             }
 
             // Cartel del local: paneles de neón sobre el dintel, uno por cada 2,4 m de frente. Reusan
@@ -1275,24 +1525,28 @@ public static class NeonScene
                 var position = new Vector3(signX, 2.86f, z);
                 var bodyTint = new Vector3(0.050f, 0.053f, 0.062f) + colorVector * 0.14f;
                 street.SignBodies.Add(Tinted(Placed(position, yaw, 1f), bodyTint, roughness: 0.55f, metallic: 0.35f));
-                street.Signs.Add(Tinted(Placed(position, yaw, 1f), colorVector, roughness: 0.35f, glow: SignGlow));
+                AddSignNeon(street, position, yaw, color, false, (uint)(shop.Row * 131 + shop.FirstColumn * 17 + panel * 7 + 3));
+                AddHalo(street.Halos, InFrontOfSign(position), 0.68f, colorVector, 0.20f);
             }
         }
     }
 
-    /// <summary>Una celda de VIDRIERA: zócalo, vidrio encendido, marco y mercadería en silueta.</summary>
+    /// <summary>Una celda de VIDRIERA: zócalo, marco, plataforma de exhibición y mercadería del rubro.</summary>
     private static void BuildShopWindow(
-        StreetBuilder street, int style, float side, float xOut, float xGlass,
+        StreetBuilder street, int style, int kind, float side, float xOut, float xGlass,
         float zMin, float zMax, Random rng)
     {
         float z0 = zMin + 0.09f, z1 = zMax - 0.09f;
 
-        // Zócalo: del frente a la vidriera, cierra el hueco por abajo y es donde se apoya la mercadería.
+        // Zócalo: del frente a la vidriera, cierra el hueco por abajo.
         AddSpan(street.ShopWood, xOut, xGlass, KerbHeight, ShopBulkhead, z0, z1, FittingRepeat);
 
-        // Vidrio encendido. Dos temperaturas por estilo: la mayoría cálida, los locales pares fríos.
-        var glass = (style & 1) == 0 ? street.ShopGlassWarm : street.ShopGlassCool;
-        AddSpan(glass, xGlass, xGlass + side * 0.02f, ShopBulkhead, ShopGlassTop, z0, z1);
+        // Plataforma de exhibición: tabla de madera detrás del zócalo, a la altura del alféizar.
+        // Sostiene la mercadería del primer plano y tapa el canto de la vidriera.
+        AddSpan(street.ShopWood, xGlass - side * 0.02f, xGlass + side * 0.48f, ShopBulkhead - 0.05f, ShopBulkhead,
+            z0, z1, FittingRepeat);
+        AddSpan(street.ShopWood, xGlass, xGlass + side * 0.48f, KerbHeight, ShopBulkhead - 0.05f, z0, z0 + 0.03f, FittingRepeat);
+        AddSpan(street.ShopWood, xGlass, xGlass + side * 0.48f, KerbHeight, ShopBulkhead - 0.05f, z1 - 0.03f, z1, FittingRepeat);
 
         // Marco: travesaño inferior y superior, jambas y dos montantes.
         AddSpan(street.ShopFrame, xGlass - side * 0.04f, xGlass + side * 0.04f,
@@ -1311,31 +1565,412 @@ public static class NeonScene
                 ShopBulkhead + 0.07f, ShopGlassTop - 0.07f, z - 0.025f, z + 0.025f, FittingRepeat);
         }
 
-        // Estantes: dos líneas horizontales oscuras por delante del vidrio. Sin ellas la vidriera es
-        // un rectángulo de color plano; con ellas se lee como un local con mercadería adentro.
-        foreach (float shelf in new[] { 1.38f, 1.96f })
+        // Exhibición en la vidriera: piezas del rubro apoyadas en la plataforma.
+        DisplayCell(street, kind, side, xGlass, z0 + 0.12f, z1 - 0.12f, rng);
+    }
+
+    /// <summary>
+    /// Interior completo de un local: un solo ambiente continuo detrás de todas las celdas de la
+    /// vidriera, con piso, cielo raso, mostrador, estantería de fondo surtida y adornos propios del
+    /// rubro (almacén, ropa, electrónica o panadería). La pared del fondo emite la luz cálida o
+    /// fría; todo lo demás se recorta contra ella y da profundidad.
+    /// </summary>
+    private static void BuildShopInterior(
+        StreetBuilder street, int style, int kind, float side, float xGlass,
+        float z0, float z1, Random rng)
+    {
+        float floorY = KerbHeight + 0.06f;
+        float ceilY = ShopGlassTop + 0.20f;
+        float depth = 2.30f + 0.55f * (float)rng.NextDouble();
+        float xBackIn = xGlass + side * depth;
+        var interior = (style & 1) == 0 ? street.ShopInteriorWarm : street.ShopInteriorCool;
+        var sideMat = (style & 1) == 0 ? street.ShopSideWarm : street.ShopSideCool;
+        var glowMat = (style & 1) == 0 ? street.ShopGlassWarm : street.ShopGlassCool;
+        float X(float d) => xGlass + side * d;
+        float zi0 = z0 + 0.03f, zi1 = z1 - 0.03f;
+
+        // Caja del local: fondo, laterales, techo y piso (las caras miran adentro).
+        AddSpan(interior, xBackIn, xBackIn + side * 0.06f, floorY - 0.06f, ceilY, zi0 - 0.03f, zi1 + 0.03f, ConcreteRepeat);
+        AddSpan(sideMat, xGlass - side * 0.03f, xBackIn + side * 0.06f, floorY - 0.06f, ceilY, zi0, zi0 + 0.05f, ConcreteRepeat);
+        AddSpan(sideMat, xGlass - side * 0.03f, xBackIn + side * 0.06f, floorY - 0.06f, ceilY, zi1 - 0.05f, zi1, ConcreteRepeat);
+        AddSpan(sideMat, xGlass - side * 0.03f, xBackIn + side * 0.06f, ceilY - 0.06f, ceilY, zi0, zi1);
+        AddSpan(street.ShopFloor, xGlass - side * 0.03f, xBackIn + side * 0.06f, floorY - 0.08f, floorY, zi0, zi1, ConcreteRepeat);
+
+        // Zócalo interior a lo largo de las paredes laterales.
+        AddSpan(street.ShopWood, X(0.06f), X(depth - 0.06f), floorY, floorY + 0.10f, zi0 + 0.05f, zi0 + 0.08f, FittingRepeat);
+        AddSpan(street.ShopWood, X(0.06f), X(depth - 0.06f), floorY, floorY + 0.10f, zi1 - 0.08f, zi1 - 0.05f, FittingRepeat);
+
+        // Paredes laterales terminadas: friso de madera, cuadro y repisa con mercadería. Se ven de
+        // costado por la puerta y las vidrieras de las celdas del extremo; sin esto quedaba a la
+        // vista un paño liso de hormigón que parecía pared sin completar.
+        foreach (int end in new[] { 0, 1 })
         {
-            AddSpan(street.ShopFrame, xGlass - side * 0.03f, xGlass + side * 0.02f,
-                shelf, shelf + 0.035f, z0, z1, FittingRepeat);
+            float zf = end == 0 ? zi0 + 0.05f : zi1 - 0.05f;
+            float d = end == 0 ? 1f : -1f;
+            // Retorno revestido de madera junto a la entrada: tapa el canto de hormigón que se veía
+            // por los vanos laterales de la puerta.
+            AddSpan(street.ShopWood, X(0.05f), X(0.38f), floorY, ceilY, zf, zf + d * 0.03f, FittingRepeat);
+            AddSpan(street.ShopWood, X(0.10f), X(depth - 0.10f), floorY, floorY + 0.92f, zf, zf + d * 0.03f, FittingRepeat);
+            AddSpan(street.ShopFrame, X(0.40f), X(1.08f), floorY + 1.26f, floorY + 1.86f, zf, zf + d * 0.025f, FittingRepeat);
+            AddSpan(street.Goods[(kind + end + 2) % 5], X(0.45f), X(1.03f), floorY + 1.31f, floorY + 1.81f, zf + d * 0.025f, zf + d * 0.04f, FittingRepeat);
+            AddSpan(street.ShopWood, X(1.40f), X(depth - 0.32f), floorY + 1.40f, floorY + 1.43f, zf, zf + d * 0.16f, FittingRepeat);
+            AddSpan(street.Goods[(kind + end + 1) % 5], X(1.50f), X(1.78f), floorY + 1.43f, floorY + 1.66f, zf + d * 0.02f, zf + d * 0.13f, FittingRepeat);
+            AddSpan(street.Goods[(kind + end + 3) % 5], X(depth - 0.74f), X(depth - 0.48f), floorY + 1.43f, floorY + 1.60f, zf + d * 0.02f, zf + d * 0.12f, FittingRepeat);
         }
 
-        // Bultos en silueta sobre el zócalo, DELANTE del vidrio. Van en el marco casi negro (no en el
-        // metal claro del mobiliario) y bajos: contra la vidriera encendida se leen como mercadería,
-        // no como cajas claras tapando el local.
-        int items = 1 + rng.Next(2);
-        float usable = z1 - z0 - 0.30f;
-        for (int item = 0; item < items; item++)
+        // Tiras de luz bajo el techo, a lo largo del local.
+        foreach (float t in new[] { 0.16f, 0.50f, 0.84f })
         {
-            float width = 0.14f + (float)rng.NextDouble() * 0.16f;
-            float height = 0.12f + (float)rng.NextDouble() * 0.22f;
-            float z = z0 + 0.15f + usable * (item + 0.5f) / items;
-            float depth = 0.08f + (float)rng.NextDouble() * 0.08f;
-            AddSpan(street.ShopFrame, xGlass - side * depth, xGlass - side * 0.03f,
-                ShopBulkhead, ShopBulkhead + height, z - width * 0.5f, z + width * 0.5f, FittingRepeat);
+            float z = zi0 + (zi1 - zi0) * t;
+            AddSpan(glowMat, X(0.28f), X(depth - 0.30f), ceilY - 0.10f, ceilY - 0.06f, z - 0.055f, z + 0.055f);
+        }
+
+        // Lámparas colgantes: cordón, pantalla metálica y bombilla cálida.
+        int lampCount = Math.Max(2, (int)MathF.Round((zi1 - zi0) / 1.9f));
+        float lampX = X(depth * 0.56f);
+        for (int i = 0; i < lampCount; i++)
+        {
+            float z = zi0 + (zi1 - zi0) * (i + 0.5f) / lampCount;
+            float y = ceilY - 0.38f - 0.06f * (i % 2);
+            AddTube(street.ShopFrame, new Vector3(lampX, ceilY, z), new Vector3(lampX, y, z), 0.010f);
+            AddRoundTube(street.ShopFrame, new Vector3(lampX, y - 0.16f, z), new Vector3(lampX, y, z), 0.15f, 10);
+            AddRoundTube(street.ShopGlassWarm, new Vector3(lampX, y - 0.17f, z), new Vector3(lampX, y - 0.14f, z), 0.035f, 8);
+            street.Bulbs.Add(Tinted(Placed(new Vector3(lampX, y - 0.20f, z), 0f, 1.5f),
+                new Vector3(1.00f, 0.70f, 0.40f), roughness: 0.35f, glow: 1.5f));
+        }
+
+        // Estantería de fondo: montantes oscuros, tablas de madera y mercadería del rubro.
+        float zs0 = zi0 + 0.20f, zs1 = zi1 - 0.20f;
+        float shelfFront = depth - 0.44f, shelfBack = depth - 0.05f;
+        float[] levels = { floorY + 0.52f, floorY + 0.99f, floorY + 1.46f, floorY + 1.93f };
+        int sections = Math.Max(2, (int)MathF.Round((zs1 - zs0) / 1.15f));
+        for (int b = 0; b <= sections; b++)
+        {
+            float z = zs0 + (zs1 - zs0) * b / sections;
+            AddSpan(street.ShopFrame, X(shelfFront), X(shelfBack), floorY, ceilY - 0.14f, z - 0.025f, z + 0.025f, FittingRepeat);
+        }
+        foreach (float ly in levels)
+        {
+            AddSpan(street.ShopWood, X(shelfFront), X(shelfBack), ly, ly + 0.035f, zs0, zs1, FittingRepeat);
+            StockShelf(street, kind, side, xGlass, shelfFront, ly + 0.035f, zs0 + 0.05f, zs1 - 0.05f, rng);
+        }
+
+        // Mostrador de madera con tapa oscura, a un costado y a media profundidad.
+        bool counterAtLow = rng.Next(2) == 0;
+        float counterZ = counterAtLow ? zi0 + 0.85f : zi1 - 0.85f;
+        float counterHalf = 0.50f + 0.10f * (float)rng.NextDouble();
+        float cf0 = 0.70f, cf1 = 1.12f;
+        float counterTop = floorY + 0.92f;
+        AddSpan(street.ShopWood, X(cf0), X(cf1), floorY, counterTop, counterZ - counterHalf, counterZ + counterHalf, FittingRepeat);
+        AddSpan(street.ShopFrame, X(cf0 - 0.03f), X(cf1 + 0.03f), counterTop, counterTop + 0.05f,
+            counterZ - counterHalf - 0.03f, counterZ + counterHalf + 0.03f, FittingRepeat);
+        for (int drawer = -1; drawer <= 1; drawer += 2)
+        {
+            float hz = counterZ + drawer * counterHalf * 0.48f;
+            AddSpan(street.ShopFrame, X(cf0 - 0.035f), X(cf0 - 0.015f), counterTop - 0.30f, counterTop - 0.26f,
+                hz - 0.09f, hz + 0.09f, FittingRepeat);
+        }
+        float topY = counterTop + 0.05f;
+
+        switch (kind)
+        {
+            case 1: // ropa: pilas de prendas dobladas sobre el mostrador
+                for (int s = 0; s < 3; s++)
+                {
+                    float zc = counterZ - 0.25f + 0.25f * s;
+                    int c0 = rng.Next(5);
+                    float yy = topY;
+                    for (int l = 0; l < 4; l++)
+                    {
+                        AddSpan(street.Goods[(c0 + l) % 5], X(cf0 + 0.08f), X(cf1 - 0.10f), yy, yy + 0.045f,
+                            zc - 0.16f, zc + 0.16f, FittingRepeat);
+                        yy += 0.045f;
+                    }
+                }
+                break;
+            case 2: // electrónica: televisor chico encendido sobre el mostrador
+                AddSpan(street.ShopFrame, X(cf0 + 0.12f), X(cf1 - 0.16f), topY + 0.07f, topY + 0.42f,
+                    counterZ - 0.28f, counterZ + 0.16f, FittingRepeat);
+                AddSpan(street.ShopGlassCool, X(cf0 + 0.085f), X(cf0 + 0.12f), topY + 0.11f, topY + 0.38f,
+                    counterZ - 0.24f, counterZ + 0.12f, FittingRepeat);
+                AddSpan(street.ShopFrame, X(cf0 + 0.16f), X(cf0 + 0.22f), topY, topY + 0.07f,
+                    counterZ - 0.12f, counterZ + 0.0f, FittingRepeat);
+                break;
+            case 3: // panadería: bandejas con panes y tortas
+                for (int s = 0; s < 2; s++)
+                {
+                    float zc = counterZ - 0.28f + 0.52f * s;
+                    AddSpan(street.ShopFrame, X(cf0 + 0.05f), X(cf1 - 0.12f), topY, topY + 0.018f,
+                        zc - 0.19f, zc + 0.19f, FittingRepeat);
+                    for (int p = 0; p < 2; p++)
+                    {
+                        float pz = zc - 0.085f + 0.17f * p;
+                        AddSphere(street.Goods[p == 0 ? 4 : 0],
+                            new Vector3(X((cf0 + cf1) * 0.5f), topY + 0.072f, pz),
+                            new Vector3(0.062f, 0.055f, 0.100f), 8, 4);
+                    }
+                }
+                break;
+            default: // almacén: caja registradora, balanza y cajas
+                AddSpan(street.ShopFrame, X(cf0 + 0.08f), X(cf0 + 0.32f), topY, topY + 0.15f,
+                    counterZ - 0.34f, counterZ - 0.06f, FittingRepeat);
+                AddSpan(street.ShopFrame, X(cf0 + 0.10f), X(cf0 + 0.24f), topY + 0.15f, topY + 0.34f,
+                    counterZ - 0.30f, counterZ - 0.10f, FittingRepeat);
+                AddSpan(street.ShopGlassCool, X(cf0 + 0.075f), X(cf0 + 0.10f), topY + 0.22f, topY + 0.32f,
+                    counterZ - 0.28f, counterZ - 0.12f, FittingRepeat);
+                AddSpan(street.ShopFrame, X(cf0 + 0.12f), X(cf0 + 0.26f), topY, topY + 0.03f,
+                    counterZ + 0.06f, counterZ + 0.26f, FittingRepeat);
+                AddSpan(street.ShopFrame, X(cf0 + 0.17f), X(cf0 + 0.21f), topY + 0.03f, topY + 0.14f,
+                    counterZ + 0.14f, counterZ + 0.18f, FittingRepeat);
+                AddSpan(street.ShopFrame, X(cf0 + 0.10f), X(cf0 + 0.28f), topY + 0.14f, topY + 0.17f,
+                    counterZ + 0.04f, counterZ + 0.28f, FittingRepeat);
+                break;
+        }
+
+        if (kind == 1)
+        {
+            // Perchero contra la pared lateral: barra, postes y prendas colgadas.
+            float railZ = zi1 - 0.23f;
+            float railY = floorY + 1.76f;
+            AddTube(street.ShopFrame, new Vector3(X(0.42f), railY, railZ), new Vector3(X(depth - 0.55f), railY, railZ), 0.020f);
+            AddTube(street.ShopFrame, new Vector3(X(0.42f), floorY, railZ), new Vector3(X(0.42f), railY, railZ), 0.022f);
+            AddTube(street.ShopFrame, new Vector3(X(depth - 0.55f), floorY, railZ), new Vector3(X(depth - 0.55f), railY, railZ), 0.022f);
+            float hx = 0.62f;
+            while (hx < depth - 0.72f)
+            {
+                float gw = 0.34f;
+                float gh = 0.62f + 0.32f * (float)rng.NextDouble();
+                int c = rng.Next(5);
+                AddSpan(street.Goods[c], X(hx - 0.03f), X(hx + 0.03f), railY - 0.08f - gh, railY - 0.08f,
+                    railZ - gw * 0.5f, railZ + gw * 0.5f, FittingRepeat);
+                hx += 0.15f;
+            }
+        }
+        else if (kind == 3)
+        {
+            // Mesa redonda y dos banquitos junto a la vidriera, del lado opuesto al mostrador.
+            float tz = counterAtLow ? zi1 - 0.80f : zi0 + 0.80f;
+            float tx = X(0.95f);
+            AddRoundTube(street.ShopWood, new Vector3(tx, floorY + 0.70f, tz), new Vector3(tx, floorY + 0.74f, tz), 0.28f, 12);
+            AddRoundTube(street.ShopFrame, new Vector3(tx, floorY, tz), new Vector3(tx, floorY + 0.70f, tz), 0.035f, 8);
+            AddRoundTube(street.ShopFrame, new Vector3(tx, floorY, tz), new Vector3(tx, floorY + 0.03f, tz), 0.20f, 10);
+            foreach (float dz in new[] { -0.48f, 0.48f })
+            {
+                float sz = tz + dz;
+                if (sz < zi0 + 0.20f || sz > zi1 - 0.20f) continue;
+                AddRoundTube(street.Goods[1], new Vector3(tx, floorY + 0.44f, sz), new Vector3(tx, floorY + 0.49f, sz), 0.15f, 9);
+                AddRoundTube(street.ShopFrame, new Vector3(tx, floorY, sz), new Vector3(tx, floorY + 0.44f, sz), 0.028f, 7);
+                AddRoundTube(street.ShopFrame, new Vector3(tx, floorY, sz), new Vector3(tx, floorY + 0.02f, sz), 0.14f, 8);
+            }
         }
     }
 
-    /// <summary>La celda de la PUERTA: hoja de madera con vidrio, marco, umbral y picaporte.</summary>
+    /// <summary>Surte una tabla de la estantería de fondo según el rubro del local.</summary>
+    private static void StockShelf(
+        StreetBuilder street, int kind, float side, float xGlass, float front, float y,
+        float za, float zb, Random rng)
+    {
+        float X(float d) => xGlass + side * d;
+        float z = za + 0.03f;
+        while (true)
+        {
+            float w;
+            switch (kind)
+            {
+                case 1: w = 0.26f + 0.14f * (float)rng.NextDouble(); break;   // ropa
+                case 2: w = 0.30f + 0.12f * (float)rng.NextDouble(); break;   // electrónica
+                case 3: w = 0.24f + 0.10f * (float)rng.NextDouble(); break;   // panadería
+                default: w = 0.12f + 0.12f * (float)rng.NextDouble(); break;  // almacén
+            }
+            if (z + w > zb - 0.02f) break;
+
+            switch (kind)
+            {
+                case 1:
+                {
+                    // Pila de prendas dobladas.
+                    int c0 = rng.Next(5);
+                    int layers = 2 + rng.Next(3);
+                    float yy = y;
+                    for (int l = 0; l < layers; l++)
+                    {
+                        float th = 0.045f + 0.015f * l;
+                        AddSpan(street.Goods[(c0 + l + rng.Next(2)) % 5], X(front + 0.05f), X(front + 0.31f),
+                            yy, yy + th, z + 0.02f + 0.012f * l, z + w - 0.02f - 0.012f * l, FittingRepeat);
+                        yy += th;
+                    }
+                    z += w + 0.06f;
+                    break;
+                }
+                case 2:
+                {
+                    // Caja de equipo con pantalla chica encendida.
+                    float h = 0.20f + 0.12f * (float)rng.NextDouble();
+                    var body = rng.Next(4) == 0 ? street.Goods[rng.Next(5)] : street.ShopFrame;
+                    AddSpan(body, X(front + 0.06f), X(front + 0.28f), y, y + h, z + 0.02f, z + w - 0.02f, FittingRepeat);
+                    if (rng.NextDouble() < 0.65)
+                    {
+                        float sw = (w - 0.04f) * 0.55f, sh = h * 0.52f;
+                        AddSpan(rng.Next(2) == 0 ? street.ShopGlassCool : street.Goods[2],
+                            X(front + 0.035f), X(front + 0.062f), y + h * 0.26f, y + h * 0.26f + sh,
+                            z + 0.02f + (w - 0.04f) * 0.22f, z + 0.02f + (w - 0.04f) * 0.22f + sw, FittingRepeat);
+                    }
+                    z += w + 0.07f;
+                    break;
+                }
+                case 3:
+                {
+                    if (rng.NextDouble() < 0.32)
+                    {
+                        // Caja de tortas o paquete.
+                        float h = 0.14f + 0.10f * (float)rng.NextDouble();
+                        AddSpan(street.Goods[rng.Next(2) == 0 ? 0 : 4], X(front + 0.06f), X(front + 0.30f),
+                            y, y + h, z + 0.01f, z + w - 0.01f, FittingRepeat);
+                    }
+                    else
+                    {
+                        // Bandeja con panes alargados (uno o dos, con lugar libre alrededor).
+                        AddSpan(street.ShopFrame, X(front + 0.04f), X(front + 0.32f), y, y + 0.018f, z, z + w, FittingRepeat);
+                        int pieces = 1 + rng.Next(2);
+                        for (int p = 0; p < pieces; p++)
+                        {
+                            float pz = z + w * (p + 0.5f) / pieces;
+                            AddSphere(street.Goods[p % 3 == 0 ? 0 : 4],
+                                new Vector3(X(front + 0.18f), y + 0.072f, pz),
+                                new Vector3(0.062f, 0.055f, 0.105f), 8, 4);
+                        }
+                    }
+                    z += w + 0.05f;
+                    break;
+                }
+                default:
+                {
+                    if (rng.NextDouble() < 0.55)
+                    {
+                        // Botella o frasco con tapa clara.
+                        float h = 0.20f + 0.10f * (float)rng.NextDouble();
+                        float rad = w * 0.19f;
+                        int c = new[] { 3, 4, 1, 0 }[rng.Next(4)];
+                        Vector3 bp = new(X(front + 0.18f), y, z + w * 0.5f);
+                        AddRoundTube(street.Goods[c], bp, bp + Vector3.UnitY * h, rad, 7);
+                        AddRoundTube(street.Goods[0], bp + Vector3.UnitY * h, bp + Vector3.UnitY * (h + 0.05f), rad * 0.5f, 6);
+                    }
+                    else
+                    {
+                        // Caja o paquete.
+                        float h = 0.12f + 0.14f * (float)rng.NextDouble();
+                        int c = rng.Next(5);
+                        AddSpan(street.Goods[c], X(front + 0.07f), X(front + 0.30f), y, y + h,
+                            z, z + w, FittingRepeat);
+                    }
+                    z += w + 0.05f;
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>Mercadería de exhibición detrás del vidrio, según el rubro del local.</summary>
+    private static void DisplayCell(
+        StreetBuilder street, int kind, float side, float xGlass, float za, float zb, Random rng)
+    {
+        float X(float d) => xGlass + side * d;
+        float y = ShopBulkhead;
+        float span = zb - za;
+        switch (kind)
+        {
+            case 1: // ropa: dos pilas de prendas dobladas
+                for (int s = 0; s < 2; s++)
+                {
+                    float zc = za + span * (0.30f + 0.40f * s);
+                    float halfW = 0.16f + 0.04f * (float)rng.NextDouble();
+                    int c0 = rng.Next(5);
+                    float yy = y;
+                    int layers = 4 + rng.Next(2);
+                    for (int l = 0; l < layers; l++)
+                    {
+                        AddSpan(street.Goods[(c0 + l) % 5], X(0.10f), X(0.34f), yy, yy + 0.045f,
+                            zc - halfW, zc + halfW, FittingRepeat);
+                        yy += 0.045f;
+                    }
+                }
+                break;
+            case 2: // electrónica: dos televisores encendidos
+                for (int s = 0; s < 2; s++)
+                {
+                    float zc = za + span * (0.30f + 0.40f * s);
+                    float w = 0.44f + 0.06f * s, h = 0.29f + 0.04f * s;
+                    AddSpan(street.ShopFrame, X(0.10f), X(0.18f), y + 0.05f, y + 0.05f + h, zc - w * 0.5f, zc + w * 0.5f, FittingRepeat);
+                    AddSpan(street.ShopFrame, X(0.12f), X(0.16f), y, y + 0.05f, zc - 0.09f, zc - 0.05f, FittingRepeat);
+                    AddSpan(street.ShopFrame, X(0.12f), X(0.16f), y, y + 0.05f, zc + 0.05f, zc + 0.09f, FittingRepeat);
+                    AddSpan(street.ShopGlassCool, X(0.085f), X(0.10f), y + 0.08f, y + 0.05f + h - 0.03f,
+                        zc - w * 0.5f + 0.03f, zc + w * 0.5f - 0.03f, FittingRepeat);
+                }
+                break;
+            case 3: // panadería: bandejas con panes
+                for (int s = 0; s < 2; s++)
+                {
+                    float zc = za + span * (0.28f + 0.44f * s);
+                    AddSpan(street.ShopFrame, X(0.08f), X(0.38f), y, y + 0.02f, zc - 0.20f, zc + 0.20f, FittingRepeat);
+                    for (int p = 0; p < 2; p++)
+                    {
+                        float pz = zc - 0.09f + 0.18f * p;
+                        AddSphere(street.Goods[(p + s) % 2 == 0 ? 4 : 0], new Vector3(X(0.23f), y + 0.075f, pz),
+                            new Vector3(0.068f, 0.058f, 0.115f), 8, 4);
+                    }
+                }
+                break;
+            default: // almacén: cajón de fruta y una fila de botellas
+            {
+                float zc = za + span * 0.30f;
+                AddSpan(street.ShopWood, X(0.08f), X(0.40f), y, y + 0.24f, zc - 0.26f, zc + 0.26f, FittingRepeat);
+                for (int f = 0; f < 8; f++)
+                {
+                    float fz = zc - 0.18f + (f % 4) * 0.12f;
+                    float fx = 0.16f + (f / 4) * 0.13f;
+                    int c = f % 4 == 0 ? 1 : f % 4 == 1 ? 3 : f % 4 == 2 ? 4 : 1;
+                    AddSphere(street.Goods[c], new Vector3(X(fx), y + 0.27f, fz),
+                        new Vector3(0.058f, 0.055f, 0.058f), 6, 3);
+                }
+                float bz = za + span * 0.74f;
+                for (int b = 0; b < 4; b++)
+                {
+                    float z = bz - 0.18f + b * 0.12f;
+                    float h = 0.24f + 0.03f * (b % 2);
+                    Vector3 bp = new(X(0.22f), y, z);
+                    AddRoundTube(street.Goods[b % 2 == 0 ? 3 : 4], bp, bp + Vector3.UnitY * h, 0.036f, 7);
+                    AddRoundTube(street.Goods[0], bp + Vector3.UnitY * h, bp + Vector3.UnitY * (h + 0.05f), 0.015f, 6);
+                }
+                break;
+            }
+        }
+    }
+
+    /// <summary>Esfera o elipsoide de pocos segmentos (frutas, panes, adornos).</summary>
+    private static void AddSphere(
+        List<SceneVertex> vertices, Vector3 center, Vector3 radii, int segments = 8, int rings = 4)
+    {
+        Vector3 Point(float v, float u) => center + new Vector3(
+            MathF.Sin(v) * MathF.Cos(u) * radii.X,
+            MathF.Cos(v) * radii.Y,
+            MathF.Sin(v) * MathF.Sin(u) * radii.Z);
+        for (int ring = 0; ring < rings; ring++)
+        {
+            float v0 = MathF.PI * ring / rings, v1 = MathF.PI * (ring + 1) / rings;
+            for (int seg = 0; seg < segments; seg++)
+            {
+                float u0 = MathF.Tau * seg / segments, u1 = MathF.Tau * (seg + 1) / segments;
+                Vector3 a = Point(v0, u0), b = Point(v1, u0), c = Point(v1, u1), d = Point(v0, u1);
+                Vector3 normal = Vector3.Normalize((a + b + c + d) * 0.25f - center);
+                AddQuad(vertices, a, b, c, d, normal, FittingRepeat);
+            }
+        }
+    }
+
+    /// <summary>
+    /// La celda de la PUERTA: marco, laterales de zócalo con vano abierto al local y hoja de madera
+    /// con un gran paño vidriado (sin panel emisivo liso: se ve el interior encendido detrás).
+    /// </summary>
     private static void BuildShopDoor(
         StreetBuilder street, int style, float side, float xOut, float xGlass, float xBack,
         float zMin, float zMax, Random rng)
@@ -1344,17 +1979,22 @@ public static class NeonScene
         float zDoorA = zCenter - 0.55f, zDoorB = zCenter + 0.55f;
         float z0 = zMin + 0.09f, z1 = zMax - 0.09f;
 
-        // Zócalos a los lados de la puerta, y vidrieras angostas arriba de cada uno.
-        foreach (var (a, b) in new[] { (z0, zDoorA - 0.07f), (zDoorB + 0.07f, z1) })
+        // Laterales de la puerta: zócalo de madera, vano abierto al local y marco fino con travesaño.
+        foreach (var (a, b) in new[] { (z0, zDoorA - 0.09f), (zDoorB + 0.09f, z1) })
         {
             if (b - a < 0.10f) continue;
             AddSpan(street.ShopWood, xOut, xGlass, KerbHeight, ShopBulkhead, a, b, FittingRepeat);
-            var glass = (style & 1) == 0 ? street.ShopGlassWarm : street.ShopGlassCool;
-            AddSpan(glass, xGlass, xGlass + side * 0.02f, ShopBulkhead, ShopGlassTop, a, b);
             AddSpan(street.ShopFrame, xGlass - side * 0.04f, xGlass + side * 0.04f,
                 ShopBulkhead, ShopBulkhead + 0.07f, a, b, FittingRepeat);
             AddSpan(street.ShopFrame, xGlass - side * 0.04f, xGlass + side * 0.04f,
                 ShopGlassTop - 0.07f, ShopGlassTop, a, b, FittingRepeat);
+            AddSpan(street.ShopFrame, xGlass - side * 0.04f, xGlass + side * 0.04f,
+                ShopBulkhead, ShopGlassTop, a, a + 0.06f, FittingRepeat);
+            AddSpan(street.ShopFrame, xGlass - side * 0.04f, xGlass + side * 0.04f,
+                ShopBulkhead, ShopGlassTop, b - 0.06f, b, FittingRepeat);
+            float mid = ShopBulkhead + (ShopGlassTop - ShopBulkhead) * 0.52f;
+            AddSpan(street.ShopFrame, xGlass - side * 0.04f, xGlass + side * 0.04f,
+                mid, mid + 0.045f, a, b, FittingRepeat);
         }
 
         // Marco de la puerta: dos jambas y el dintel, del piso al dintel del local.
@@ -1363,19 +2003,24 @@ public static class NeonScene
         AddSpan(street.ShopFrame, xOut, xBack, ShopGlassTop - 0.07f, ShopGlassTop,
             zDoorA - 0.09f, zDoorB + 0.09f, FittingRepeat);
 
-        // Hoja: madera oscura con un paño de vidrio en la mitad de arriba. El vidrio de la puerta va
-        // del mismo lado que el de la vidriera para que la fachada se lea de una sola pieza.
+        // Hoja: panel macizo abajo, largueros y travesaño arriba, y un vidrio grande al medio que
+        // deja ver el local. Antes la hoja era un panel liso con un rectángulo emisivo encima.
         AddSpan(street.ShopWood, xGlass - side * 0.03f, xGlass + side * 0.05f,
-            KerbHeight, ShopGlassTop - 0.07f, zDoorA + 0.04f, zDoorB - 0.04f, FittingRepeat);
-        var doorGlass = (style & 1) == 0 ? street.ShopGlassWarm : street.ShopGlassCool;
-        AddSpan(doorGlass, xGlass - side * 0.06f, xGlass - side * 0.02f,
-            1.18f, 2.32f, zDoorA + 0.14f, zDoorB - 0.14f);
+            KerbHeight, ShopGlassTop - 0.07f, zDoorA + 0.02f, zDoorA + 0.13f, FittingRepeat);
+        AddSpan(street.ShopWood, xGlass - side * 0.03f, xGlass + side * 0.05f,
+            KerbHeight, ShopGlassTop - 0.07f, zDoorB - 0.13f, zDoorB - 0.02f, FittingRepeat);
+        AddSpan(street.ShopWood, xGlass - side * 0.03f, xGlass + side * 0.05f,
+            KerbHeight, 1.12f, zDoorA + 0.13f, zDoorB - 0.13f, FittingRepeat);
+        AddSpan(street.ShopWood, xGlass - side * 0.03f, xGlass + side * 0.05f,
+            ShopGlassTop - 0.20f, ShopGlassTop - 0.07f, zDoorA + 0.02f, zDoorB - 0.02f, FittingRepeat);
+        AddSpan(street.ShopWood, xGlass - side * 0.03f, xGlass + side * 0.05f,
+            1.12f, ShopGlassTop - 0.20f, zCenter - 0.025f, zCenter + 0.025f, FittingRepeat);
 
         // Patada de la puerta y picaporte.
-        AddSpan(street.ShopFrame, xGlass - side * 0.065f, xGlass + side * 0.02f,
-            KerbHeight, KerbHeight + 0.34f, zDoorA + 0.08f, zDoorB - 0.08f, FittingRepeat);
-        AddSpan(street.ShopFrame, xGlass - side * 0.13f, xGlass - side * 0.03f,
-            1.04f, 1.12f, zDoorB - 0.20f, zDoorB - 0.12f, FittingRepeat);
+        AddSpan(street.ShopFrame, xGlass - side * 0.06f, xGlass - side * 0.01f,
+            KerbHeight, KerbHeight + 0.26f, zDoorA + 0.13f, zDoorB - 0.13f, FittingRepeat);
+        AddSpan(street.ShopFrame, xGlass - side * 0.13f, xGlass - side * 0.04f,
+            1.04f, 1.12f, zDoorB - 0.22f, zDoorB - 0.14f, FittingRepeat);
 
         // Umbral de piedra, un escalón por encima de la vereda.
         AddSpan(street.Walk, xOut - side * 0.14f, xGlass, KerbHeight, KerbHeight + 0.05f,
@@ -1422,18 +2067,32 @@ public static class NeonScene
 
         // Una sola hoja de madera con paño de vidrio arriba y picaporte: es la lectura de "entrada
         // de edificio" que la doble puerta ancha no daba (parecía otro local).
-        float leafA = zDoorA + 0.04f, leafB = zDoorB - 0.04f;
+        float leafA = zDoorA, leafB = zDoorB;
         AddSpan(street.ShopWood, xDoor, xDoor + side * 0.05f, KerbHeight, 2.34f, leafA, leafB, FittingRepeat);
-        AddSpan(street.ShopGlassWarm, xDoor - side * 0.02f, xDoor, 1.16f, 2.16f, leafA + 0.12f, leafB - 0.12f);
+        float glassZ0 = leafA + 0.14f, glassZ1 = leafB - 0.14f;
+        float glassY0 = 1.16f, glassY1 = 2.16f;
+        AddSpan(street.ShopGlassWarm, xDoor - side * 0.025f, xDoor - side * 0.005f, glassY0, glassY1, glassZ0, glassZ1);
+        // Travesaños y montante del vidrio: seis vidrios chicos. Antes era un rectángulo amarillo
+        // liso que parecía una pared sin terminar.
+        for (int bar = 1; bar < 3; bar++)
+        {
+            float gy = glassY0 + (glassY1 - glassY0) * bar / 3f;
+            AddSpan(street.ShopFrame, xDoor - side * 0.045f, xDoor - side * 0.005f, gy - 0.018f, gy + 0.018f,
+                glassZ0, glassZ1, FittingRepeat);
+        }
+        AddSpan(street.ShopFrame, xDoor - side * 0.045f, xDoor - side * 0.005f, glassY0, glassY1,
+            zCenter - 0.018f, zCenter + 0.018f, FittingRepeat);
         AddSpan(street.ShopFrame, xDoor - side * 0.05f, xDoor - side * 0.01f, 1.02f, 1.10f,
             leafB - 0.22f, leafB - 0.12f, FittingRepeat);
         // Travesaño bajo el vidrio, para que la hoja no sea un panel liso.
-        AddSpan(street.ShopFrame, xDoor - side * 0.03f, xDoor + side * 0.05f, 1.10f, 1.16f,
+        AddSpan(street.ShopFrame, xDoor - side * 0.045f, xDoor + side * 0.05f, 1.10f, 1.16f,
             leafA, leafB, FittingRepeat);
 
         // Vidrio de abanico sobre la puerta, debajo del dintel de ladrillo. Cubre TODO el ancho entre
         // jambas y arranca en el dintel del marco: antes quedaban rendijas por los costados y abajo.
         AddSpan(street.ShopGlassWarm, xDoor, xDoor + side * 0.02f, 2.40f, 2.62f, zDoorA, zDoorB);
+        AddSpan(street.ShopFrame, xDoor - side * 0.03f, xDoor + side * 0.02f, 2.40f, 2.62f,
+            zCenter - 0.022f, zCenter + 0.022f, FittingRepeat);
 
         // Escalones: dos, anchos, con el umbral por encima de la vereda.
         AddSpan(street.Walk, xOut - side * 0.55f, xDoor, KerbHeight, 0.19f, zDoorA - 0.22f, zDoorB + 0.22f, ConcreteRepeat);
@@ -1491,11 +2150,10 @@ public static class NeonScene
         AddSpan(street.ShopFrame, xOut - side * 0.02f, xOut + side * 0.03f, top, 2.50f,
             z0 + 0.06f, z1 - 0.06f, FittingRepeat);
 
-        // Remate inferior, umbral y una franja de hormigón que hace de rampa sobre la vereda.
+        // Remate inferior de la persiana. Sin la franja de hormigón que hacía de rampa sobre la
+        // vereda: se veía como un cuadrado gris pegado delante del garaje.
         AddSpan(street.ShopFrame, xOut - side * 0.04f, xOut + side * 0.02f, bottom - 0.06f, bottom,
             z0 + 0.06f, z1 - 0.06f, FittingRepeat);
-        AddSpan(street.Walk, xOut - side * 0.55f, xOut, KerbHeight, KerbHeight + 0.02f,
-            z0 + 0.08f, z1 - 0.08f, ConcreteRepeat);
 
         // Cartel de garaje, un solo panel ámbar sobre la boca, y una luz de aviso junto a la guía.
         var amber = SignColors[2];
@@ -1503,7 +2161,8 @@ public static class NeonScene
         var position = new Vector3(side * (FacadeOffset - 0.10f), 2.78f, zCenter);
         street.SignBodies.Add(Tinted(Placed(position, yaw, 1f), new Vector3(0.05f, 0.053f, 0.062f) + amber * 0.14f,
             roughness: 0.55f, metallic: 0.35f));
-        street.Signs.Add(Tinted(Placed(position, yaw, 1f), amber, roughness: 0.35f, glow: SignGlow));
+        AddSignNeon(street, position, yaw, 2, false, 9001u);
+        AddHalo(street.Halos, InFrontOfSign(position), 0.68f, amber, 0.20f);
         AddSpan(street.ShopGlassWarm, xOut - side * 0.06f, xOut + side * 0.01f, 2.56f, 2.66f,
             z0 + 0.12f, z0 + 0.24f, FittingRepeat);
     }
@@ -1700,6 +2359,212 @@ public static class NeonScene
     // Colocación de los objetos de la calle
     // =========================================================================================
 
+    // ---- Props chicos del set (Poly Haven): lo que se junta en una vereda de verdad ----
+
+    private static IReadOnlyList<SceneInstance> TyrePlacements() => new[]
+    {
+        Placed(new Vector3(7.22f, KerbHeight, 19.4f), 0.55f, 1f),
+        Placed(new Vector3(-7.98f, KerbHeight, 52.6f), -0.35f, 1f)
+    };
+
+    private static IReadOnlyList<SceneInstance> CratePlacements() => new[]
+    {
+        Placed(new Vector3(-7.52f, KerbHeight, 45.9f), 0.12f, 1f),
+        Placed(new Vector3(7.58f, KerbHeight, 82.6f), -0.30f, 1f)
+    };
+
+    private static IReadOnlyList<SceneInstance> CardboardPlacements() => new[]
+    {
+        Placed(new Vector3(7.50f, KerbHeight, 17.1f), 0.30f, 1f),
+        Placed(new Vector3(-7.55f, KerbHeight, 50.3f), -0.20f, 1f),
+        Placed(new Vector3(7.60f, KerbHeight, 86.3f), 0.80f, 1f)
+    };
+
+    private static IReadOnlyList<SceneInstance> BarrierPlacements() => new[]
+    {
+        Placed(new Vector3(4.28f, 0f, 64.5f), 1.55f, 1f)
+    };
+
+    // ---- Vapor y halos ----
+
+    /// <summary>Rejillas de la calzada de las que sube vapor (ver <see cref="SteamInstances"/>).</summary>
+    private static readonly Vector3[] SteamSources =
+    {
+        new(-1.6f, 0f, 28.6f),
+        new(2.2f, 0f, 72.5f)
+    };
+
+    /// <summary>Quad local de un sprite: el vertex shader lo orienta hacia la cámara (halo) o lo
+    /// apoya en el piso y lo estira hacia arriba (vapor).</summary>
+    private static SceneVertex[] HaloVertices()
+    {
+        var verts = new List<SceneVertex>(6);
+        AddQuad(verts, new Vector3(-1f, -1f, 0f), new Vector3(1f, -1f, 0f),
+            new Vector3(1f, 1f, 0f), new Vector3(-1f, 1f, 0f), Vector3.UnitZ);
+        return verts.ToArray();
+    }
+
+    private static SceneVertex[] SteamVertices()
+    {
+        var verts = new List<SceneVertex>(6);
+        AddQuad(verts, new Vector3(-1f, 0f, 0f), new Vector3(1f, 0f, 0f),
+            new Vector3(1f, 1f, 0f), new Vector3(-1f, 1f, 0f), Vector3.UnitZ);
+        return verts.ToArray();
+    }
+
+    private static SceneInstance HaloInstance(Vector3 position, float size, Vector3 color, float alpha) =>
+        new(new Vector4(position, size),
+            new Vector4(0f, 0f, SceneDefinition.KindHalo, 0f),
+            new Vector4(color, alpha));
+
+    private static void AddHalo(List<SceneInstance> halos, Vector3 position, float size, Vector3 color, float alpha) =>
+        halos.Add(HaloInstance(position, size, color, alpha));
+
+    /// <summary>El cartel emite desde su cara; el halo se corre un poco hacia la calle para que el
+    /// cuerpo de chapa no le tape el centro al sprite.</summary>
+    private static Vector3 InFrontOfSign(Vector3 position) =>
+        position - new Vector3(MathF.Sign(position.X) * 0.30f, 0f, 0f);
+
+    /// <summary>Halos de todos los faroles más los que ya juntó el armado de carteles.</summary>
+    private static IReadOnlyList<SceneInstance> HaloInstances(List<SceneInstance> signHalos)
+    {
+        var halos = new List<SceneInstance>(signHalos.Count + 40);
+        halos.AddRange(signHalos);
+        var warm = new Vector3(1.00f, 0.78f, 0.50f);
+
+        // Faroles de poste: sobre la linterna, que es donde está la luz.
+        for (float z = StreetStart + 12f; z < StreetStart + StreetLength - 12f; z += PostLampSpacing)
+        {
+            foreach (float side in new[] { -1f, 1f })
+            {
+                halos.Add(HaloInstance(
+                    new Vector3(side * (RoadHalfWidth + PostLampInset), PostLampLanternHeight, z + (side > 0 ? 6f : 0f)),
+                    0.95f, warm, 0.50f));
+            }
+        }
+
+        // Faroles de pared: la linterna cuelga 0,39 m por debajo del anclaje y 0,81 m hacia la calle.
+        for (float z = StreetStart + 12f + 8.5f; z < StreetStart + StreetLength - 12f; z += WallLampSpacing)
+        {
+            foreach (float side in new[] { -1f, 1f })
+            {
+                halos.Add(HaloInstance(
+                    new Vector3(side * (FacadeOffset - 0.86f), WallLampHeight - 0.42f, z + (side > 0 ? 6f : 0f)),
+                    0.62f, warm, 0.36f));
+            }
+        }
+        return halos;
+    }
+
+    /// <summary>Columnas de vapor: tres capas por rejilla con fase y velocidad distintas.</summary>
+    private static IReadOnlyList<SceneInstance> SteamInstances()
+    {
+        var instances = new List<SceneInstance>(SteamSources.Length * 3);
+        var warm = new Vector3(1.00f, 0.92f, 0.80f);
+        for (int s = 0; s < SteamSources.Length; s++)
+        {
+            Vector3 source = SteamSources[s];
+            for (int layer = 0; layer < 3; layer++)
+            {
+                float phase = layer / 3f;
+                float width = 0.70f + 0.10f * ((s + layer) % 2);
+                float height = 4.00f + 0.40f * ((s * 2 + layer) % 3);
+                instances.Add(new SceneInstance(
+                    new Vector4(source.X + (layer - 1) * 0.07f, source.Y + 0.03f, source.Z + (layer == 1 ? 0.08f : -0.04f), width),
+                    new Vector4(height, phase, SceneDefinition.KindSteam, 0f),
+                    new Vector4(warm, 0.55f),
+                    new Vector4(0.37f * s + 0.23f * layer, 0.55f + 0.25f * ((layer + s) % 2), 0f, 0f)));
+            }
+        }
+        return instances;
+    }
+
+    // ---- Carteles de neón: letras armadas con tubos geométricos ----
+
+    private static Vector3 RotateYLocal(Vector3 value, float angle)
+    {
+        float cos = MathF.Cos(angle);
+        float sin = MathF.Sin(angle);
+        return new Vector3(value.X * cos + value.Z * sin, value.Y, -value.X * sin + value.Z * cos);
+    }
+
+    private static uint MixSign(uint x)
+    {
+        x ^= x >> 16;
+        x *= 0x7FEB352Du;
+        x ^= x >> 15;
+        x *= 0x846CA68Bu;
+        x ^= x >> 16;
+        return x;
+    }
+
+    /// <summary>
+    /// Agrega un cartel de neón con LETRAS: un marco de tubo y glifos de siete segmentos elegidos
+    /// por hash de la semilla. Los trazos son quads emisivos montados sobre la cara del cuerpo
+    /// (z local +0,084). El cartel horizontal escribe 5 o 6 caracteres a lo ancho; el vertical
+    /// apila 4 caracteres. Todo el neón de un color va a la misma lista: un solo dibujo por color.
+    /// </summary>
+    private static void AddSignNeon(StreetBuilder street, Vector3 position, float yaw, int colorIndex, bool vertical, uint seed)
+    {
+        var verts = street.SignNeon[colorIndex];
+        float usableW = vertical ? 0.30f : 1.08f;
+        float usableH = vertical ? 1.08f : 0.30f;
+        float halfW = usableW * 0.5f, halfH = usableH * 0.5f;
+        const float z = 0.084f;
+        Vector3 normal = RotateYLocal(Vector3.UnitZ, yaw);
+
+        void Stroke(float cx, float cy, float hx, float hy)
+        {
+            Vector3 a = position + RotateYLocal(new Vector3(cx - hx, cy - hy, z), yaw);
+            Vector3 b = position + RotateYLocal(new Vector3(cx + hx, cy - hy, z), yaw);
+            Vector3 c = position + RotateYLocal(new Vector3(cx + hx, cy + hy, z), yaw);
+            Vector3 d = position + RotateYLocal(new Vector3(cx - hx, cy + hy, z), yaw);
+            AddQuad(verts, a, b, c, d, normal);
+        }
+
+        // Marco de tubo, apenas adentro del borde.
+        const float frameT = 0.014f;
+        Stroke(0f, halfH - frameT, halfW - frameT, frameT);
+        Stroke(0f, -halfH + frameT, halfW - frameT, frameT);
+        Stroke(-halfW + frameT, 0f, frameT, halfH - frameT * 4f);
+        Stroke(halfW - frameT, 0f, frameT, halfH - frameT * 4f);
+
+        int chars = vertical ? 4 : 5 + (int)(seed % 2u);
+        float padW = vertical ? 0.045f : 0.075f;
+        float padH = vertical ? 0.075f : 0.045f;
+        float areaW = usableW - padW * 2f - frameT * 2f;
+        float areaH = usableH - padH * 2f - frameT * 2f;
+        float cellW = vertical ? areaW : areaW / chars;
+        float cellH = vertical ? areaH / chars : areaH;
+        float strokeT = MathF.Max(0.016f, MathF.Min(cellW, cellH) * 0.085f);
+        float ht = strokeT * 0.5f;
+
+        for (int ch = 0; ch < chars; ch++)
+        {
+            float ccx = vertical ? 0f : -areaW * 0.5f + cellW * (ch + 0.5f);
+            float ccy = vertical ? areaH * 0.5f - cellH * (ch + 0.5f) : 0f;
+            uint mask = MixSign(seed ^ ((uint)ch * 2654435761u + 0x9E3779B9u)) & 0x7Fu;
+            if (BitOperations.PopCount(mask) < 3) mask |= 0x09u;
+            float gx = cellW * 0.34f, gy = cellH * 0.34f;
+
+            void Seg(float x0, float y0, float x1, float y1)
+            {
+                if (MathF.Abs(y0 - y1) < 1e-4f)
+                    Stroke(ccx + (x0 + x1) * 0.5f * gx, ccy + y0 * gy, MathF.Abs(x1 - x0) * gx * 0.5f + ht, ht);
+                else
+                    Stroke(ccx + x0 * gx, ccy + (y0 + y1) * 0.5f * gy, ht, MathF.Abs(y1 - y0) * gy * 0.5f + ht);
+            }
+
+            if ((mask & 0x01u) != 0) Seg(-0.78f, 0.82f, 0.78f, 0.82f);    // arriba
+            if ((mask & 0x02u) != 0) Seg(0.82f, 0.82f, 0.82f, 0.04f);     // derecha arriba
+            if ((mask & 0x04u) != 0) Seg(0.82f, 0.04f, 0.82f, -0.82f);    // derecha abajo
+            if ((mask & 0x08u) != 0) Seg(-0.78f, -0.82f, 0.78f, -0.82f);  // abajo
+            if ((mask & 0x10u) != 0) Seg(-0.82f, -0.82f, -0.82f, 0.04f);  // izquierda abajo
+            if ((mask & 0x20u) != 0) Seg(-0.82f, 0.04f, -0.82f, 0.82f);   // izquierda arriba
+            if ((mask & 0x40u) != 0) Seg(-0.78f, 0.04f, 0.78f, 0.04f);    // medio
+        }
+    }
+
     private static IReadOnlyList<SceneInstance> CarPlacements() => new[]
     {
         // El auto héroe: estacionado contra la vereda derecha, apenas abierto hacia la calle. Está a
@@ -1719,7 +2584,8 @@ public static class NeonScene
         ("car_van", "furgoneta", new Vector3(3.15f, 0f, HeroCarZ + 46f), MathF.PI),
         ("car_hot_hatch", "compacto rojo", new Vector3(-3.10f, 0f, HeroCarZ + 70.5f), 0f),
         ("car_taxi", "taxi", new Vector3(3.20f, 0f, HeroCarZ + 93f), MathF.PI),
-        ("car_fastback", "fastback", new Vector3(-3.10f, 0f, HeroCarZ + 113f), 0f)
+        ("car_fastback", "fastback", new Vector3(-3.10f, 0f, HeroCarZ + 113f), 0f),
+        ("car_fastback", "fastback gris", new Vector3(-3.08f, 0f, HeroCarZ + 36.5f), 0f)
     };
 
     // ---- Optimización de los autos: el interior no se ve ----
@@ -1947,7 +2813,7 @@ public static class NeonScene
             if (sign.Z > HeroCarZ + 30f) continue;      // los del fondo no entran en el presupuesto
             lights.Add(new ScenePointLight(
                 new Vector3(sign.Side * (FacadeOffset - 0.85f), sign.Y, sign.Z),
-                SignColors[sign.Color], 11f - i * 0.9f, 14f));
+                SignColors[sign.Color], 13f - i * 0.9f, 14f));
         }
 
         return lights;
@@ -2040,8 +2906,9 @@ public static class NeonScene
     /// </summary>
     private static void BuildSigns(StreetBuilder street)
     {
-        foreach (var sign in SignLayout)
+        for (int signIndex = 0; signIndex < SignLayout.Length; signIndex++)
         {
+            var sign = SignLayout[signIndex];
             float yaw = sign.Side > 0f ? -MathF.PI * 0.5f : MathF.PI * 0.5f;
             // Los que sobresalen giran 90° más: el panel pasa a mirar a lo largo de la calle y su ancho
             // sale del frente hacia la vereda.
@@ -2056,9 +2923,9 @@ public static class NeonScene
             (sign.Vertical ? street.SignBodiesVertical : street.SignBodies).Add(
                 Tinted(Placed(position, yaw, 1f), bodyTint, roughness: 0.55f, metallic: 0.35f));
 
-            // El panel encendido, adelantado sobre la cara del cuerpo.
-            (sign.Vertical ? street.SignsVertical : street.Signs).Add(
-                Tinted(Placed(position, yaw, 1f), color, roughness: 0.35f, glow: SignGlow));
+            // Las letras de neón: tubos geométricos sobre la cara del cuerpo (ver AddSignNeon).
+            AddSignNeon(street, position, yaw, sign.Color, sign.Vertical, (uint)(signIndex * 7919 + 17));
+            AddHalo(street.Halos, InFrontOfSign(position), sign.Vertical ? 0.85f : 0.80f, color, 0.20f);
 
             if (sign.Projecting)
             {

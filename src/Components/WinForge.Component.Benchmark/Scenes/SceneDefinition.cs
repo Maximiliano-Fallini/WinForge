@@ -243,6 +243,14 @@ public sealed class SceneDefinition
     public required Func<double, (Vector3 Eye, Vector3 Target)> CameraPath { get; init; }
 
     /// <summary>
+    /// Cámara LIBRE (modo foto / inspección): cuando está puesta, reemplaza el recorrido del
+    /// benchmark y la escena se mira desde ese punto fijo. La usa el probador con <c>--cam</c>
+    /// para sacar capturas desde ángulos que el travelling no muestra. En una corrida normal
+    /// queda en null y el recorrido determinista no cambia.
+    /// </summary>
+    public Func<double, (Vector3 Eye, Vector3 Target)>? CameraOverride { get; set; }
+
+    /// <summary>
     /// Plano lejano de la cámara, en unidades de mundo. Es de la ESCENA y no una constante del
     /// backend a propósito: el corredor mide 420 unidades de largo y con 400 de plano lejano el
     /// rango de profundidad queda apretado (más precisión), mientras que el cañón necesita ver
@@ -283,7 +291,8 @@ public sealed class SceneDefinition
     public long InstanceCount => Meshes.Sum(m => (long)m.Instances.Length);
 
     /// <summary>Cámara en el instante indicado (ver <see cref="CameraPath"/>).</summary>
-    public (Vector3 Eye, Vector3 Target) CameraAt(double seconds) => CameraPath(seconds);
+    public (Vector3 Eye, Vector3 Target) CameraAt(double seconds) =>
+        CameraOverride != null ? CameraOverride(seconds) : CameraPath(seconds);
 
     // =====================================================================
     // Tipos de malla (el contrato con los shaders)
@@ -316,6 +325,12 @@ public sealed class SceneDefinition
     /// escenas: una escena nueva sin lluvia no paga nada y no puede cambiar de aspecto.
     /// </summary>
     public const float KindWetRoad = 19f;
+
+    /// <summary>Halo blando alrededor de faroles y carteles (sprite que mira a la cámara, con mezcla).</summary>
+    public const float KindHalo = 20f;
+
+    /// <summary>Vapor que sube desde una rejilla o tapa: sprite alargado con mezcla y ruido animado.</summary>
+    public const float KindSteam = 21f;
 
     /// <summary>
     /// ESTILO de la escena (cielo, sol, atmósfera, nubes, exposición, tinte del suelo). Es el único

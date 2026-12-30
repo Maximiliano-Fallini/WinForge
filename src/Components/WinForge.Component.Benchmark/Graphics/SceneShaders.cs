@@ -665,6 +665,31 @@ internal static class SceneShaders
                 normal = -toCamera / max(length(toCamera), 0.0001);
                 height = 0.0;
             }
+            else if (kind > 19.5 && kind < 21.5)
+            {
+                // ---- HALO (kind 20) y VAPOR (kind 21): sprites que miran a la cámara ----
+                // El halo es un quad centrado; el vapor, un quad apoyado en el piso que crece
+                // hacia arriba. La derecha sale del vector a la cámara y el arriba es el del mundo:
+                // así el vapor siempre se ve de pie y el halo siempre de frente.
+                float3 anchor = instance.PositionScale.xyz;
+                float3 toCamera = CameraPositionWS.xyz - anchor;
+                float horizontalDistance = max(length(toCamera.xz), 0.0001);
+                float3 right = float3(toCamera.z / horizontalDistance, 0.0, -toCamera.x / horizontalDistance);
+                float3 up = float3(0.0, 1.0, 0.0);
+                if (kind < 20.5)
+                {
+                    float size = instance.PositionScale.w;
+                    world = anchor + right * (input.Position.x * size) + up * (input.Position.y * size);
+                }
+                else
+                {
+                    float width = instance.PositionScale.w;
+                    float plumeHeight = instance.Orientation.x;
+                    world = anchor + right * (input.Position.x * width) + up * (input.Position.y * plumeHeight);
+                }
+                normal = -toCamera / max(length(toCamera), 0.0001);
+                height = 0.0;
+            }
             else
             {
                 // ---- Material texturado (modelos glTF y geometría propia de los dioramas) ----
@@ -1341,6 +1366,21 @@ internal static class SceneShaders
             walkAlbedo = lerp(walkAlbedo, float3(0.030, 0.030, 0.032), puddle * 0.55);
             float3 wetAlbedo = lerp(roadAlbedo, walkAlbedo, sidewalk);
 
+            // ---- Pintura de calle GASTADA (solo calzada) ----
+            // Queda solo la línea de eje amarilla a trazos, comida por el uso: el desgaste sale de
+            // un ruido de dos escalas, así quedan parches enteros y bordes despintados. El paso
+            // peatonal se sacó: la cuadra no tiene ninguna bocacalle y una zebra en mitad de la
+            // cuadra no significaba nada (además una tapa de inspección caía sobre ella).
+            float wearMacro = smoothstep(0.26, 0.72, Fbm2(p * 0.45 + float2(3.1, 7.7), 3));
+            float wearFine = smoothstep(0.18, 0.58, ValueNoise2(p * 5.0));
+            float paintWear = saturate(wearMacro * 0.78 + wearFine * 0.42 - 0.16);
+            float lineMask = 1.0 - smoothstep(0.050, 0.075, abs(p.x));
+            float dashMask = step(frac((p.y + 1.5) * (1.0 / 7.0)), 0.56);
+            float centerLine = lineMask * dashMask * paintWear;
+            float roadOnly = 1.0 - sidewalk;
+            float3 lineColor = float3(0.46, 0.40, 0.22) * lerp(0.55, 0.90, puddle);
+            wetAlbedo = lerp(wetAlbedo, lineColor, centerLine * 0.62 * roadOnly);
+
             // ---- Sombreado propio (y NO ShadePbr) ----
             float nDotV = saturate(dot(wetNormal, view)) + 1e-4;
             float ao = arm.r;
@@ -1419,6 +1459,42 @@ internal static class SceneShaders
                                  + PointLightSum(rainAlbedo, 0.0, 0.20, n, view, input.WorldPosition) * 2.2;
                 color = rainLight * rainAlbedo;
             }
+            else if (kind > 19.5 && kind < 20.5)
+            {
+                // ---- HALO (kind 20): resplandor blando de faroles y carteles ----
+                // Un sprite sin bloom de post (no hay pase aparte): el núcleo y las dos caídas
+                // dan el mismo efecto de luz que moja el aire, y el color sale de la instancia.
+                float r = length(input.Local.xy);
+                float glow = saturate(1.0 - r);
+                float shape = pow(glow, 2.4) * 0.65 + pow(glow, 7.0) * 0.35;
+                alpha = saturate(shape * input.MaterialTint.w);
+                color = input.MaterialTint.rgb;
+            }
+            else if (kind > 20.5 && kind < 21.5)
+            {
+                // ---- VAPOR (kind 21): columna que sube desde una rejilla ----
+                // El ruido se desplaza hacia arriba con el tiempo (función pura del reloj, como
+                // la lluvia) y se ensancha al subir. La luz que lo ilumina es la de la calle:
+                // ambiente más las puntuales del mismo bucle que usan la lluvia y el piso.
+                float2 uv = float2(input.Local.x * 0.5 + 0.5, saturate(input.Local.y));
+                float t = TimeAndParams.x;
+                float seed = input.MaterialParams.x;
+                float speed = 0.18 + input.MaterialParams.y * 0.22;
+                float rise = uv.y;
+                float2 flowLow = float2((uv.x - 0.5) * 2.6 + seed, rise * 3.0 - t * speed * 2.2 + seed * 5.1);
+                float2 flowHigh = float2((uv.x - 0.5) * 4.4 - seed * 1.7, rise * 5.2 - t * speed * 3.1 + seed * 9.3);
+                float plumeNoise = Fbm2(flowLow * float2(1.6, 1.0), 3) * 0.68 + ValueNoise2(flowHigh) * 0.32;
+                float plumeWidth = lerp(0.30, 0.85, rise);
+                float core = saturate(1.0 - abs(uv.x - 0.5) / max(0.06, plumeWidth));
+                float wisp = smoothstep(0.38, 0.76, plumeNoise);
+                float fade = smoothstep(0.0, 0.10, rise) * pow(saturate(1.0 - rise), 1.35);
+                float density = wisp * core * core * fade;
+                alpha = saturate(density * input.MaterialTint.w);
+                float3 billboardNormal = normalize(input.Normal);
+                float3 steamLight = SkyAmbient() * 0.7
+                                  + PointLightSum(float3(0.80, 0.76, 0.72), 0.0, 0.55, billboardNormal, view, input.WorldPosition) * 0.9;
+                color = steamLight * input.MaterialTint.rgb;
+            }
             else if (kind > 18.5)
             {
                 color = ShadeWetRoad(input, n, view, light);
@@ -1436,7 +1512,7 @@ internal static class SceneShaders
             // Las mallas con mezcla son las de kind 4 (burbuja), 14 (partículas) y 18 (lluvia): se dice
             // por KIND y no por rango porque el rango viejo (kind < 13.5 || kind > 16.5) metía a las
             // partículas en el camino opaco y dejaba a la ciudad sin bruma.
-            bool blended = (kind > 17.5 && kind < 18.5);
+            bool blended = (kind > 17.5 && kind < 18.5) || (kind > 19.5 && kind < 21.5);
             if (!blended)
             {
                 color = lerp(color, SkyColor(-view), AerialDensity(input.WorldPosition, distanceToCamera));
