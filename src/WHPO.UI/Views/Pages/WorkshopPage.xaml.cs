@@ -890,6 +890,8 @@ public sealed partial class WorkshopPage : Page
     private const double SectionIconSize = 26;
     private const double CardIconSize = 34;   // tamaño del ícono de las cards del Workshop
     private const double CardTitleSize = 16;
+    private const double CardDescSize = 13;
+    private const double CardDescMinHeight = 54;
     private const double BadgeFontSize = 11.5;
     private const double BadgeHPadding = 13;
     private const double BadgeVPadding = 4;
@@ -1289,7 +1291,19 @@ public sealed partial class WorkshopPage : Page
         header.Children.Add(titles);
         panel.Children.Add(header);
 
-        // Sin descripción en la card: solo el título, la categoría y el pie.
+        // ===== Descripción (máximo 3 líneas, altura mínima uniforme) =====
+        panel.Children.Add(new TextBlock
+        {
+            Text = I18n.T(card.Description),
+            FontSize = CardDescSize,
+            Foreground = ThemeBrushes.Get("SecondaryTextBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 3,
+            MinHeight = CardDescMinHeight
+        });
+
+        // ===== Pie: separación entre el texto y el pie de la card =====
         panel.Children.Add(new Border
         {
             Height = 1,

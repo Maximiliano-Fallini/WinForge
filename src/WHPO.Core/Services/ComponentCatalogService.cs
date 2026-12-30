@@ -179,11 +179,13 @@ public sealed class ComponentCatalogService
     /// se desinstalan solos.
     ///
     /// "latencia" es el medidor de DPC/ISR del kernel: dejó de ser una pestaña propia porque la
-    /// medición de latencia de entrada vive ahora dentro de Overclock USB.
+    /// medición de latencia de entrada vive ahora dentro de Overclock USB. "overlay" es el
+    /// Overlay de métricas: se quitó del proyecto y del catálogo en la 0.8.7.
     /// </summary>
     private static readonly HashSet<string> RetiredComponentIds = new(StringComparer.OrdinalIgnoreCase)
     {
-        "latencia"
+        "latencia",
+        "overlay"
     };
 
     /// <summary>

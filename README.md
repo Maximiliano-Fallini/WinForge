@@ -14,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Maximiliano-Fallini/WinForge/releases/download/v0.8.6/WinForge-0.8.6.msi">
-    <img src="https://img.shields.io/badge/%E2%AC%87_Download_WinForge-v0.8.6_|_93.9_MB-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download WinForge v0.8.6 (93.9 MB)"/>
+  <a href="https://github.com/Maximiliano-Fallini/WinForge/releases/download/v0.8.7/WinForge-0.8.7.msi">
+    <img src="https://img.shields.io/badge/%E2%AC%87_Download_WinForge-v0.8.7_|_93.9_MB-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download WinForge v0.8.7 (93.9 MB)"/>
   </a>
   <br/>
   <sub>30/12/2026 - UTC-3</sub>
@@ -52,7 +52,7 @@ in-game optimization, game management and Windows tuning.
 |---|---|
 | 🎮 **Game Mode** | Optimizes automatically when a game starts (processes, services, power plan) and reverts everything when it closes. |
 | 🕹️ **Game library** | Detects games from Steam, Epic, GOG, Xbox and other launchers — plus emulators — with per-game rules (priority, affinity, power plan). Includes a 3D cartridge mode with a console dock and an inspection view. |
-| 📊 **Monitoring** | CPU, memory, network, temperatures and an in-game metrics overlay with keyboard shortcuts. |
+| 📊 **Monitoring** | CPU, memory, network and temperatures. |
 | ⚡ **Cores and power** | Power plans, turbo ceiling (boost and performance limit) with Default and Recommended profiles, affinity and per-core monitoring. |
 | 🧠 **Optimizations** | The Windows tuning hub, Winhance-style: 424 tweaks across 10 categories (privacy, power, gaming, updates, notifications, sound, Explorer, startup, taskbar and theme), with a recommended profile and ready-made presets. The same hub hosts advanced TCP/Network, Debloat, Tools and features, Windows panel, Repair, Windows Update, Device cleanup and Startup management. |
 | 🧰 **Tools** | Macros, autoclicker, cache and registry cleanup, power plans, DNS, system repair and more. |
@@ -73,7 +73,6 @@ removed from the app itself. They are listed with what each one does.
 | **Fans** | Installable | PWM curves per channel with a selectable temperature sensor classified by role (CPU, GPU, VRM, board) and its live reading in the selector, or the hottest of CPU and GPU, through the PawnIO driver, with autostart on sign-in. |
 | **Process management** | Installable | System process manager, with resource usage, priorities and states. |
 | **Stability test** | Installable | Stress tests to validate that the machine holds up. |
-| **Metrics overlay** | Installable · in development | On-screen metrics: FPS, CPU, GPU, RAM, 1% low and more. |
 | **Macros** | Installable | Record key and click sequences and replay them with a global hotkey. |
 | **Autoclicker** | Installable | Configurable automatic clicks with a global hotkey. |
 | **Screenshots** | Installable | Lightshot-style screenshots: region capture, instant full-screen capture, annotations and configurable global hotkeys. |

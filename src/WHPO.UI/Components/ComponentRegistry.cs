@@ -239,8 +239,7 @@ public sealed class ComponentRegistry
         // src/Components/WinForge.Component.ProcesosVivos). Ya no se registra acá.
         // «Test de estabilidad» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.Estabilidad). Ya no se registra acá.
-        // «Overlay de métricas» pasó a ser componente descargable (catálogo:
-        // src/Components/WinForge.Component.Overlay). Ya no se registra acá.
+        // «Overlay de métricas» se quitó del proyecto y del catálogo en la 0.8.7. Ya no se registra acá.
         // «Macros» pasó a ser componente descargable (catálogo:
         // src/Components/WinForge.Component.Macros). Ya no se registra acá.
         // ===== Absorbidos por el hub de Optimizaciones =====
