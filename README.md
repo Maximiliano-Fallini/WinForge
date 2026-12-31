@@ -77,7 +77,7 @@ removed from the app itself. They are listed with what each one does.
 | **Autoclicker** | Installable | Configurable automatic clicks with a global hotkey. |
 | **Screenshots** | Installable | Lightshot-style screenshots: region capture, instant full-screen capture, annotations and configurable global hotkeys. |
 | **Device cleanup** | Installable | Free up disk space: cache, temporary files, recycle bin, duplicates and startup apps. |
-| **3D scene benchmark** | Downloadable | Its own 3D scenes to measure the GPU and the whole machine, with live metrics and a comparable report (no score). |
+| **3D scene benchmark** | Installable | Its own 3D scenes to measure the GPU and the whole machine, with live metrics and a comparable report (no score). |
 
 PawnIO (sensor monitor and fans) and hidusbf (USB overclocking) are shared dependencies, so they do not belong to any component: **Settings → Drivers** is the permanent place to see, install, repair or uninstall them even if the components that use them are removed. The sensor monitor and USB overclocking link there when the driver is missing; the fans page also offers the one-click install itself.
 
