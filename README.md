@@ -77,7 +77,7 @@ removed from the app itself. They are listed with what each one does.
 | **Autoclicker** | Installable | Configurable automatic clicks with a global hotkey. |
 | **Screenshots** | Installable | Lightshot-style screenshots: region capture, instant full-screen capture, annotations and configurable global hotkeys. |
 | **Device cleanup** | Installable | Free up disk space: cache, temporary files, recycle bin, duplicates and startup apps. |
-| **3D scene benchmark** | Downloadable · in development | Its own 3D scenes to measure the GPU and the whole machine, with live metrics and a comparable report (no score). |
+| **3D scene benchmark** | Downloadable | Its own 3D scenes to measure the GPU and the whole machine, with live metrics and a comparable report (no score). |
 
 PawnIO (sensor monitor and fans) and hidusbf (USB overclocking) are shared dependencies, so they do not belong to any component: **Settings → Drivers** is the permanent place to see, install, repair or uninstall them even if the components that use them are removed. The sensor monitor and USB overclocking link there when the driver is missing; the fans page also offers the one-click install itself.
 
@@ -156,7 +156,6 @@ from the best known to the least known:
 | Project | Contribution that inspired it |
 |---|---|
 | **[CCleaner](https://www.ccleaner.com/ccleaner)** | Cache, temporary files and registry cleanup, with a backup before touching anything |
-| **[MSI Afterburner](https://www.msi.com/Landing/afterburner/graphics-cards)** | In-game metrics overlay and live monitoring |
 | **[Lightshot](https://app.prntscr.com/)** | Region and full-screen screenshots with annotations, global hotkeys and quick copy or save |
 | **[Process Lasso](https://bitsum.com/processlasso/)** | Priority, core affinity and efficiency mode per process |
 | **[FanControl](https://getfancontrol.com/)** | Fan curves per sensor |
