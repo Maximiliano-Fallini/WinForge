@@ -76,8 +76,8 @@ public class TweakService : ITweakService
 
             foreach (var id in stale)
                 _appxCheckCache[id] = (now, !installed.Contains(id));
-            _gameBarCheckStamp = now;
-            _gameBarPackageMissing = !installed.Contains("Microsoft.XboxGamingOverlay");
+            // Game Bar no se pre-carga acá: su check mira el paquete de TODOS los
+            // usuarios y el aprovisionamiento (ver IsGameBarPackageMissing).
         }
     }
 
@@ -1031,7 +1031,7 @@ public class TweakService : ITweakService
         AddTweak(dict, "WPFTweaksGameBarUninstall", "Barra de juegos (Game Bar) - Desinstalar",
             "Desinstala el paquete Microsoft.XboxGamingOverlay (la app de la barra de juegos), cerrando antes sus procesos. Windows puede reinstalarla con las actualizaciones.",
             "Requiere precaución", true, "Debloat", false,
-            () => IsGameBarPackageMissing(),
+            () => IsGameBarPackageMissing() && IsGameModeOff() && IsGameDvrOff(),
             () => UninstallGameBarAsync(),
             () => !IsGameBarPackageMissing());
 
@@ -1228,6 +1228,13 @@ public class TweakService : ITweakService
     private DateTime _gameBarCheckStamp;
     private bool _gameBarPackageMissing;
 
+    /// <summary>
+    /// true si Xbox Game Bar ya no está instalada para ningún usuario y tampoco
+    /// queda aprovisionada. Se mira el paquete de TODOS los usuarios (y no solo el
+    /// actual) porque quitarlo solo para el usuario actual dejaba el paquete
+    /// aprovisionado y su registro de protocolos AppX (ms-gamingoverlay), que hacía
+    /// aparecer el cartel «Seleccione una aplicación…» al abrir un juego.
+    /// </summary>
     private bool IsGameBarPackageMissing()
     {
         lock (_checkStateLock)
@@ -1236,16 +1243,52 @@ public class TweakService : ITweakService
                 return _gameBarPackageMissing;
 
             var result = RunCommandAsync("powershell",
-                "-Command \"if (Get-AppxPackage Microsoft.XboxGamingOverlay) { exit 1 } else { exit 0 }\"").GetAwaiter().GetResult();
+                "-Command \"try { if (Get-AppxPackage -AllUsers Microsoft.XboxGamingOverlay) { exit 1 }; " +
+                "if (Get-AppxProvisionedPackage -Online -ErrorAction Stop | Where-Object { $_.DisplayName -eq 'Microsoft.XboxGamingOverlay' }) { exit 1 }; " +
+                "exit 0 } catch { exit 2 }\"").GetAwaiter().GetResult();
             _gameBarCheckStamp = DateTime.Now;
-            _gameBarPackageMissing = result.Success; // exit 0 = no está instalado
+            _gameBarPackageMissing = result.Success; // exit 0 = no está instalado ni aprovisionado
             return _gameBarPackageMissing;
         }
     }
 
     /// <summary>
-    /// Desinstala el paquete de la barra de juegos (Microsoft.XboxGamingOverlay),
-    /// cerrando antes sus procesos: no se puede quitar un paquete que está en uso.
+    /// true si el Modo de juego de Windows está apagado (AutoGameModeEnabled y
+    /// AllowAutoGameMode en 0). El Modo de juego depende de Game Bar: con Game Bar
+    /// desinstalada y el Modo de juego activo, Windows sigue pidiendo el overlay al
+    /// abrir un juego y muestra el cartel de 'ms-gamingoverlay'.
+    /// </summary>
+    private static bool IsGameModeOff()
+    {
+        return CheckRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 0)
+            && CheckRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AllowAutoGameMode", 0);
+    }
+
+    /// <summary>
+    /// true si Game DVR está apagado (GameDVR_Enabled y AppCaptureEnabled en 0).
+    /// Con Game DVR activo, al abrir un juego Windows pide la barra de juegos
+    /// (startup tips de ms-gamingoverlay) y, sin la app, abre el cartel «Elegir
+    /// una aplicación» (OpenWith.exe).
+    /// </summary>
+    private static bool IsGameDvrOff()
+    {
+        return CheckRegistryValue(RegistryHive.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 0)
+            && CheckRegistryValue(RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0);
+    }
+
+    /// <summary>
+    /// Desinstala el paquete de la barra de juegos (Microsoft.XboxGamingOverlay) para
+    /// TODOS los usuarios y lo quita del aprovisionamiento, cerrando antes sus
+    /// procesos: no se puede quitar un paquete que está en uso. Quitarlo solo para el
+    /// usuario actual (Remove-AppxPackage a secas) dejaba el paquete aprovisionado y
+    /// su registro de protocolos AppX (ms-gamingoverlay / ms-gamebar): Windows seguía
+    /// resolviendo el overlay hacia una app ausente y mostraba el cartel «Seleccione
+    /// una aplicación para abrir este vínculo de 'ms-gamingoverlay'» al abrir un
+    /// juego o pedir el overlay (Win+G, botón Xbox). Con -AllUsers Windows limpia ese
+    /// registro y el catch silencioso queda como único manejador del protocolo.
+    /// También apaga el Modo de juego de Windows y Game DVR: sin Game Bar, con
+    /// Modo de juego o Game DVR activos, Windows vuelve a pedir el overlay (startup
+    /// tips) al abrir un juego y muestra el cartel «Elegir una aplicación».
     /// </summary>
     private async Task<TweakResult> UninstallGameBarAsync()
     {
@@ -1255,16 +1298,33 @@ public class TweakService : ITweakService
         // presente" y el refresco posterior seguía mostrando el badge oculto.
         _gameBarCheckStamp = DateTime.MinValue;
         _gameBarPackageMissing = false;
+
+        // Game Bar desinstalada pero Modo de juego o Game DVR activos = Windows
+        // sigue pidiendo el overlay (startup tips de 'ms-gamingoverlay') al abrir un
+        // juego y muestra el cartel «Elegir una aplicación». Se apagan los dos junto
+        // con la desinstalación.
+        var triggersOff = SetMultipleRegistryValues(
+            (RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 0, RegistryValueKind.DWord),
+            (RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "AllowAutoGameMode", 0, RegistryValueKind.DWord),
+            (RegistryHive.CurrentUser, @"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", 0, RegistryValueKind.DWord),
+            (RegistryHive.CurrentUser, @"System\GameConfigStore", "GameDVR_Enabled", 0, RegistryValueKind.DWord),
+            (RegistryHive.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, RegistryValueKind.DWord));
+        if (!triggersOff.Success) return triggersOff;
+
         var result = await RunCommandAsync("powershell",
-            "-Command \"Stop-Process -Name GameBar,GameBarPresenceWriter,GameDVR -Force -ErrorAction SilentlyContinue; $pkg = Get-AppxPackage Microsoft.XboxGamingOverlay; if ($pkg) { $pkg | Remove-AppxPackage }\"").ConfigureAwait(false);
+            "-Command \"Stop-Process -Name GameBar,GameBarPresenceWriter,GameDVR,GameBarFTServer,GameBarFullWindowProcess -Force -ErrorAction SilentlyContinue; " +
+            "$pkgs = @(Get-AppxPackage -AllUsers Microsoft.XboxGamingOverlay); foreach ($p in $pkgs) { Remove-AppxPackage -Package $p.PackageFullName -AllUsers -ErrorAction Stop }; " +
+            "Get-AppxProvisionedPackage -Online -ErrorAction Stop | Where-Object { $_.DisplayName -eq 'Microsoft.XboxGamingOverlay' } | ForEach-Object { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction Stop | Out-Null }; " +
+            "if ((Get-AppxPackage -AllUsers Microsoft.XboxGamingOverlay) -or (Get-AppxProvisionedPackage -Online -ErrorAction Stop | Where-Object { $_.DisplayName -eq 'Microsoft.XboxGamingOverlay' })) { exit 1 } else { exit 0 }\"").ConfigureAwait(false);
 
         // Sin Game Bar, el protocolo ms-gamingoverlay queda huérfano y Windows
         // muestra «No existe aplicación para abrir...» al pedir el overlay.
-        // Dejar el catch silencioso puesto ya mismo (sin tocar GameDVR/Modo Juego).
+        // Dejar el catch silencioso puesto ya mismo (sin tocar GameDVR).
         if (result.Success)
         {
             try { GameBarProtocolCatch.EnsureApplied(_loggingService); }
             catch (Exception ex) { _loggingService.LogWarning($"GameBarProtocolCatch: {ex.Message}"); }
+            return new TweakResult(true, "Barra de juegos desinstalada, Modo de juego y Game DVR desactivados.");
         }
 
         return result;
